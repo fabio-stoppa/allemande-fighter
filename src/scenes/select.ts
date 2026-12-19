@@ -418,7 +418,9 @@ export class SelectScene implements Scene {
     };
     if (f.instrument) row('INSTRUMENTO', f.instrument);
     if (f.heightCm) row('ALTURA', `${f.heightCm} cm`);
-    row('GOLPE ESPECIAL', f.special.name);
+    // os três especiais não cabem juntos: um de cada vez, trocando a cada 2 segundos
+    const specials = [f.special.name, f.rising.name, f.rush.name];
+    row('GOLPES ESPECIAIS', specials[Math.floor(this.t / 120) % specials.length]);
     bar('VIDA', f.stats.hp / 120);
     bar('VELOCIDADE', f.stats.speed / 3);
     bar('PULO', f.stats.jump / Math.sqrt(FIGHTER_SCALE) / 9); // sem a escala da luta

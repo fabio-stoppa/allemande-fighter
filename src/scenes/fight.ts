@@ -1,25 +1,52 @@
 import { CpuControls } from '../core/ai.ts';
-import { PUNCHES } from '../core/types.ts';
+import { KICKS, PUNCHES, type Pose } from '../core/types.ts';
 import { H, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
 import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/match.ts';
 import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
-import { playMusic, playSfx, stopMusic } from '../engine/audio.ts';
+import { pauseMusic, playMusic, playSfx, stopMusic } from '../engine/audio.ts';
 import { announce, roundCall, silenceAnnouncer, type Call } from '../engine/announcer.ts';
-import { clang, energy, fightHit, guard, knockout, punch, swing } from '../engine/sfx.ts';
-import { drawFighterShadow, drawFighterSprite, drawProjectile, drawText, textWidth } from '../engine/render.ts';
+import { blip, clang, confirmHit, energy, fightHit, guard, knockout, punch, swing } from '../engine/sfx.ts';
+import { hasSpinFrames } from '../core/animation.ts';
+import { drawFighterShadow, drawFighterSprite, drawProjectile, drawSpecialFx, drawText, textWidth, type SpecialFx } from '../engine/render.ts';
 import { cameraFor, drawStage } from '../engine/stage.ts';
 import { SLAB } from '../engine/fonts.ts';
 import { PALETTE } from '../engine/logo.ts';
-import { drawBand, drawCallout, drawSlant, drawSlantPortrait, slantPath } from '../engine/ui.ts';
+import { drawBand, drawButton, drawPanel, drawSlant, drawSlantPortrait, slantPath } from '../engine/ui.ts';
+import { OptionsScene } from './options.ts';
 import type { Game, Scene } from './scene.ts';
 
-interface Particle { x: number; y: number; vx: number; vy: number; size: number; color: string; life: number; maxLife: number }
-interface FloatText { text: string; x: number; y: number; color: string; size: number; life: number }
-interface Callout { side: 0 | 1; text: string; bg: string; life: number }
-interface Ring { x: number; y: number; color: string; life: number; maxLife: number; size: number }
+interface Particle {
+  x: number; y: number; vx: number; vy: number; size: number; color: string; life: number; maxLife: number;
+  /** queda por quadro (padrão 0,18; a poeira quase não cai) */
+  gravity?: number;
+  /** freio na horizontal (1 = sem freio) */
+  drag?: number;
+  /** quanto cresce por quadro (a poeira se espalha) */
+  grow?: number;
+  /** opacidade máxima */
+  alpha?: number;
+}
+interface Ring { x: number; y: number; color: string; life: number; maxLife: number; size: number; kind?: 'ring' | 'star' }
+/** Uma posição antiga do lutador, para os rastros (imagens fantasma) dos especiais. */
+interface Ghost { x: number; y: number; pose: Pose; t: number; progress: number; facing: 1 | -1 }
 interface ComboShow { hits: number; life: number }
 type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
+
+// Menu de pausa (START ou Esc durante a luta)
+const PAUSE_ITEMS = ['continue', 'restart', 'select', 'options', 'title'] as const;
+type PauseItem = (typeof PAUSE_ITEMS)[number];
+const PAUSE_LABELS: Record<PauseItem, string> = {
+  continue: 'CONTINUAR',
+  restart: 'RECOMEÇAR',
+  select: 'TROCAR LUTADOR',
+  options: 'OPÇÕES',
+  title: 'SAIR',
+};
+const PAUSE_PANEL = { w: 170, h: 140 };
+/** desfoque da luta atrás do menu, em pixels de jogo */
+const PAUSE_BLUR = 2.5;
+const PAUSE_ROW = 22;
 
 /** Força do golpe de 0 (fraco) a 1 (forte), pelo dano, para o som acompanhar. */
 const power = (damage: number) => Math.max(0, Math.min(1, (damage - 4) / 10));
@@ -45,6 +72,13 @@ const METER_COLORS = [['#60a5fa', '#2563eb'], ['#c084fc', '#7c3aed']];
 const COMBO_LIFE = 70;
 const HIT_COLORS = ['#facc15', '#f97316', '#fff7d6'];
 const BLOCK_COLORS = ['#38bdf8', '#e0f2fe'];
+// poeira quente, puxando para a cor da madeira: some no chão em vez de parecer um defeito
+const DUST_COLORS = ['#d8b48a', '#b88c64', '#ecd2b0'];
+/** Rastro dos especiais: quantos fantasmas, e de quantos em quantos quadros para trás. */
+const GHOSTS = 3;
+const GHOST_STEP = 3;
+/** Quadros que o cenário fica escuro quando sai um especial. */
+const SPECIAL_DIM = 26;
 
 /** A câmera sobe no máximo isso (pixels de jogo) acompanhando um pulo. */
 const CAM_Y_MAX = 32;
@@ -58,8 +92,6 @@ export class FightScene implements Scene {
   private readonly match: Match;
   private readonly cpu: CpuControls | null;
   private particles: Particle[] = [];
-  private texts: FloatText[] = [];
-  private callouts: Callout[] = [];
   private rings: Ring[] = [];
   private comboShow: [ComboShow, ComboShow] = [{ hits: 0, life: 0 }, { hits: 0, life: 0 }];
   /** clarão branco na tela toda (LUTEM!, K.O.) */
@@ -67,6 +99,14 @@ export class FightScene implements Scene {
   /** golpes seguidos de cada lado (sem o outro se recuperar) */
   private combo: [number, number] = [0, 0];
   private shake = 0;
+  /** tremida da barra de vida e do retrato de cada lado, quando aquele lutador apanha */
+  private hudShake: [number, number] = [0, 0];
+  /** cenário escurecido quando sai um especial (1 = começo, some até 0) */
+  private dim = 0;
+  /** posições recentes de cada lutador (para os fantasmas dos especiais) */
+  private trails: [Ghost[], Ghost[]] = [[], []];
+  /** como cada lutador estava no quadro anterior (para soltar poeira ao pular, cair...) */
+  private before: { state: string; air: boolean }[] = [];
   private shownHp: [number, number];
   private announced = '';
   private announcedT = 0;
@@ -77,6 +117,17 @@ export class FightScene implements Scene {
   private camX = 0;
   /** quanto a câmera subiu (pixels): no pulo alto, para a cabeça não sair da tela */
   private camY = 0;
+  /** menu de pausa aberto: a luta fica congelada */
+  private paused = false;
+  private pauseRow = 0;
+  /** quadros desde que pausou (anima as setinhas do menu) */
+  private pauseT = 0;
+  /** já escolheu sair da luta (espera a transição) */
+  private leaving = false;
+  /** tela de opções aberta por cima da pausa */
+  private options: OptionsScene | null = null;
+  /** a luta congelada e desfocada, feita uma vez quando pausa (a luta não anda) */
+  private frozen: HTMLCanvasElement | null = null;
 
   constructor(game: Game, defs: [LoadedFighter, LoadedFighter], stage: LoadedStage) {
     this.game = game;
@@ -111,10 +162,15 @@ export class FightScene implements Scene {
   }
 
   update(): void {
-    this.t++;
+    if (this.paused) return this.updatePause();
     const m = this.match;
+    if (m.phase !== 'end' && !this.leaving && (this.game.input.anyPressed('start') || this.game.input.keyPressed('Escape'))) {
+      return this.setPaused(true);
+    }
+    this.t++;
     if (this.cpu) this.cpu.think(m.fighters[1], m.fighters[0], m);
     for (const e of m.step()) this.onEvent(e);
+    this.fighterEffects();
     this.speak();
     // segue com um pouco de atraso, para não dar tranco
     this.camX += (this.cameraTarget() - this.camX) * 0.15;
@@ -126,22 +182,20 @@ export class FightScene implements Scene {
       if (f.flash === 0 && diff > 0) this.shownHp[i] -= Math.max(0.4, diff * 0.08);
       if (this.shownHp[i] < f.hp) this.shownHp[i] = f.hp;
       // o combo acaba quando quem apanhava se recupera
-      if (f.state !== 'hit') this.combo[1 - i] = 0;
+      if (f.state !== 'hit' && f.state !== 'knockdown') this.combo[1 - i] = 0;
     });
 
     for (const p of this.particles) {
       p.x += p.vx;
       p.y += p.vy;
-      p.vy += 0.18;
+      p.vy += p.gravity ?? 0.18;
+      p.vx *= p.drag ?? 1;
+      p.size += p.grow ?? 0;
       p.life--;
     }
+    if (this.dim > 0) this.dim = Math.max(0, this.dim - 1 / SPECIAL_DIM);
+    this.hudShake = this.hudShake.map(v => (v > 0.3 ? v * 0.85 : 0)) as [number, number];
     this.particles = this.particles.filter(p => p.life > 0);
-    for (const ft of this.texts) {
-      ft.y -= 0.45;
-      ft.life--;
-    }
-    this.texts = this.texts.filter(ft => ft.life > 0);
-    this.callouts = this.callouts.filter(c => --c.life > 0);
     for (const r of this.rings) r.life--;
     this.rings = this.rings.filter(r => r.life > 0);
     for (const c of this.comboShow) if (c.life > 0) c.life--;
@@ -153,6 +207,92 @@ export class FightScene implements Scene {
       silenceAnnouncer();
       this.game.goSelect();
     }
+  }
+
+  private setPaused(paused: boolean): void {
+    this.paused = paused;
+    this.pauseRow = 0;
+    this.pauseT = 0;
+    this.options = null;
+    this.frozen = null;
+    pauseMusic(paused);
+    if (paused) silenceAnnouncer();
+    blip();
+  }
+
+  /** ↑ ↓ escolhe, soco/START confirma, chute ou Esc volta para a luta. */
+  private updatePause(): void {
+    if (this.leaving) return;
+    this.pauseT++;
+    const input = this.game.input;
+    if (this.options) {
+      if (input.keyPressed('Escape')) return this.closeOptions();
+      return this.options.update();
+    }
+    if (input.keyPressed('Escape') || input.anyPressed(...KICKS)) return this.setPaused(false);
+    if (input.anyPressed('up')) this.movePause(-1);
+    if (input.anyPressed('down')) this.movePause(1);
+    if (input.anyPressed(...PUNCHES, 'start')) this.choosePause(PAUSE_ITEMS[this.pauseRow]);
+  }
+
+  private movePause(d: number): void {
+    this.pauseRow = (this.pauseRow + d + PAUSE_ITEMS.length) % PAUSE_ITEMS.length;
+    blip();
+  }
+
+  private closeOptions(): void {
+    this.options = null;
+    blip();
+  }
+
+  private choosePause(item: PauseItem): void {
+    if (item === 'continue') return this.setPaused(false);
+    if (item === 'options') {
+      confirmHit(0.3);
+      this.options = new OptionsScene(this.game, { overlay: true, onBack: () => (this.options = null) });
+      return;
+    }
+    confirmHit(0.3);
+    this.leaving = true;
+    stopMusic();
+    silenceAnnouncer();
+    if (item === 'restart') this.game.goFight(this.defs, this.stage);
+    else if (item === 'select') this.game.goSelect();
+    else this.game.goTitle();
+  }
+
+  /**
+   * A luta parada, desfocada. A foto é tirada no primeiro quadro da pausa e refeita
+   * se o tamanho do canvas mudar (janela, ou GRÁFICOS 16-BIT/HD nas opções).
+   */
+  private drawFrozen(ctx: CanvasRenderingContext2D): void {
+    const src = ctx.canvas;
+    if (!this.frozen || this.frozen.width !== src.width || this.frozen.height !== src.height) {
+      this.drawFight(ctx);
+      this.frozen = blurred(src, (PAUSE_BLUR * src.width) / W);
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.frozen, 0, 0);
+    ctx.restore();
+  }
+
+  private drawPause(ctx: CanvasRenderingContext2D): void {
+    ctx.fillStyle = 'rgba(4,3,8,0.5)';
+    ctx.fillRect(0, 0, W, H);
+    if (this.options) return this.options.draw(ctx);
+    const { w, h } = PAUSE_PANEL;
+    const x = (W - w) / 2;
+    const y = (H - h) / 2 + 10;
+    drawText(ctx, 'PAUSA', W / 2, y - 18, { size: 16, color: '#facc15' });
+    drawPanel(ctx, x, y, w, h, 0.9);
+    PAUSE_ITEMS.forEach((item, i) => {
+      drawButton(ctx, PAUSE_LABELS[item], W / 2, y + 22 + i * PAUSE_ROW, 120, 14, i === this.pauseRow, this.pauseT);
+    });
+    const help = this.game.touch
+      ? '▲ ▼ escolhe · soco confirma · chute volta'
+      : '↑ ↓ escolhe · soco confirma · chute ou Esc volta';
+    drawText(ctx, help, W / 2, y + h + 14, { size: 6, font: 'body', color: '#a1a1aa', shadow: false });
   }
 
   private onEvent(e: MatchEvent): void {
@@ -173,12 +313,19 @@ export class FightScene implements Scene {
       case 'special': {
         const f = e.fighter;
         playSfx(this.loaded(f).audio, 'special', () => energy());
-        this.callouts = this.callouts.filter(c => c.side !== f.side);
-        this.callouts.push({ side: f.side, text: e.name.toUpperCase() + '!', bg: f.def.special.color, life: 70 });
+        // o cenário escurece um instante e o lutador brilha na cor do especial
+        this.dim = 1;
+        const chest = this.floorY(f) - f.def.height * 0.6;
+        this.burst(f.x, chest, [specialColor(f), '#ffffff'], 18, 3);
+        this.ring(f.x, chest, specialColor(f), 34);
         break;
       }
       case 'hit': {
         const y = this.stage.floor - e.y;
+        // a barra de vida de quem apanhou treme (golpe forte, mais)
+        this.hudShake[e.target.side] = Math.max(this.hudShake[e.target.side], Math.min(7, 2 + e.damage * 0.35));
+        // golpe forte: estrela de riscos, como nos fliperamas
+        if (e.damage >= 10) this.rings.push({ x: e.x, y, color: '#fff7d6', size: 30, life: 10, maxLife: 10, kind: 'star' });
         playSfx(this.loaded(e.target).audio, 'hit', () => punch(power(e.damage)));
         const heavy = e.damage >= 10;
         this.burst(e.x, y, HIT_COLORS, heavy ? 16 : 10, heavy ? 3.2 : 2.4);
@@ -186,17 +333,30 @@ export class FightScene implements Scene {
         this.shake = Math.max(this.shake, heavy ? 6 : 3);
         // já estava apanhando: é combo
         const attacker = (1 - e.target.side) as 0 | 1;
-        this.combo[attacker] = e.target.state === 'hit' ? this.combo[attacker] + 1 : 1;
+        this.combo[attacker] = this.combo[attacker] > 0 && ['hit', 'knockdown'].includes(e.target.state) ? this.combo[attacker] + 1 : 1;
         const n = this.combo[attacker];
         // contador de combo no canto de quem bate, como nos jogos de hoje
         if (n >= 2) this.comboShow[attacker] = { hits: n, life: COMBO_LIFE };
         break;
       }
       case 'block':
+        this.hudShake[e.target.side] = Math.max(this.hudShake[e.target.side], 1.2);
         guard();
         this.burst(e.x, this.stage.floor - e.y, BLOCK_COLORS, 6, 1.6);
         this.ring(e.x, this.stage.floor - e.y, '#38bdf8', 12);
-        this.float('DEFENDEU!', e.x, this.stage.floor - e.y - 14, '#7dd3fc', 6);
+        break;
+      case 'throw': {
+        // agarrão: impacto no peito de quem foi agarrado, sem texto
+        const y = this.floorY(e.target) - e.target.def.height * 0.6;
+        this.ring(e.target.x, y, '#fde68a', 30);
+        this.burst(e.target.x, y, HIT_COLORS, 12, 2.6);
+        break;
+      }
+      case 'tech':
+        // os dois agarraram ao mesmo tempo e se soltaram
+        clang();
+        this.ring(e.x, this.stage.floor - e.y, '#ffffff', 24);
+        this.burst(e.x, this.stage.floor - e.y, ['#ffffff', '#e0f2fe'], 10, 2.4);
         break;
       case 'clash':
         clang();
@@ -236,25 +396,81 @@ export class FightScene implements Scene {
     }
   }
 
+  /**
+   * Poeira no chão: nuvenzinhas que se espalham e sobem devagar.
+   * dir: para que lado vai (0 = para os dois lados).
+   */
+  private dust(x: number, count: number, dir: -1 | 0 | 1 = 0, power = 1): void {
+    const y = this.stage.floor;
+    for (let i = 0; i < count; i++) {
+      const side = dir === 0 ? (i % 2 ? 1 : -1) : dir;
+      const life = 18 + Math.random() * 16;
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 10,
+        y: y - Math.random() * 3,
+        vx: side * (0.4 + Math.random() * 1.4) * power,
+        vy: -(0.15 + Math.random() * 0.5) * power,
+        size: 1 + Math.random() * 2 * power,
+        color: DUST_COLORS[i % DUST_COLORS.length],
+        life, maxLife: life,
+        gravity: 0.005, drag: 0.92, grow: 0.07, alpha: 0.4,
+      });
+    }
+  }
+
+  /** Efeitos que dependem de como o lutador mudou: pular, cair, levantar, girar, rastros. */
+  private fighterEffects(): void {
+    this.match.fighters.forEach((f, i) => {
+      const was = this.before[i] ?? { state: f.state, air: f.airborne };
+      if (!was.air && f.airborne) this.dust(f.x, 6, (-Math.sign(f.vx) || 0) as -1 | 0 | 1, 0.8);
+      if (was.air && !f.airborne) {
+        const hard = f.state === 'knockdown' || f.state === 'ko';
+        this.dust(f.x, hard ? 18 : 8, 0, hard ? 1.6 : 1);
+        if (hard) this.shake = Math.max(this.shake, 5);
+      }
+      if (f.state === 'getup' && was.state !== 'getup') this.dust(f.x, 6, 0, 0.7);
+      // o giro levanta poeira atrás; a rasteira, onde o pé raspa o chão
+      if (f.rushing && this.t % 4 === 0) this.dust(f.x - f.facing * 10, 2, (-f.facing) as -1 | 1, 0.9);
+      if (f.state === 'attack' && f.attackName === 'chk' && f.attack && f.t === f.attack.startup + 1) {
+        this.dust(f.x + f.facing * f.attack.reach * 0.8, 10, f.facing, 1.2);
+      }
+      this.before[i] = { state: f.state, air: f.airborne };
+
+      const trail = this.trails[i];
+      trail.unshift({ x: f.x, y: this.floorY(f), pose: f.pose, ...this.poseTiming(f), facing: this.shownFacing(f) });
+      trail.length = Math.min(trail.length, GHOSTS * GHOST_STEP + 1);
+    });
+  }
+
+  /** Os fantasmas aparecem no gancho, no giro e no agarrão. */
+  private hasGhosts(f: Fighter): boolean {
+    return (f.state === 'special' && f.specialKind !== 'projectile' && f.t > 2) || f.state === 'throw';
+  }
+
   /** Anel que abre e some (impacto). */
   private ring(x: number, y: number, color: string, size: number): void {
     this.rings.push({ x, y, color, size, life: 12, maxLife: 12 });
   }
 
-  private float(text: string, x: number, y: number, color: string, size: number): void {
-    this.texts.push({ text, x: Math.max(this.camX + 40, Math.min(this.camX + W - 40, x)), y, color, size, life: 45 });
-  }
 
   // ---------- desenho ----------
 
   draw(ctx: CanvasRenderingContext2D): void {
+    if (!this.paused) return this.drawFight(ctx);
+    this.drawFrozen(ctx);
+    this.drawPause(ctx);
+  }
+
+  private drawFight(ctx: CanvasRenderingContext2D): void {
     const m = this.match;
     const pixelArt = this.game.content.game.pixelArt;
 
     ctx.save();
     // o mesmo tremor vale para o cenário e para quem passa por cima das barras de vida
-    const shakeX = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
-    const shakeY = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+    // pausado, a tela para de tremer
+    const shaking = this.shake > 0 && !this.paused;
+    const shakeX = shaking ? (Math.random() - 0.5) * this.shake : 0;
+    const shakeY = shaking ? (Math.random() - 0.5) * this.shake : 0;
     ctx.translate(shakeX, shakeY);
     // em pixels inteiros, como nos fliperamas: a pixel art continua nítida
     const cam = Math.round(this.camX);
@@ -266,6 +482,10 @@ export class FightScene implements Scene {
       ctx.translate(0, camY);
     }
     drawStage(ctx, this.stage, this.t, cam);
+    if (this.dim > 0) {
+      ctx.fillStyle = `rgba(6, 4, 16, ${0.5 * this.dim})`;
+      ctx.fillRect(-20, -20, W + 40, H + 40);
+    }
     // daqui em diante, tudo em posições do cenário (a câmera desloca)
     ctx.save();
     ctx.translate(-cam, 0);
@@ -274,22 +494,40 @@ export class FightScene implements Scene {
     for (const f of m.fighters) {
       const def = this.loaded(f);
       const sole = def.sheet && def.sheetImage ? def.sheet.feet * (def.spriteHeight / (def.sheetImage.height / def.sheet.rows)) : 0;
-      drawFighterShadow(ctx, def, f.pose, f.x, this.stage.floor + sole, f.facing, { ...this.poseTiming(f), air: f.y });
+      drawFighterShadow(ctx, def, f.pose, f.x, this.stage.floor + sole, this.shownFacing(f), { ...this.poseTiming(f), air: f.y });
     }
 
     // quem está atacando fica na frente
-    const order = [...m.fighters].sort((a, b) => Number(a.state === 'attack') - Number(b.state === 'attack'));
+    const front = (f: Fighter) => Number(f.state === 'attack' || f.state === 'throw');
+    const order = [...m.fighters].sort((a, b) => front(a) - front(b));
+    for (const f of order) this.drawGhosts(ctx, f, pixelArt);
     for (const f of order) this.drawFighter(ctx, f, pixelArt);
 
     for (const p of m.projectiles) drawProjectile(ctx, p, this.loaded(p.owner), this.stage.floor - p.y, pixelArt);
     for (const p of this.particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife) * (p.alpha ?? 1);
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      ctx.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), Math.round(p.size), Math.round(p.size));
     }
     for (const r of this.rings) {
       const k = 1 - r.life / r.maxLife;
       ctx.globalAlpha = 1 - k;
+      if (r.kind === 'star') {
+        // riscos saindo do ponto do impacto: abrem rápido e afinam
+        const reach = r.size * (1 - (1 - k) ** 2);
+        ctx.fillStyle = r.color;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + 0.3;
+          const len = i % 2 ? reach * 0.6 : reach;
+          const w = Math.max(1, 4 * (1 - k));
+          ctx.save();
+          ctx.translate(r.x, r.y);
+          ctx.rotate(a);
+          ctx.fillRect(len * 0.35, -w / 2, len * 0.65, w);
+          ctx.restore();
+        }
+        continue;
+      }
       ctx.strokeStyle = r.color;
       ctx.lineWidth = 3 * (1 - k) + 0.5;
       ctx.beginPath();
@@ -297,19 +535,7 @@ export class FightScene implements Scene {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    for (const ft of this.texts) {
-      ctx.globalAlpha = Math.min(1, ft.life / 18);
-      drawText(ctx, ft.text, ft.x, ft.y, { size: ft.size, color: ft.color });
-    }
-    ctx.globalAlpha = 1;
     ctx.restore();
-    for (const c of this.callouts) {
-      const f = m.fighters[c.side];
-      const top = this.floorY(f) - Math.max(f.def.height + 26, f.def.spriteHeight * 0.95);
-      ctx.globalAlpha = Math.min(1, c.life / 12);
-      drawCallout(ctx, c.text, f.x - cam, Math.max(58, top), { bg: c.bg, color: '#111' });
-    }
-    ctx.globalAlpha = 1;
     ctx.restore();
 
     this.drawHud(ctx);
@@ -334,13 +560,59 @@ export class FightScene implements Scene {
     return { t: f.t + f.side * 17, progress: f.state === 'jump' ? f.jumpProgress : f.attackProgress };
   }
 
+  /** Imagens fantasma atrás do lutador, na cor do especial, cada vez mais fracas. */
+  private drawGhosts(ctx: CanvasRenderingContext2D, f: Fighter, pixelArt: boolean): void {
+    if (!this.hasGhosts(f)) return;
+    const color = f.state === 'special' ? specialColor(f) : '#ffffff';
+    const trail = this.trails[f.side];
+    for (let k = GHOSTS; k >= 1; k--) {
+      const g = trail[k * GHOST_STEP];
+      if (!g) continue;
+      drawFighterSprite(ctx, this.loaded(f), g.pose, g.x, g.y, g.facing, {
+        t: g.t, progress: g.progress, pixelArt,
+        alpha: 0.42 * (1 - (k - 1) / GHOSTS),
+        filter: `brightness(1.4) drop-shadow(0 0 3px ${color})`,
+      });
+    }
+  }
+
   private drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, pixelArt: boolean): void {
-    drawFighterSprite(ctx, this.loaded(f), f.pose, f.x, this.floorY(f), f.facing, {
+    const fx = this.specialFx(f);
+    // quem acabou de apanhar treme durante a pausa do impacto
+    const jitter = this.match.hitstop > 0 && f.flash > 0 ? (this.t % 2 ? 2 : -2) : 0;
+    // o gancho deixa o rastro atrás do corpo; o redemoinho passa na frente
+    if (fx?.kind === 'rising') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt);
+    drawFighterSprite(ctx, this.loaded(f), f.pose, f.x + jitter, this.floorY(f), this.shownFacing(f), {
       ...this.poseTiming(f),
       flash: f.flash > 0 && f.flash % 4 < 2,
-      glow: f.state === 'special' ? f.def.special.color : undefined,
+      // o brilho atrás do corpo é só do tiro; o gancho e o giro já têm os seus efeitos
+      glow: f.state === 'special' && f.specialKind === 'projectile' ? specialColor(f) : undefined,
       pixelArt,
     });
+    if (fx?.kind === 'rush') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt);
+  }
+
+  /** No avanço girando, o sprite vira para um lado e para o outro: parece que está rodando. */
+  private shownFacing(f: Fighter): 1 | -1 {
+    if (!f.rushing || hasSpinFrames(this.loaded(f).sheet)) return f.facing;
+    return Math.floor(f.t / 5) % 2 === 1 ? (-f.facing as 1 | -1) : f.facing;
+  }
+
+  /** O efeito do gancho (subindo e um pouco depois) ou do avanço girando (enquanto avança). */
+  private specialFx(f: Fighter): SpecialFx | null {
+    if (f.state !== 'special') return null;
+    const base = { color: specialColor(f), height: f.def.height, air: f.y };
+    if (f.specialKind === 'rising') {
+      const t = f.t - f.def.rising.startup;
+      if (t < 0) return null;
+      // forte enquanto sobe, some na queda
+      const alpha = f.vy > 0 ? 1 : Math.max(0, 1 + f.vy / 4);
+      return { ...base, kind: 'rising', t, reach: f.def.rising.reach, alpha };
+    }
+    if (f.specialKind === 'rush' && f.rushing) {
+      return { ...base, kind: 'rush', t: f.t - f.def.rush.startup, reach: f.def.rush.reach, alpha: 1 };
+    }
+    return null;
   }
 
   private drawHud(ctx: CanvasRenderingContext2D): void {
@@ -352,6 +624,11 @@ export class FightScene implements Scene {
       // o lado direito é o esquerdo espelhado
       const X = (x: number, w: number) => (left ? x : W - x - w);
       const sk = (k: number) => (left ? k : -k);
+
+      // tremida de quem apanhou: retrato, barra, nome e rounds (a carga do especial fica parada)
+      const shake = this.hudShake[i];
+      ctx.save();
+      if (shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * shake));
 
       // retrato inclinado (o da direita olha para o centro)
       // a moldura começa PORTRAIT_POP mais abaixo e a cabeça sai por cima dela
@@ -386,6 +663,8 @@ export class FightScene implements Scene {
         const cx = left ? BAR_X + BAR_W - 6 - r * 11 : W - BAR_X - BAR_W + 6 + r * 11;
         drawDiamond(ctx, cx, by + BAR_H + 7, 4, r < f.roundsWon);
       }
+
+      ctx.restore();
 
       // carga do especial, no rodapé
       this.drawMeter(ctx, f, X(10, METER_W), H - 13, left);
@@ -723,4 +1002,42 @@ function softShadow(ctx: CanvasRenderingContext2D, draw: () => void, size = 3): 
   ctx.shadowOffsetY = size * 0.6 * k;
   draw();
   ctx.restore();
+}
+
+/**
+ * Cópia desfocada de um canvas (raio em pixels do canvas). Usa o filtro do canvas;
+ * sem ele (navegadores antigos), encolhe e amplia de novo, que dá um desfoque parecido.
+ */
+function blurred(src: HTMLCanvasElement, radius: number): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const g = out.getContext('2d')!;
+  // fundo escuro: a borda desfocada escurece em vez de ficar transparente
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, out.width, out.height);
+  // Safari só tem o filtro no canvas a partir da versão 18
+  if (typeof (g as { filter?: unknown }).filter === 'string') {
+    g.filter = `blur(${radius}px)`;
+    g.drawImage(src, 0, 0);
+    g.filter = 'none';
+    return out;
+  }
+  const k = Math.max(1, radius * 1.5);
+  const small = document.createElement('canvas');
+  small.width = Math.max(1, Math.round(src.width / k));
+  small.height = Math.max(1, Math.round(src.height / k));
+  const sg = small.getContext('2d')!;
+  sg.imageSmoothingEnabled = true;
+  sg.drawImage(src, 0, 0, small.width, small.height);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(small, 0, 0, out.width, out.height);
+  return out;
+}
+
+/** A cor do especial que o lutador está fazendo (o tiro, o gancho ou o avanço girando). */
+function specialColor(f: Fighter): string {
+  if (f.specialKind === 'rising') return f.def.rising.color;
+  if (f.specialKind === 'rush') return f.def.rush.color;
+  return f.def.special.color;
 }

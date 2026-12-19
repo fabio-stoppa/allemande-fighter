@@ -504,27 +504,6 @@ export function drawSpeedLines(ctx: Ctx, t: number, color = 'rgba(255,255,255,0.
 
 // ---------- caixas, botões e teclas ----------
 
-export interface CalloutOptions {
-  bg?: string;
-  color?: string;
-  size?: number;
-}
-
-/** Caixa de aviso (nome do especial, provocação...), inclinada e sempre dentro da tela. */
-export function drawCallout(ctx: Ctx, text: string, x: number, y: number, o: CalloutOptions = {}): void {
-  const { bg = '#dc2626', color = '#fff', size = 7 } = o;
-  const w = textWidth(ctx, text, size) + 16;
-  const h = size + 8;
-  const cx = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, x));
-  drawSlant(ctx, cx - w / 2, y - h / 2, w, h, { skew: 4, fill: bg, stroke: '#111', lineWidth: 1.5, drop: 2 });
-  ctx.save();
-  slantPath(ctx, cx - w / 2, y - h / 2, w, h * 0.4, 4 * 0.4);
-  ctx.fillStyle = 'rgba(255,255,255,0.28)';
-  ctx.fill();
-  ctx.restore();
-  drawText(ctx, text, cx, y + 0.5, { size, color, shadow: false });
-}
-
 /** Botão de menu inclinado: amarelo com setinhas quando escolhido, escuro quando não. */
 export function drawButton(ctx: Ctx, label: string, x: number, y: number, w: number, h: number, selected: boolean, t = 0): void {
   const left = x - w / 2;

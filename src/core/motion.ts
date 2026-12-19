@@ -45,4 +45,31 @@ export class MotionBuffer {
     }
     return false;
   }
+
+  /**
+   * → ↓ ↘ (o "shoryuken"): termina em ↘, sem voltar para → depois (assim a meia-lua
+   * para frente feita andando não vira gancho). O ↘ precisa ser recente.
+   */
+  dragonPunch(recent = 8): boolean {
+    const c = this.codes;
+    const end = c.lastIndexOf(3);
+    if (end < 0 || c.length - 1 - end > recent) return false;
+    if (c.slice(end + 1).includes(6)) return false;
+    let i = end - 1;
+    while (i >= 0 && c[i] !== 2 && c[i] !== 1) i--;
+    if (i < 0) return false;
+    for (i--; i >= 0; i--) if (c[i] === 6) return true;
+    return false;
+  }
+
+  /** ↓ ↙ ← (meia-lua para trás). Aceita pular o ↙. */
+  quarterCircleBack(recent = 8): boolean {
+    const c = this.codes;
+    const backAt = c.lastIndexOf(4);
+    if (backAt < 0 || c.length - 1 - backAt > recent) return false;
+    for (let i = backAt - 1; i >= 0; i--) {
+      if (c[i] === 2 || c[i] === 1) return true;
+    }
+    return false;
+  }
 }

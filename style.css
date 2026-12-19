@@ -89,6 +89,17 @@ body {
 }
 .actions .special:active { transform: skewX(-12deg) translateY(2px); }
 
+/* START / pausa: pequeno, embaixo no meio, entre as barras de especial */
+#touch .pause {
+  left: 50%;
+  bottom: 10px;
+  width: 48px;
+  height: 30px;
+  margin-left: -24px;
+  border-radius: 6px;
+  font-size: 10px;
+}
+
 /* Aviso para girar o celular */
 #rotate {
   display: none;

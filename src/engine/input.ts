@@ -27,6 +27,8 @@ export class Input {
   private keys = new Set<string>();
   /** teclas apertadas desde o último quadro (um toque rápido não se perde) */
   private tapped = new Set<string>();
+  /** as teclas apertadas neste quadro (para teclas que não são botões, como o Esc) */
+  private justTapped = new Set<string>();
   private touch: ButtonState = {};
   private touchTapped: ButtonState = {};
 
@@ -86,8 +88,14 @@ export class Input {
       }
       player.set(s);
     });
+    this.justTapped = new Set(this.tapped);
     this.tapped.clear();
     this.touchTapped = {};
+  }
+
+  /** A tecla (código, ex.: 'Escape') foi apertada neste quadro. */
+  keyPressed(code: string): boolean {
+    return this.justTapped.has(code);
   }
 
   anyPressed(...buttons: Button[]): boolean {

@@ -1,6 +1,6 @@
 // Desenho no canvas. Se não houver imagem, desenha um boneco provisório
 // com as cores do fighter.json, para dar para jogar desde o primeiro dia.
-import { poseFamily, sheetFrame } from '../core/animation.ts';
+import { pickPose, poseFallbacks, poseFamily, sheetFrame } from '../core/animation.ts';
 import type { Projectile } from '../core/match.ts';
 import type { Pose } from '../core/types.ts';
 import type { LoadedFighter } from '../content/loader.ts';
@@ -77,6 +77,20 @@ export interface SpriteOptions {
   flash?: boolean;
   /** brilho atrás do lutador (cor), por exemplo durante o especial */
   glow?: string;
+  /** filtro do canvas (ex.: os fantasmas dos especiais) */
+  filter?: string;
+}
+
+/** Pose agachada sem desenho próprio: a pose em pé fica com esta fração da altura. */
+const CROUCH_SQUASH = 0.7;
+/** Poses que o boneco provisório sabe desenhar. */
+const PLACEHOLDER_POSES: readonly Pose[] = ['idle', 'walk', 'jump', 'punch', 'kick', 'special', 'hit', 'block', 'ko', 'win'];
+
+/** Para os movimentos de "faltou a imagem" (deitar no K.O., inclinar ao apanhar): a pose parecida mais próxima. */
+function motionPose(pose: Pose, used: Pose, missing: boolean): Pose {
+  if (!missing) return poseFamily(used);
+  const chain = poseFallbacks(pose);
+  return poseFamily(chain[Math.max(0, chain.length - 2)]);
 }
 
 /** Desenha o lutador com os pés em (x, y). */
@@ -91,15 +105,17 @@ export function drawFighterSprite(ctx: Ctx, f: LoadedFighter, pose: Pose, x: num
   if (o.glow) drawGlow(ctx, o.glow, f.height, t);
   ctx.scale(facing, 1);
   ctx.imageSmoothingEnabled = !(o.pixelArt ?? true);
-  if (o.flash) ctx.filter = 'brightness(1.8)';
+  if (o.filter) ctx.filter = o.filter;
+  else if (o.flash) ctx.filter = 'brightness(1.8)';
   else if (pose === 'block') ctx.filter = 'brightness(1.25)';
 
-  const general = poseFamily(pose);
-  const own = f.images[pose] ?? f.images[general];
-  const img = own ?? f.images.idle;
+  const picked = pickPose(pose, p => !!f.images[p]);
+  const imagePick = { ...picked, img: f.images[picked.used] };
   if (f.sheet && f.sheetImage) {
     const { sheet, sheetImage: sheetImg } = f;
-    const { frame, used, missing } = sheetFrame(sheet, pose, t, progress);
+    const { frame, used, missing, squash } = sheetFrame(sheet, pose, t, progress);
+    const general = motionPose(pose, used, missing);
+    if (squash) ctx.scale(1, CROUCH_SQUASH);
     const still = !Array.isArray(sheet.frames[used]);
     const cw = sheetImg.width / sheet.cols;
     const ch = sheetImg.height / sheet.rows;
@@ -121,14 +137,18 @@ export function drawFighterSprite(ctx: Ctx, f: LoadedFighter, pose: Pose, x: num
       pickSmoothing(ctx, k, o.pixelArt ?? true);
       ctx.drawImage(sheetImg, sx, sy, cw, ch, left, top, cw * k, ch * k);
     }
-  } else if (img) {
+  } else if (imagePick.img) {
+    const { used, missing, squash, img } = imagePick;
     const ref = f.images.idle ?? img;
     const k = f.spriteHeight / ref.height;
-    poseMotion(ctx, general, t, true, !own);
+    if (squash) ctx.scale(1, CROUCH_SQUASH);
+    poseMotion(ctx, motionPose(pose, used, missing), t, true, missing);
     pickSmoothing(ctx, k, o.pixelArt ?? true);
     ctx.drawImage(img, (-img.width * k) / 2, -img.height * k, img.width * k, img.height * k);
   } else {
-    drawPlaceholder(ctx, f, general, t, progress);
+    const { used, squash } = pickPose(pose, p => PLACEHOLDER_POSES.includes(p));
+    if (squash) ctx.scale(1, CROUCH_SQUASH);
+    drawPlaceholder(ctx, f, used, t, progress);
   }
   ctx.restore();
 }
@@ -175,14 +195,15 @@ export function drawFighterShadow(ctx: Ctx, f: LoadedFighter, pose: Pose, x: num
 
   if (f.sheet && f.sheetImage) {
     const { sheet, sheetImage: img } = f;
-    const { frame } = sheetFrame(sheet, pose, o.t ?? 0, o.progress ?? 1);
+    const { frame, squash } = sheetFrame(sheet, pose, o.t ?? 0, o.progress ?? 1);
     const cw = img.width / sheet.cols;
     const ch = img.height / sheet.rows;
     const k = (f.spriteHeight / ch) * shrink;
+    const kv = k * (squash ? CROUCH_SQUASH : 1);
     s.save();
     s.translate(SHADOW_X, SHADOW_Y);
     // a altura vira distância no chão: a cabeça fica para trás (acima na tela) e de lado
-    s.transform(facing * k, 0, -SHADOW_SKEW * SHADOW_SQUASH * k, SHADOW_SQUASH * k, 0, 0);
+    s.transform(facing * k, 0, -SHADOW_SKEW * SHADOW_SQUASH * kv, SHADOW_SQUASH * kv, 0, 0);
     s.drawImage(img, (frame % sheet.cols) * cw, Math.floor(frame / sheet.cols) * ch, cw, ch, -cw / 2, -ch, cw, ch);
     s.restore();
   }
@@ -352,6 +373,97 @@ function drawPlaceholder(ctx: Ctx, f: LoadedFighter, pose: Pose, t: number, prog
       R(c.skin, 6, -56, 6, 10);
       R(c.skin, 10, -64, 7, 8);
   }
+}
+
+/** Efeito de um especial, desenhado pelo jogo (fica fora do sprite). */
+export interface SpecialFx {
+  kind: 'rising' | 'rush';
+  /** quadros desde que o golpe começou a valer */
+  t: number;
+  color: string;
+  /** altura do corpo e alcance do golpe, em pixels de jogo */
+  height: number;
+  reach: number;
+  /** altura acima do chão (o gancho sobe) */
+  air: number;
+  /** opacidade (o efeito some aos poucos no fim) */
+  alpha: number;
+}
+
+/**
+ * Gancho: uma coluna de fogo da cor do especial, do chão até o punho.
+ * Avanço girando: um redemoinho na cintura, com riscos de velocidade atrás.
+ * Com rising-fx.png / rush-fx.png na pasta do professor, usa essas imagens no lugar.
+ * (x, y) são os pés do lutador na tela.
+ */
+export function drawSpecialFx(ctx: Ctx, f: LoadedFighter, fx: SpecialFx, x: number, y: number, facing: 1 | -1, pixelArt = true): void {
+  if (fx.alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= fx.alpha;
+  ctx.imageSmoothingEnabled = !pixelArt;
+  const B = 3; // tamanho do "pixel" dos efeitos
+  const block = (px: number, py: number, size: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
+  };
+
+  if (fx.kind === 'rising') {
+    const fistX = x + facing * fx.reach * 0.55;
+    const floor = y + fx.air;
+    const top = y - fx.height * 1.05;
+    const img = f.images['rising-fx'];
+    if (img) {
+      const h = floor - top;
+      const w = (img.width / img.height) * h;
+      ctx.translate(fistX, floor);
+      ctx.scale(facing, 1);
+      ctx.drawImage(img, -w / 2, -h, w, h);
+    } else {
+      const len = floor - top;
+      for (let j = 0; j <= len; j += B) {
+        const k = j / len; // 0 no chão, 1 no punho
+        const wob = Math.sin(j * 0.25 - fx.t * 0.7) * 3 * (1 - k);
+        const w = Math.round((3 + k * 7) / B) * B;
+        ctx.globalAlpha = fx.alpha * (0.15 + k * 0.7);
+        block(fistX + wob, floor - j, w, fx.color);
+        if (k > 0.4) block(fistX + wob, floor - j, B, '#ffffff');
+      }
+      ctx.globalAlpha = fx.alpha;
+      for (let i = 0; i < 4; i++) {
+        const a = fx.t * 0.9 + i * 1.7;
+        block(fistX + Math.cos(a) * 10, top + Math.sin(a) * 6, B, i % 2 ? '#ffffff' : fx.color);
+      }
+    }
+  } else {
+    const cy = y - fx.height * 0.5;
+    const rx = fx.reach;
+    const ry = Math.max(4, fx.height * 0.12);
+    const img = f.images['rush-fx'];
+    if (img) {
+      // gira: espelha a imagem a cada poucos quadros
+      const w = rx * 2;
+      const h = (img.height / img.width) * w;
+      ctx.translate(x, cy);
+      ctx.scale(Math.floor(fx.t / 4) % 2 ? -1 : 1, 1);
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    } else {
+      // riscos de velocidade atrás
+      ctx.fillStyle = fx.color;
+      for (let i = 0; i < 3; i++) {
+        const lx = x - facing * (rx + 6 + ((fx.t * 5 + i * 11) % 22));
+        ctx.globalAlpha = fx.alpha * 0.5;
+        ctx.fillRect(Math.round(Math.min(lx, lx - facing * 14)), Math.round(cy - ry + i * ry), 14, 2);
+      }
+      // redemoinho: pontos numa elipse girando; os da frente mais fortes
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2 + fx.t * 0.55 * facing;
+        const front = Math.sin(a) > 0;
+        ctx.globalAlpha = fx.alpha * (front ? 0.85 : 0.35) * (0.4 + (i % 6) / 10);
+        block(x + Math.cos(a) * rx, cy + Math.sin(a) * ry, i % 3 === 0 ? B * 2 : B, i % 4 === 0 ? '#ffffff' : fx.color);
+      }
+    }
+  }
+  ctx.restore();
 }
 
 export function drawProjectile(ctx: Ctx, p: Projectile, owner: LoadedFighter, screenY: number, pixelArt = true): void {

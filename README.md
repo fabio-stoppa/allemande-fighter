@@ -31,16 +31,37 @@ São seis botões, como nos fliperamas clássicos: **soco e chute, cada um fraco
 | Mover / pular | W A S D | Setas |
 | Soco fraco · médio · forte | R · T · Y | 4 · 5 · 6 do teclado numérico (ou I · O · P) |
 | Chute fraco · médio · forte | F · G · H | 1 · 2 · 3 do teclado numérico (ou K · L · Ç) |
-| Especial | ↓ ↘ → + soco | ↓ ↘ → + soco |
-| Defender | Segurar para trás | Segurar para trás |
+| Agachar | S | ↓ |
+| Especial: tiro | ↓ ↘ → + soco | ↓ ↘ → + soco |
+| Especial: gancho subindo | → ↓ ↘ + soco | → ↓ ↘ + soco |
+| Especial: avanço girando | ↓ ↙ ← + chute | ↓ ↙ ← + chute |
+| Defender | Segurar para trás (agachado: ↙) | Segurar para trás (agachado: ↙) |
+| Agarrão (de perto) | Soco fraco + chute fraco (R + F); com ← joga para trás | Soco fraco + chute fraco; com → joga para trás |
 
-O especial sai mais devagar com soco fraco e mais rápido com soco forte. Se apertar dois golpes juntos, vale o mais forte.
+**Três especiais por professor**, como no Street Fighter:
+
+- **Tiro** (↓ ↘ → + soco): atravessa a tela. Com soco fraco sai devagar; com o forte, rápido.
+- **Gancho subindo** (→ ↓ ↘ + soco): sobe com um gancho, nada acerta quem faz no começo, e derruba. Ótimo contra quem pula. Mas se errar, fica parado ao cair, sem poder defender. O soco forte sobe mais e tira mais.
+- **Avanço girando** (↓ ↙ ← + chute): avança girando e acerta até 3 vezes; o último acerto derruba. O chute forte vai mais longe.
+
+Cada um tem a sua recarga. No celular, o **ESP** sozinho solta o tiro, **▼ + ESP** o gancho e **◀/▶ + ESP** o giro.
+
+Se apertar dois golpes juntos, vale o mais forte.
+
+**Os golpes, como no Street Fighter.** Cada um dos seis botões faz um golpe diferente em pé, agachado (segurando ↓) e pulando, ou seja, 18 golpes:
+
+- **Em pé** (`lp` … `hk`): defendem-se em pé ou agachado.
+- **Agachado** (`clp` … `chk`): os socos defendem-se dos dois jeitos; os **chutes agachados são baixos** e só se defendem **agachado** (↙). O **soco forte agachado** sobe, é o antiaéreo, e derruba quem vem pulando. O **chute forte agachado** é a **rasteira**: alcança longe e derruba, mas deixa você aberto se errar.
+- **Pulando** (`jlp` … `jhk`): acertam de cima e só se defendem **em pé**. Quem segura ↙ apanha.
+- **Agarrão**: encostado no adversário, **soco fraco + chute fraco** juntos (dá para apertar o segundo até 3 quadros depois). Segurando para trás, joga o adversário para o outro lado; senão, para a frente. Não dá para defender, e não pega quem está apanhando, defendendo, pulando ou caído. A mão leva um instante para chegar: se o outro não estiver perto, erra e fica aberto. Se os dois agarram ao mesmo tempo, eles se soltam sem dano.
+- **Cair e levantar**: a rasteira, o agarrão e qualquer golpe em quem está no ar derrubam. Enquanto está caído e levantando, nada acerta.
+- Agachado, o corpo fica mais baixo: golpes altos podem passar por cima.
 
 **Opções:** na tela de título, escolha **OPÇÕES** para ligar/desligar o filtro de TV antiga (CRT) e acertar o volume da música e dos efeitos. A tecla **C** também liga e desliga o filtro. Tudo fica salvo no navegador.
 
 **Controle de videogame (gamepad):** X · Y · RB = socos fraco · médio · forte; A · B · RT = chutes fraco · médio · forte; START começa.
 
-**Celular:** aparecem botões na tela: os 3 socos em cima, os 3 chutes embaixo e o **ESP**, que solta o especial direto (fazer ↓ ↘ → no toque é difícil).
+**Celular:** aparecem botões na tela: os 3 socos em cima, os 3 chutes embaixo e o **ESP**, que solta os especiais direto (fazer ↓ ↘ → no toque é difícil).
 
 ---
 
@@ -68,6 +89,13 @@ Todas são **opcionais**. Se faltar alguma, o jogo usa a `idle.png` no lugar (e 
 | `punch.png` | Socando |
 | `kick.png` | Chutando |
 | `lp.png` … `hk.png` | Opcional: uma imagem para cada golpe (soco fraco `lp`, médio `mp`, forte `hp`; chute fraco `lk`, médio `mk`, forte `hk`). Sem elas, usa `punch.png` / `kick.png` |
+| `crouch.png` | Agachado |
+| `clp.png` … `chk.png` | Golpes agachados. Sem eles, usa o golpe em pé **achatado** |
+| `jlp.png` … `jhk.png` | Golpes pulando. Sem eles, usa o golpe em pé |
+| `crouchBlock.png` / `crouchHit.png` | Defendendo / apanhando agachado |
+| `throw.png` | Agarrando (sem ela, usa o soco forte) |
+| `rising.png` / `rush.png` | Gancho subindo (sem ela, usa o soco forte agachado) / avanço girando (sem ela, usa o chute forte, espelhando para parecer que gira) |
+| `knockdown.png` / `getup.png` | Caído no chão (sem ela, usa `ko.png`) / levantando |
 | `special.png` | Soltando o especial |
 | `hit.png` | Apanhando |
 | `block.png` | Defendendo |
@@ -75,6 +103,10 @@ Todas são **opcionais**. Se faltar alguma, o jogo usa a `idle.png` no lugar (e 
 | `win.png` | Comemorando a vitória |
 | `art.png` | Arte de corpo inteiro na tela de seleção (fundo transparente, alta resolução). Sem ela, aparece o sprite. Com `"hudFace": { "x": 344, "y": 32, "size": 187 }` no fighter.json (o quadrado do rosto no art.png, em pixels), os retratos da seleção e da luta são recortes desta arte, e o cabelo e os ombros saem da moldura sem corte. Sem `hudFace`, o retrato é o rosto recortado da pose parada |
 | `projectile.png` | O "tiro" do especial (sem ela, aparece uma nota musical ♪) |
+| `rising-fx.png` | Opcional: o rastro do gancho subindo, uma coluna vertical do chão até o punho (sem ela, o jogo desenha uma coluna de fogo na cor do especial) |
+| `rush-fx.png` | Opcional: o redemoinho do avanço girando, largo e baixo, na altura da cintura (sem ela, o jogo desenha um redemoinho na cor do especial) |
+
+Os efeitos ficam **fora** dos sprites: o jogo anima cada um à parte (o tiro voa, o rastro sobe com o lutador, o redemoinho gira). Por isso, nas poses dos especiais, desenhe só o corpo.
 
 **Regras para as imagens ficarem alinhadas:**
 
@@ -139,7 +171,8 @@ No `fighter.json`, diga a grade e qual quadro é cada pose:
 - `idle` e `walk` repetem sem parar. As outras poses tocam uma vez e ficam no último quadro.
 - Em `punch`, `kick` e `special`, **o último quadro da lista é o do golpe acertando**; os anteriores são o preparo.
 - Cada um dos seis golpes pode ter os seus quadros: `lp`, `mp`, `hp` (soco fraco, médio, forte) e `lk`, `mk`, `hk` (chute). O que não estiver em `frames` usa os de `punch` ou `kick`. Ex.: `"hp": [12, 13, 14]`.
-- Pose que não estiver em `frames` usa o quadro do `idle`.
+- Os golpes agachados (`clp`…`chk`) e pulando (`jlp`…`jhk`), e as poses `crouch`, `crouchBlock`, `crouchHit`, `throw`, `knockdown` e `getup` também entram em `frames`. Sem elas, o jogo usa uma pose parecida: o golpe agachado usa o em pé achatado, o golpe no ar usa o em pé, `knockdown` usa `ko`.
+- Pose que não estiver em `frames` (nem uma parecida) usa o quadro do `idle`.
 - As regras de alinhamento são as mesmas de cima: virado para a direita, fundo transparente, pés na mesma altura em todos os quadros.
 - O `npm test` avisa se a imagem não dividir certinho na grade ou se um número de quadro não existir.
 
@@ -151,7 +184,15 @@ No `fighter.json`, diga a grade e qual quadro é cada pose:
 python3 tools/repack_sheet.py ~/Downloads/folha.png public/fighters/<id>/sheet.png --cols 4 --rows 5 --jump 7
 ```
 
-`--jump` é o número do quadro de pulo, que fica no ar. No fim ele mostra quanto da célula a pose parada ocupa; use isso para ajustar o `spriteHeight` até o lutador ficar do tamanho certo.
+`--jump` é o número do quadro de pulo, que fica no ar.
+
+Com `--each`, cada quadro fica com o pixel mais baixo na base da célula, até os do ar (pulo, golpes pulando, gancho): o jogo é que sobe o lutador. É o jeito certo para a folha completa abaixo.
+
+**Folha completa (64 quadros, com os 18 golpes e os 3 especiais):** o pedido pronto para a IA, com a ordem dos quadros e o trecho de `frames` para o `fighter.json`, está em [tools/sprite-prompt.md](tools/sprite-prompt.md). A folha é gerada em 16 faixas de 4 poses (numa imagem só, as figuras saem pequenas e sem detalhe), e `tools/build_sheet.py` junta as faixas na `sheet.png`, todas do mesmo tamanho:
+
+```bash
+python3 tools/build_sheet.py public/fighters/<id>/sheet.png ~/Downloads/<id>-faixas/strip*.png
+``` Os efeitos (o tiro, o rastro do gancho, o redemoinho do giro) **não vão no sprite**: o jogo desenha e anima à parte (veja `projectile.png`, `rising-fx.png` e `rush-fx.png` acima). No fim ele mostra quanto da célula a pose parada ocupa; use isso para ajustar o `spriteHeight` até o lutador ficar do tamanho certo.
 
 ### Campos do `fighter.json`
 
@@ -170,8 +211,10 @@ Só `name` é obrigatório. Todo o resto tem valor padrão (veja `src/core/confi
 | `stats.hp` | Vida (padrão 100) |
 | `stats.speed` | Velocidade andando (padrão 2) |
 | `stats.jump` | Força do pulo (padrão 7) |
-| `attacks` | Os seis golpes: `lp`, `mp`, `hp`, `lk`, `mk`, `hk` (veja abaixo) |
-| `special` | Nome, dano, velocidade, recarga, símbolo e cor do especial. `size` é o tamanho do projétil na tela (padrão 28; a área que acerta cresce junto) |
+| `attacks` | Os 18 golpes: em pé `lp`, `mp`, `hp`, `lk`, `mk`, `hk`; agachado `clp` … `chk`; pulando `jlp` … `jhk` (veja abaixo) |
+| `special` | O tiro: nome, dano, velocidade, recarga, símbolo e cor. `size` é o tamanho do projétil na tela (padrão 28; a área que acerta cresce junto) |
+| `rising` | O gancho subindo: `name`, `color`, `damage`, `startup` (quadros no chão), `invuln` (quadros sem apanhar), `rise` (força da subida), `forward`, `reach`, `recovery` (quadros parado ao cair), `cooldown`, `push` |
+| `rush` | O avanço girando: `name`, `color`, `damage` (de cada acerto), `hits`, `startup`, `duration` (quadros avançando), `speed`, `reach`, `y`/`h` (altura da área do golpe), `recovery`, `cooldown`, `push` |
 | `quotes.win` | Frase de vitória |
 | `sounds` | Sons do professor (veja abaixo) |
 
@@ -184,6 +227,9 @@ Só `name` é obrigatório. Todo o resto tem valor padrão (veja `src/core/confi
 - `reach`: alcance, a partir do centro do corpo.
 - `y` / `h`: altura onde o golpe acerta (a partir do pé) e o tamanho dessa área.
 - `push`: o quanto o golpe empurra o adversário.
+- `level` (opcional): como o golpe precisa ser defendido. `"mid"` (em pé ou agachado, o padrão dos golpes em pé), `"low"` (só agachado; padrão dos chutes agachados) ou `"overhead"` (só em pé; padrão dos golpes pulando).
+- `knockdown` (opcional): `true` faz o golpe derrubar (padrão só na rasteira, `chk`).
+- Nos golpes pulando, `y` pode ser negativo: a área do golpe começa abaixo dos pés (pulando em cima do adversário).
 
 Para equilibrar: golpe forte deve ser lento (`startup` e `recovery` maiores).
 
@@ -299,5 +345,5 @@ A regra principal: **`src/core` não conhece o navegador.** A luta avisa o que a
 ### Ideias para depois
 
 - Golpe agachado
-- Um especial diferente para cada professor (avanço, agarrão, etc.), além do projétil
+- Especiais diferentes para cada professor (hoje todos têm tiro, gancho e giro)
 - Modo história com sequência de lutas

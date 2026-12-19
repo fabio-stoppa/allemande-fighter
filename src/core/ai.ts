@@ -1,11 +1,16 @@
-// CPU simples: anda, bate quando está perto, defende às vezes, solta especial de longe.
+// CPU simples: anda, bate quando está perto, defende às vezes (agachada contra golpe baixo),
+// derruba quem pula com o soco forte agachado, dá rasteira, agarra e solta especial de longe.
 import { Controls } from './controls.ts';
 import type { Fighter } from './fighter.ts';
 import type { Match } from './match.ts';
 import type { AttackName, ButtonState } from './types.ts';
 
-type Plan = 'idle' | 'approach' | 'retreat' | 'block' | 'jump' | 'special' | AttackName;
-const TAPS: readonly Plan[] = ['lp', 'mp', 'hp', 'lk', 'mk', 'hk', 'special', 'jump'];
+type Plan = 'idle' | 'approach' | 'retreat' | 'block' | 'lowBlock' | 'jump' | 'special' | 'rising' | 'rush' | 'throw' | AttackName | `c${AttackName}`;
+const TAPS: readonly Plan[] = [
+  'lp', 'mp', 'hp', 'lk', 'mk', 'hk',
+  'clp', 'cmp', 'chp', 'clk', 'cmk', 'chk',
+  'special', 'rising', 'rush', 'jump', 'throw',
+];
 
 export interface CpuOptions {
   /** 0 = fácil, 1 = difícil */
@@ -18,6 +23,7 @@ export class CpuControls extends Controls {
   plan: Plan = 'idle';
   private planT = 0;
   private reacted = false;
+  private antiAired = false;
   private readonly level: number;
   private readonly random: () => number;
 
@@ -41,9 +47,20 @@ export class CpuControls extends Controls {
 
     if (threatened && !this.reacted) {
       this.reacted = true;
-      if (this.random() < 0.3 + this.level * 0.4) this.setPlan('block', 22);
+      // golpe baixo se defende agachado; o resto (inclusive do alto) em pé
+      const low = opponent.state === 'attack' && opponent.attack?.level === 'low';
+      if (this.random() < 0.3 + this.level * 0.4) this.setPlan(low ? 'lowBlock' : 'block', 22);
     }
     if (!threatened) this.reacted = false;
+
+    // vem pulando para cima: soco forte agachado (antiaéreo)
+    const incoming = opponent.airborne && opponent.vy < 0 && dist < 70 && me.canAct && !me.airborne;
+    if (incoming && !this.antiAired) {
+      this.antiAired = true;
+      // às vezes o gancho subindo (se não estiver recarregando), senão o soco forte agachado
+      if (this.random() < this.level * 0.7) this.setPlan(me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 1);
+    }
+    if (!opponent.airborne) this.antiAired = false;
 
     if (--this.planT <= 0) this.choosePlan(me, dist);
     this.set(this.buttonsFor(me, opponent));
@@ -71,14 +88,20 @@ export class CpuControls extends Controls {
       else if (r < 0.38) this.setPlan('lk', 1);
       else if (r < 0.55) this.setPlan('mp', 1);
       else if (r < 0.68) this.setPlan('mk', 1);
-      else if (r < 0.78) this.setPlan(this.random() < 0.5 ? 'hp' : 'hk', 1);
-      else if (r < 0.9) this.setPlan('retreat', 14);
+      else if (r < 0.74) this.setPlan(this.random() < 0.5 ? 'hp' : 'hk', 1);
+      else if (r < 0.8) this.setPlan(this.random() < 0.5 ? 'clk' : 'cmk', 1);
+      else if (r < 0.85) this.setPlan('throw', 1);
+      else if (r < 0.92) this.setPlan('retreat', 14);
       else this.setPlan('idle', 10);
     } else if (dist <= far && r < 0.35) {
-      // na distância dos golpes fortes
-      this.setPlan(this.random() < 0.6 ? 'hk' : 'hp', 1);
+      // na distância dos golpes fortes (às vezes uma rasteira)
+      const r2 = this.random();
+      this.setPlan(r2 < 0.45 ? 'hk' : r2 < 0.75 ? 'hp' : 'chk', 1);
     } else if (dist > 140 && me.cooldown === 0 && r < 0.3) {
       this.setPlan('special', 1);
+    } else if (dist > far && dist < 130 && me.cooldowns.rush === 0 && r < 0.42) {
+      // de meia distância, entra girando
+      this.setPlan('rush', 1);
     } else if (r < 0.78) {
       this.setPlan('approach', 18 + Math.floor(this.random() * 24));
     } else if (r < 0.86) {
@@ -95,9 +118,14 @@ export class CpuControls extends Controls {
       case 'approach': return { [forward]: true };
       case 'retreat':
       case 'block': return { [back]: true };
+      case 'lowBlock': return { [back]: true, down: true };
+      case 'throw': return { lp: true, lk: true };
       case 'jump': return { up: true, [forward]: true };
       case 'special': return { special: true };
+      case 'rising': return { special: true, down: true };
+      case 'rush': return { special: true, [forward]: true };
       case 'lp': case 'mp': case 'hp': case 'lk': case 'mk': case 'hk': return { [this.plan]: true };
+      case 'clp': case 'cmp': case 'chp': case 'clk': case 'cmk': case 'chk': return { down: true, [this.plan.slice(1)]: true };
       case 'idle': return {};
     }
   }

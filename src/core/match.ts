@@ -1,9 +1,9 @@
 // Regras da luta: rounds, tempo, acertos, defesa, projéteis.
 // Não desenha nem toca som: avisa o que aconteceu através de `events`.
-import { AIR_TUCK, FPS, MARGIN, ROUND_TIME, ROUNDS_TO_WIN, W } from './config.ts';
+import { AIR_TUCK, FPS, MARGIN, ROUND_TIME, ROUNDS_TO_WIN, THROW, W } from './config.ts';
 import type { Controls } from './controls.ts';
 import { Fighter, type Arena } from './fighter.ts';
-import { overlaps, type AttackData, type FighterData, type SpecialData } from './types.ts';
+import { overlaps, type AttackData, type FighterData, type HitLevel, type SpecialData } from './types.ts';
 
 export type Phase = 'intro' | 'fight' | 'ko' | 'end';
 
@@ -14,6 +14,8 @@ export type MatchEvent =
   | { type: 'special'; fighter: Fighter; name: string }
   | { type: 'hit'; target: Fighter; x: number; y: number; damage: number }
   | { type: 'block'; target: Fighter; x: number; y: number }
+  | { type: 'throw'; fighter: Fighter; target: Fighter }
+  | { type: 'tech'; x: number; y: number }
   | { type: 'ko'; target: Fighter }
   | { type: 'clash'; x: number; y: number }
   | { type: 'roundOver'; winner: Fighter | null; reason: 'ko' | 'time' }
@@ -44,6 +46,15 @@ export const WIN_POSE_FRAME = 70;
 const HITSTOP = 5;
 const BLOCK_STUN = 12;
 const CHIP = 0.15; // fração do dano que passa pela defesa
+
+/** Como o golpe acerta: a altura (para a defesa) e se derruba. */
+export interface HitInfo {
+  level?: HitLevel;
+  knockdown?: boolean;
+}
+
+/** Estados em que não dá para ser agarrado. */
+const UNTHROWABLE = ['hit', 'block', 'knockdown', 'getup', 'ko', 'throw', 'jump'];
 
 export class Match implements Arena {
   readonly fighters: [Fighter, Fighter];
@@ -124,13 +135,51 @@ export class Match implements Arena {
     this.emit({ type: 'attack', fighter });
   }
 
+  specialStarted(fighter: Fighter, name: string): void {
+    this.emit({ type: 'special', fighter, name });
+  }
+
   tryHit(attacker: Fighter, target: Fighter, attack: AttackData): void {
-    if (target.state === 'ko') return;
+    if (target.state === 'ko' || target.invulnerable) return;
     const box = attacker.hitbox(attack);
     if (!overlaps(box, target.hurtbox())) return;
     attacker.attackHit = true;
     const y = (Math.max(box.y1, target.y) + Math.min(box.y2, target.y + target.def.height)) / 2;
-    this.applyHit(target, attack.damage, attack.push, attacker.x, target.x - attacker.facing * (target.def.width / 2), y);
+    this.applyHit(target, attack.damage, attack.push, attacker.x, target.x - attacker.facing * (target.def.width / 2), y, attack);
+  }
+
+  /**
+   * A mão do agarrão chegou: agarra se estiver perto o bastante. dir: para que lado o
+   * adversário é jogado. Se os dois agarraram ao mesmo tempo, eles se soltam.
+   */
+  tryThrow(attacker: Fighter, target: Fighter, dir: 1 | -1): boolean {
+    const reach = (attacker.def.width + target.def.width) / 2 + THROW.range;
+    if (Math.abs(target.x - attacker.x) > reach) return false;
+    if (target.state === 'throw' && !target.throwHit && target.t <= THROW.startup) {
+      // os dois agarraram: se soltam e são empurrados para longe um do outro
+      for (const f of [attacker, target]) {
+        f.setState('block');
+        f.stun = 12;
+        f.vx = (f.x < (attacker === f ? target.x : attacker.x) ? -1 : 1) * THROW.tech;
+      }
+      this.hitstop = 4;
+      this.emit({ type: 'tech', x: (attacker.x + target.x) / 2, y: attacker.def.height * 0.6 });
+      return false;
+    }
+    if (target.airborne || UNTHROWABLE.includes(target.state)) return false;
+    // para trás: o adversário passa por cima e cai do outro lado
+    if (dir !== attacker.facing) {
+      target.x = attacker.x - attacker.facing * (attacker.def.width / 2 + 4);
+    }
+    target.hp = Math.max(0, target.hp - THROW.damage);
+    target.flash = 8;
+    this.hitstop = HITSTOP;
+    const y = target.def.height * 0.6;
+    this.emit({ type: 'throw', fighter: attacker, target });
+    this.emit({ type: 'hit', target, x: target.x, y, damage: THROW.damage });
+    if (target.hp === 0) this.knockOut(target, dir);
+    else target.knockDown(dir * 3.5, 5);
+    return true;
   }
 
   spawnProjectile(owner: Fighter): void {
@@ -149,10 +198,12 @@ export class Match implements Arena {
 
   // ---------- regras ----------
 
-  applyHit(target: Fighter, damage: number, push: number, fromX: number, x: number, y: number): void {
+  applyHit(target: Fighter, damage: number, push: number, fromX: number, x: number, y: number, info: HitInfo = {}): void {
     const dir = fromX < target.x ? 1 : -1;
-    if (target.isBlocking(fromX)) {
+    if (target.isBlocking(fromX, info.level)) {
       target.hp = Math.max(1, target.hp - Math.ceil(damage * CHIP));
+      // defende agachado se estiver segurando ↙
+      target.crouching = !!target.controls.held.down;
       target.setState('block');
       target.stun = BLOCK_STUN;
       target.vx = dir * push * 0.8;
@@ -166,16 +217,23 @@ export class Match implements Arena {
     this.hitstop = HITSTOP;
     this.emit({ type: 'hit', target, x, y, damage });
     if (target.hp === 0) {
-      target.setState('ko');
-      target.vy = 4;
-      target.vx = dir * 3;
-      this.emit({ type: 'ko', target });
+      this.knockOut(target, dir);
+    } else if (target.airborne || info.knockdown) {
+      // quem apanha no ar cai; a rasteira derruba quem está no chão
+      target.knockDown(dir * Math.max(1.5, push * 0.8), target.airborne ? 3 : 2.5);
     } else {
       target.setState('hit');
       target.stun = 16 + damage;
       target.vx = dir * push;
-      if (target.airborne) target.vy = 3;
     }
+  }
+
+  private knockOut(target: Fighter, dir: number): void {
+    target.crouching = false;
+    target.setState('ko');
+    target.vy = 4;
+    target.vx = dir * 3;
+    this.emit({ type: 'ko', target });
   }
 
   private faceEachOther(): void {
@@ -221,7 +279,8 @@ export class Match implements Arena {
     for (let pass = 0; pass < 2; pass++) {
       a.x = Math.min(maxX, Math.max(minX, a.x));
       b.x = Math.min(maxX, Math.max(minX, b.x));
-      if (a.state === 'ko' || b.state === 'ko') return;
+      // caído no chão não esbarra em ninguém
+      if ([a, b].some(f => f.state === 'ko' || f.state === 'knockdown')) return;
       const minDist = (a.def.width + b.def.width) / 2;
       const dx = b.x - a.x;
       // no ar, as pernas encolhidas não esbarram: dá para pular por cima do outro
@@ -242,7 +301,7 @@ export class Match implements Arena {
       const target = this.fighters.find(f => f !== p.owner)!;
       const r = p.special.size * 0.3; // o desenho tem pontas e rastro: a área que acerta é o miolo
       const box = { x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r };
-      if (!p.dead && target.state !== 'ko' && overlaps(box, target.hurtbox())) {
+      if (!p.dead && target.state !== 'ko' && !target.invulnerable && overlaps(box, target.hurtbox())) {
         p.dead = true;
         this.applyHit(target, p.special.damage, 2.5, p.x - p.vx * 10, p.x, p.y);
       }

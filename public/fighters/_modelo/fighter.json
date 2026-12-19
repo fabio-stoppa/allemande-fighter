@@ -15,6 +15,16 @@
     "damage": 12, "speed": 4,
     "symbol": "♪", "color": "#ffd43b"
   },
+  "rising": {
+    "name": "Nome do Gancho",
+    "startup": 3, "invuln": 8, "rise": 8, "forward": 1.2,
+    "damage": 14, "reach": 30, "recovery": 18, "cooldown": 30, "color": "#ff8a3d"
+  },
+  "rush": {
+    "name": "Nome do Giro",
+    "startup": 6, "duration": 36, "speed": 3.2, "hits": 3,
+    "damage": 5, "reach": 34, "recovery": 14, "cooldown": 45, "color": "#7dd3fc"
+  },
   "quotes": { "win": "Frase de vitória!" },
   "sounds": {
     "attack": "sounds/attack.ogg",

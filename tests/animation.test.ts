@@ -34,12 +34,12 @@ describe('sheetFrame', () => {
   });
 
   it('pose sem quadro usa o da pose parada e avisa', () => {
-    assert.deepEqual(sheetFrame(sheet, 'win', 0), { frame: 0, used: 'idle', missing: true });
+    assert.deepEqual(sheetFrame(sheet, 'win', 0), { frame: 0, used: 'idle', missing: true, squash: false });
     assert.equal(sheetFrame(sheet, 'walk', 0).missing, false);
   });
 
   it('soco fraco/médio/forte sem quadros próprios usam os de "punch"', () => {
-    assert.deepEqual(sheetFrame(sheet, 'hp', 2, 1), { frame: 9, used: 'punch', missing: false });
+    assert.deepEqual(sheetFrame(sheet, 'hp', 2, 1), { frame: 9, used: 'punch', missing: false, squash: false });
     assert.equal(frame('lk', 0, 0), 10);
     const own = withDefaults({ frames: { idle: 0, punch: [8, 9], hp: [4, 5, 6] } }, DEFAULT_SHEET);
     assert.equal(sheetFrame(own, 'hp', 0, 1).frame, 6);

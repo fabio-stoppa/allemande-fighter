@@ -1,6 +1,6 @@
 // Confere os JSON de professores e cenários e devolve uma lista de problemas em português.
 // Usado pelos testes (npm test) para pegar erros antes de publicar.
-import { ATTACKS } from '../core/types.ts';
+import { HIT_LEVELS, MOVES } from '../core/types.ts';
 import { BUILD_WIDTH, EXTRA_IMAGES, HEIGHT_CM_RANGE, POSES, SHEET_FILE, STAGE_W_RANGE } from '../core/config.ts';
 
 const SOUND_KEYS = ['attack', 'special', 'hit', 'ko', 'win', 'select'];
@@ -45,8 +45,19 @@ export function validateFighter(data: unknown): string[] {
     else {
       for (const name of Object.keys(data.attacks)) {
         // "punch" e "kick" são do formato antigo (viram o soco e o chute médios)
-        if (![...ATTACKS, 'punch', 'kick'].includes(name)) errors.push(`attacks.${name} não existe (use ${ATTACKS.map(a => `"${a}"`).join(', ')})`);
-        else checkNumbers(data.attacks[name], ATTACK_FIELDS.filter(f => f !== 'y'), `attacks.${name}`, errors);
+        if (![...MOVES, 'punch', 'kick'].includes(name)) {
+          errors.push(`attacks.${name} não existe (use ${MOVES.map(a => `"${a}"`).join(', ')})`);
+          continue;
+        }
+        // "y" pode ser negativo (golpes no ar acertam abaixo dos pés)
+        checkNumbers(data.attacks[name], ATTACK_FIELDS.filter(f => f !== 'y'), `attacks.${name}`, errors);
+        const a = data.attacks[name];
+        if (isObj(a) && a.level !== undefined && !(HIT_LEVELS as readonly unknown[]).includes(a.level)) {
+          errors.push(`attacks.${name}.level precisa ser ${HIT_LEVELS.map(l => `"${l}"`).join(', ')} (está: ${JSON.stringify(a.level)})`);
+        }
+        if (isObj(a) && a.knockdown !== undefined && typeof a.knockdown !== 'boolean') {
+          errors.push(`attacks.${name}.knockdown precisa ser true ou false`);
+        }
       }
     }
   }
@@ -54,6 +65,19 @@ export function validateFighter(data: unknown): string[] {
     checkNumbers(data.special, SPECIAL_NUMBERS, 'special', errors);
     if (isObj(data.special) && data.special.name !== undefined && typeof data.special.name !== 'string') {
       errors.push('special.name precisa ser um texto');
+    }
+  }
+  // os outros dois especiais: o gancho subindo e o avanço girando
+  checkNumbers(data.rising, ['startup', 'rise', 'damage', 'reach', 'recovery'], 'rising', errors);
+  checkNumbers(data.rising, ['invuln', 'forward', 'cooldown', 'push'], 'rising', errors, true);
+  checkNumbers(data.rush, ['startup', 'duration', 'speed', 'hits', 'damage', 'reach', 'h'], 'rush', errors);
+  checkNumbers(data.rush, ['y', 'recovery', 'cooldown', 'push'], 'rush', errors, true);
+  for (const key of ['rising', 'rush'] as const) {
+    const sp = data[key];
+    if (isObj(sp)) {
+      for (const f of ['name', 'color']) {
+        if (sp[f] !== undefined && typeof sp[f] !== 'string') errors.push(`${key}.${f} precisa ser um texto`);
+      }
     }
   }
   if (data.sheet !== undefined) checkSheet(data.sheet, errors);

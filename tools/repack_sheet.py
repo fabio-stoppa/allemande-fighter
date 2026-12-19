@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Arruma uma folha de sprites desenhada à mão (ou por IA) para o jogo usar.
 
-Uso:  python3 tools/repack_sheet.py ENTRADA.png public/fighters/<id>/sheet.png [--cols 4] [--rows 5] [--jump 7]
+Uso:  python3 tools/repack_sheet.py ENTRADA.png public/fighters/<id>/sheet.png [--cols 4] [--rows 5] [--jump 7] [--each]
 
 O jogo precisa de uma grade exata (a largura e a altura divididas pelas colunas e
 linhas dão número inteiro) e dos pés de cada quadro na base da célula. Folhas
@@ -27,6 +27,8 @@ ap.add_argument('dst')
 ap.add_argument('--cols', type=int, default=4)
 ap.add_argument('--rows', type=int, default=5)
 ap.add_argument('--jump', type=int, default=7, help='índice do quadro de pulo (-1 se não houver)')
+ap.add_argument('--each', action='store_true',
+                help='cada quadro com o pixel mais baixo na base da célula, até os do ar (o jogo sobe o lutador)')
 args = ap.parse_args()
 COLS, ROWS, JUMP = args.cols, args.rows, args.jump
 
@@ -98,10 +100,12 @@ base = {}
 for r in range(ROWS):
     feet = [frames[c][3] for c in frames if c // COLS == r and c != JUMP]
     base[r] = max(feet) if feet else (r + 1) * ch
+# com --each, cada quadro tem o seu chão: o próprio pixel mais baixo
+floor_of = (lambda c: frames[c][3]) if args.each else (lambda c: base[c // COLS])
 
 center = lambda c: (c % COLS + 0.5) * cw
 half_w = max(max(abs(b[0] - center(c)), abs(b[2] - center(c))) for c, b in frames.items())
-up = max(base[c // COLS] - b[1] for c, b in frames.items())
+up = max(floor_of(c) - b[1] for c, b in frames.items())
 cellW = int(-(-2 * half_w // 8) * 8) + 8
 cellH = int(-(-up // 8) * 8) + 8
 
@@ -119,7 +123,7 @@ for cell, cs in members.items():
     crop.putalpha(Image.composite(crop.getchannel('A'), Image.new('L', crop.size, 0), keep))
     col, row = cell % COLS, cell // COLS
     ox = col * cellW + cellW / 2 + (x0 - center(cell))
-    oy = row * cellH + cellH - (base[row] - y0)
+    oy = row * cellH + cellH - (floor_of(cell) - y0)
     out.alpha_composite(crop, (round(ox), round(oy)))
 out.save(args.dst, optimize=True)
 

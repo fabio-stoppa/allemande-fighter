@@ -193,7 +193,7 @@ export class IntroScene implements Scene {
       const sub = this.game.content.game.subtitle;
       if (sub) drawText(ctx, sub.toUpperCase(), W / 2, 152, { size: 7, font: 'body', color: PALETTE.cream, shadow: false });
       MENU.forEach((m, i) => drawButton(ctx, m.label, W / 2 + (i - (MENU.length - 1) / 2) * 110, 172, 84, 14, i === this.menu, t));
-      drawControlsPanel(ctx, 196, this.game.touch);
+      drawControlsPanel(ctx, 192, this.game.touch);
       ctx.restore();
     } else if (this.soundRetry) {
       drawSoundHint(ctx, t, this.game.touch);

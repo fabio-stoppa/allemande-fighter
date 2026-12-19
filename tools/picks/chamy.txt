@@ -1,0 +1,31 @@
+# Chamy: de onde vem cada quadro da sheet.png (FAIXA.FIGURA ou old:N), na ordem da folha
+# tools/build_sheet.py public/fighters/chamy/sheet.png ~/Downloads/chamy/chamy-*.png --pick tools/picks/chamy.txt --fill FOLHA_ANTIGA.png
+1.1                     # 0 idle
+1.2 1.3 1.4 1.5         # 1-4 walk
+2.2                     # 5 hit
+2.3 2.4                 # 6-7 crouch
+2.5                     # 8 block
+2.4                     # 9 crouchBlock (agachado, punhos no queixo)
+2.4                     # 10 crouchHit (sem pose própria)
+8.1 8.1 8.1             # 11-13 jump
+5.4 12.5                # 14-15 win
+6.1 6.2                 # 16-17 knockdown / ko
+6.3 6.4 6.5             # 18-20 getup
+9.1 9.2 9.4             # 21-23 throw
+3.3 3.2                 # 24-25 lp
+3.3 3.5                 # 26-27 mp
+9.3 9.5 3.4             # 28-30 hp
+4.3 4.2                 # 31-32 lk
+4.3 4.4                 # 33-34 mk
+4.3 4.4 4.5             # 35-37 hk
+5.2 5.3                 # 38-39 special (tiro)
+2.4 7.1                 # 40-41 clp
+2.4 7.2                 # 42-43 cmp
+2.4 7.3                 # 44-45 chp
+2.4 7.4                 # 46-47 clk
+2.4 7.5                 # 48-49 cmk
+7.4 7.5                 # 50-51 chk
+8.2 8.3 8.3             # 52-54 jlp jmp jhp
+8.4 8.5 8.5             # 55-57 jlk jmk jhk
+2.4 12.1 12.2           # 58-60 rising
+10.3 11.3 11.4          # 61-63 rush

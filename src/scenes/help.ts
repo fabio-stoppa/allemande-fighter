@@ -5,24 +5,31 @@ import { drawKey, drawPanel, drawSlant } from '../engine/ui.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** Painel com o topo em `y` (62 de altura). */
+/** Altura do painel de controles. */
+export const CONTROLS_PANEL_H = 72;
+
+/** Painel com o topo em `y` (CONTROLS_PANEL_H de altura). */
 export function drawControlsPanel(ctx: Ctx, y: number, touch: boolean): void {
-  drawPanel(ctx, 40, y, W - 80, 62, 0.82, 'CONTROLES');
+  drawPanel(ctx, 40, y, W - 80, CONTROLS_PANEL_H, 0.82, 'CONTROLES');
   if (touch) {
     drawText(ctx, 'Botões na tela: 3 socos e 3 chutes (fraco, médio, forte)', W / 2, y + 16, { size: 7, color: '#e5e5e5', shadow: false, font: 'body' });
-    drawText(ctx, 'ESP solta o especial. Segure PRA TRÁS para defender', W / 2, y + 30, { size: 7, color: '#e5e5e5', shadow: false, font: 'body' });
+    drawText(ctx, 'ESP: tiro · BAIXO+ESP: gancho · LADO+ESP: giro', W / 2, y + 30, { size: 7, color: '#e5e5e5', shadow: false, font: 'body' });
   } else {
     controlsRow(ctx, 52, y + 14, '1P', '#ef4444', [['WASD', 'mover'], ['R T Y', 'socos'], ['F G H', 'chutes'], ['Enter', 'start']]);
     controlsRow(ctx, 52, y + 28, '2P', '#38bdf8', [['Setas', 'mover'], ['4 5 6', 'socos'], ['1 2 3', 'chutes'], ['Backspace', 'entra']]);
   }
   ctx.fillStyle = 'rgba(255,255,255,0.1)';
   ctx.fillRect(52, y + 37, W - 104, 1);
-  drawText(ctx, 'ESPECIAL', 52, y + 49, { size: 6, color: '#facc15', align: 'left', shadow: false });
-  let kx = 106;
-  for (const k of ['↓', '↘', '→']) kx += drawKey(ctx, k, kx, y + 49) + 2;
-  kx += small(ctx, '+ SOCO', kx + 3, y + 49, '#e5e5e5') + 12;
-  kx += small(ctx, 'segure PRA TRÁS para defender', kx, y + 49, '#a1a1aa') + 12;
-  if (!touch) small(ctx, 'fraco · médio · forte', kx, y + 49, '#71717a');
+  // os três especiais: tiro, gancho subindo e avanço girando
+  drawText(ctx, 'ESPECIAIS', 52, y + 49, { size: 6, color: '#facc15', align: 'left', shadow: false });
+  let kx = 116;
+  const motions: [string[], string][] = [[['↓', '↘', '→'], '+ SOCO'], [['→', '↓', '↘'], '+ SOCO'], [['↓', '↙', '←'], '+ CHUTE']];
+  for (const [keys, button] of motions) {
+    for (const k of keys) kx += drawKey(ctx, k, kx, y + 49) + 2;
+    kx += small(ctx, button, kx + 3, y + 49, '#e5e5e5') + 16;
+  }
+  // agachar muda o golpe (rasteira, antiaéreo); de perto, soco + chute fracos agarram
+  small(ctx, 'TRÁS defende · BAIXO agacha · SOCO+CHUTE FRACOS agarra', 52, y + 62, '#a1a1aa');
 }
 
 /** Texto pequeno alinhado à esquerda; devolve a largura. */

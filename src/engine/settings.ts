@@ -1,8 +1,10 @@
-// Opções do jogador (tela OPÇÕES): filtro de TV e volumes. Ficam salvas no navegador.
+// Opções do jogador (tela OPÇÕES): filtro de TV, gráficos e volumes. Ficam salvas no navegador.
 
 export interface Settings {
   /** filtro de TV de tubo ligado */
   crt: boolean;
+  /** 16 bits: a tela inteira é desenhada em 480 x 270 e ampliada em blocos; desligado, em alta resolução */
+  pixels: boolean;
   /** volume da música, de 0 a VOLUME_STEPS */
   music: number;
   /** volume dos efeitos sonoros e do locutor, de 0 a VOLUME_STEPS */
@@ -13,12 +15,13 @@ export const VOLUME_STEPS = 10;
 const KEY = 'options';
 
 function load(): Settings {
-  const s: Settings = { crt: true, music: 8, sfx: 8 };
+  const s: Settings = { crt: true, pixels: true, music: 8, sfx: 8 };
   try {
     // a chave antiga 'crt' vinha da tecla C, antes de existir a tela de opções
     if (localStorage.getItem('crt') === 'off') s.crt = false;
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     if (typeof saved.crt === 'boolean') s.crt = saved.crt;
+    if (typeof saved.pixels === 'boolean') s.pixels = saved.pixels;
     for (const k of ['music', 'sfx'] as const) {
       const v = saved[k];
       if (typeof v === 'number' && Number.isFinite(v)) s[k] = Math.max(0, Math.min(VOLUME_STEPS, Math.round(v)));

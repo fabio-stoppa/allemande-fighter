@@ -13,14 +13,36 @@ export const ATTACKS: readonly AttackName[] = [...PUNCHES, ...KICKS];
 export type Strength = 'light' | 'medium' | 'heavy';
 export const STRENGTH: Record<AttackName, Strength> = { lp: 'light', mp: 'medium', hp: 'heavy', lk: 'light', mk: 'medium', hk: 'heavy' };
 
+/**
+ * Os golpes de verdade: cada botão faz um golpe diferente em pé, agachado (c) e no ar (j),
+ * como no Street Fighter. Ex.: "chk" é a rasteira (chute forte agachado), "jhp" o soco forte pulando.
+ */
+export type MoveName = AttackName | `c${AttackName}` | `j${AttackName}`;
+export const CROUCH_MOVES = ATTACKS.map(a => `c${a}` as const);
+export const AIR_MOVES = ATTACKS.map(a => `j${a}` as const);
+export const MOVES: readonly MoveName[] = [...ATTACKS, ...CROUCH_MOVES, ...AIR_MOVES];
+
+/**
+ * Como o golpe precisa ser defendido:
+ *   mid      = defende em pé ou agachado
+ *   low      = só agachado (segurando ↙)
+ *   overhead = só em pé (golpes pulando)
+ */
+export type HitLevel = 'mid' | 'low' | 'overhead';
+export const HIT_LEVELS: readonly HitLevel[] = ['mid', 'low', 'overhead'];
+
 export type Button = 'left' | 'right' | 'up' | 'down' | AttackName | 'special' | 'start';
 export type ButtonState = Partial<Record<Button, boolean>>;
 
 /**
- * Poses para desenhar. "punch" e "kick" são as poses gerais; cada golpe (lp, mp...)
- * pode ter a sua, e quando não tem usa a de soco ou de chute.
+ * Poses para desenhar. "punch" e "kick" são as poses gerais; cada golpe (lp, clp, jlp...)
+ * pode ter a sua, e quando não tem usa outra parecida (veja poseFallbacks em animation.ts).
  */
-export type Pose = 'idle' | 'walk' | 'jump' | 'punch' | 'kick' | AttackName | 'special' | 'hit' | 'block' | 'ko' | 'win';
+export type Pose =
+  | 'idle' | 'walk' | 'jump' | 'crouch'
+  | 'punch' | 'kick' | MoveName | 'special' | 'rising' | 'rush' | 'throw'
+  | 'hit' | 'crouchHit' | 'block' | 'crouchBlock'
+  | 'knockdown' | 'getup' | 'ko' | 'win';
 export type SoundKey = 'attack' | 'special' | 'hit' | 'ko' | 'win' | 'select';
 
 export interface AttackData {
@@ -39,8 +61,23 @@ export interface AttackData {
   h: number;
   /** quanto empurra o adversário */
   push: number;
+  /** como precisa ser defendido (padrão: "mid"; agachado com chute: "low"; no ar: "overhead") */
+  level?: HitLevel;
+  /** derruba quem leva (ex.: a rasteira) */
+  knockdown?: boolean;
 }
 
+/**
+ * Os três golpes especiais, como os do Street Fighter:
+ *   projectile = ↓ ↘ → + soco  (o "tiro", que atravessa a tela)
+ *   rising     = → ↓ ↘ + soco  (sobe com um gancho; não apanha no começo; derruba quem pula)
+ *   rush       = ↓ ↙ ← + chute (avança girando e acerta várias vezes)
+ * Os efeitos (o tiro, o rastro, o redemoinho) são desenhados pelo jogo, não pelo sprite.
+ */
+export type SpecialKind = 'projectile' | 'rising' | 'rush';
+export const SPECIAL_KINDS: readonly SpecialKind[] = ['projectile', 'rising', 'rush'];
+
+/** O "tiro" (↓ ↘ → + soco). No fighter.json é o "special". */
 export interface SpecialData {
   name: string;
   startup: number;
@@ -51,6 +88,51 @@ export interface SpecialData {
   /** tamanho do projétil na tela, em pixels de jogo (a área que acerta cresce junto) */
   size: number;
   symbol: string;
+  color: string;
+}
+
+/** Gancho subindo (→ ↓ ↘ + soco). */
+export interface RisingData {
+  name: string;
+  /** quadros no chão antes de subir */
+  startup: number;
+  /** quadros do começo em que nada acerta quem faz o golpe */
+  invuln: number;
+  /** velocidade de subida (como "jump" em stats) */
+  rise: number;
+  /** quanto anda para a frente enquanto sobe */
+  forward: number;
+  damage: number;
+  /** alcance para a frente, a partir do centro do corpo */
+  reach: number;
+  /** quadros parado depois de cair no chão: errar é perigoso */
+  recovery: number;
+  /** quadros até poder fazer de novo */
+  cooldown: number;
+  push: number;
+  color: string;
+}
+
+/** Avanço girando (↓ ↙ ← + chute). */
+export interface RushData {
+  name: string;
+  startup: number;
+  /** quadros avançando */
+  duration: number;
+  /** velocidade avançando */
+  speed: number;
+  /** quantas vezes pode acertar (a última derruba) */
+  hits: number;
+  /** dano de cada acerto */
+  damage: number;
+  /** alcance para cada lado, a partir do centro do corpo (ele gira) */
+  reach: number;
+  /** altura (a partir do pé) onde começa a área do golpe, e o tamanho dela */
+  y: number;
+  h: number;
+  recovery: number;
+  cooldown: number;
+  push: number;
   color: string;
 }
 
@@ -91,8 +173,11 @@ export interface FighterData {
   spriteHeight: number;
   colors: { skin: string; hair: string; shirt: string; pants: string };
   stats: { hp: number; speed: number; jump: number };
-  attacks: Record<AttackName, AttackData>;
+  /** os 18 golpes: em pé (lp...), agachado (clp...) e no ar (jlp...) */
+  attacks: Record<MoveName, AttackData>;
   special: SpecialData;
+  rising: RisingData;
+  rush: RushData;
   quotes: { win: string };
   sounds: Partial<Record<SoundKey, string>>;
   /**

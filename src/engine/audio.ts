@@ -68,6 +68,13 @@ export function playMusic(audio: HTMLAudioElement | null): void {
   music.play().catch(() => {});
 }
 
+/** Pausa (true) ou continua (false) a música atual de onde parou. */
+export function pauseMusic(paused: boolean): void {
+  if (!music) return;
+  if (paused) music.pause();
+  else music.play().catch(() => {});
+}
+
 export function stopMusic(): void {
   music?.pause();
   music = null;

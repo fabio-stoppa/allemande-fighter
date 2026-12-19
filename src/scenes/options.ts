@@ -1,4 +1,4 @@
-// Tela de OPÇÕES (aberta pela tela de título): liga/desliga o filtro de TV e acerta os volumes.
+// Tela de OPÇÕES (aberta pela tela de título): filtro de TV, gráficos 16 bits ou HD e volumes.
 // ↑ ↓ escolhe a linha, ← → muda o valor, soco/START confirma, chute volta.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
@@ -8,24 +8,33 @@ import { blip, confirmHit, punch } from '../engine/sfx.ts';
 import { drawButton, drawPanel, drawSlant, drawSpeedLines } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-type Row = 'crt' | 'music' | 'sfx' | 'back';
-const ROWS: Row[] = ['crt', 'music', 'sfx', 'back'];
-const LABELS: Record<Row, string> = { crt: 'FILTRO DE TV', music: 'MÚSICA', sfx: 'EFEITOS', back: 'VOLTAR' };
+type Row = 'crt' | 'pixels' | 'music' | 'sfx' | 'back';
+const ROWS: Row[] = ['crt', 'pixels', 'music', 'sfx', 'back'];
+const LABELS: Record<Row, string> = { crt: 'FILTRO DE TV', pixels: 'GRÁFICOS', music: 'MÚSICA', sfx: 'EFEITOS', back: 'VOLTAR' };
 
-const PANEL = { x: 90, y: 72, w: W - 180, h: 150 };
-const ROW_Y = (i: number) => PANEL.y + 26 + i * 28;
+const PANEL = { x: 90, y: 64, w: W - 180, h: 166 };
+const ROW_Y = (i: number) => PANEL.y + 22 + i * 28;
 /** segura ← → para o volume andar sozinho: espera REPEAT_DELAY quadros, depois um passo a cada REPEAT_EVERY */
 const REPEAT_DELAY = 18;
 const REPEAT_EVERY = 5;
 
+export interface OptionsOptions {
+  /** o que fazer ao sair (padrão: voltar para a tela de título) */
+  onBack?: () => void;
+  /** desenhada por cima de outra tela (a pausa da luta): sem o fundo próprio */
+  overlay?: boolean;
+}
+
 export class OptionsScene implements Scene {
   private readonly game: Game;
+  private readonly o: OptionsOptions;
   private t = 0;
   private row = 0;
   private held = 0;
 
-  constructor(game: Game) {
+  constructor(game: Game, o: OptionsOptions = {}) {
     this.game = game;
+    this.o = o;
   }
 
   update(): void {
@@ -44,7 +53,7 @@ export class OptionsScene implements Scene {
 
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
-      if (row === 'crt') this.change(row, 1);
+      if (row === 'crt' || row === 'pixels') this.change(row, 1);
     }
   }
 
@@ -54,8 +63,8 @@ export class OptionsScene implements Scene {
   }
 
   private change(row: Row, d: number): void {
-    if (row === 'crt') {
-      updateSettings({ crt: !settings.crt });
+    if (row === 'crt' || row === 'pixels') {
+      updateSettings({ [row]: !settings[row] });
       blip();
     } else if (row === 'music' || row === 'sfx') {
       const v = Math.max(0, Math.min(VOLUME_STEPS, settings[row] + d));
@@ -69,18 +78,12 @@ export class OptionsScene implements Scene {
 
   private leave(): void {
     confirmHit(0.3);
-    this.game.goTitle({ focus: 'options' });
+    if (this.o.onBack) this.o.onBack();
+    else this.game.goTitle({ focus: 'options' });
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
-    ctx.fillStyle = '#07040a';
-    ctx.fillRect(0, 0, W, H);
-    const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 260);
-    g.addColorStop(0, 'rgba(196,30,46,0.22)');
-    g.addColorStop(1, 'rgba(196,30,46,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-    drawSpeedLines(ctx, this.t, 'rgba(255,220,200,0.04)', 12);
+    if (!this.o.overlay) this.drawBackground(ctx);
 
     drawText(ctx, 'OPÇÕES', W / 2, 40, { size: 16, color: '#facc15' });
     drawPanel(ctx, PANEL.x, PANEL.y, PANEL.w, PANEL.h, 0.85);
@@ -101,6 +104,7 @@ export class OptionsScene implements Scene {
       drawText(ctx, LABELS[row], left, y, { size: 7, align: 'left', color: selected ? '#facc15' : '#d4d4d8', shadow: false });
       const right = PANEL.x + PANEL.w - 22;
       if (row === 'crt') this.drawToggle(ctx, right, y, settings.crt, selected);
+      else if (row === 'pixels') this.drawToggle(ctx, right, y, settings.pixels, selected, '16-BIT', 'HD');
       else this.drawVolume(ctx, right, y, settings[row], selected);
     });
 
@@ -110,11 +114,22 @@ export class OptionsScene implements Scene {
     drawText(ctx, help, W / 2, H - 22, { size: 6, font: 'body', color: '#71717a', shadow: false });
   }
 
-  /** LIGADO / DESLIGADO, alinhado pela direita em `right`. */
-  private drawToggle(ctx: CanvasRenderingContext2D, right: number, y: number, on: boolean, selected: boolean): void {
+  private drawBackground(ctx: CanvasRenderingContext2D): void {
+    ctx.fillStyle = '#07040a';
+    ctx.fillRect(0, 0, W, H);
+    const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 260);
+    g.addColorStop(0, 'rgba(196,30,46,0.22)');
+    g.addColorStop(1, 'rgba(196,30,46,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    drawSpeedLines(ctx, this.t, 'rgba(255,220,200,0.04)', 12);
+  }
+
+  /** LIGADO / DESLIGADO (ou outros dois nomes), alinhado pela direita em `right`. */
+  private drawToggle(ctx: CanvasRenderingContext2D, right: number, y: number, on: boolean, selected: boolean, yes = 'LIGADO', no = 'DESLIGADO'): void {
     const w = 64;
     drawSlant(ctx, right - w, y - 6, w, 12, { skew: 4, fill: on ? '#16a34a' : '#3f3f46', stroke: selected ? '#fff7d6' : undefined, lineWidth: 1 });
-    drawText(ctx, on ? 'LIGADO' : 'DESLIGADO', right - w / 2, y + 0.5, { size: 6, color: '#fff', shadow: false });
+    drawText(ctx, on ? yes : no, right - w / 2, y + 0.5, { size: 6, color: '#fff', shadow: false });
     if (selected) this.drawArrows(ctx, right - w, right, y);
   }
 

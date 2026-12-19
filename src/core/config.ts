@@ -1,6 +1,6 @@
 // Configurações gerais. Os dados de cada professor e cenário ficam
 // nos arquivos JSON dentro de public/fighters e public/stages.
-import type { AttackData, AttackName, Build, FighterData, Pose, SheetData, StageData } from './types.ts';
+import type { AttackData, AttackName, Build, FighterData, MoveName, Pose, SheetData, StageData } from './types.ts';
 
 export const W = 480; // largura interna da tela (pixels de jogo)
 export const H = 270; // altura interna da tela
@@ -19,6 +19,22 @@ export const JUMP_FORWARD = 1.6;
  * esbarra no outro lutador. É isso que deixa pular por cima dele.
  */
 export const AIR_TUCK = 0.35;
+/** Agachado, o corpo fica com esta fração da altura (golpes altos passam por cima). */
+export const CROUCH_HEIGHT = 0.66;
+/** Quadros deitado no chão depois de cair (sem poder apanhar). */
+export const KNOCKDOWN_FRAMES = 36;
+/** Quadros levantando (também sem poder apanhar). */
+export const GETUP_FRAMES = 18;
+/**
+ * Agarrão (como no Street Fighter de hoje): soco fraco + chute fraco juntos. Segurando para
+ * trás, joga o adversário para trás; senão, para a frente. Não dá para defender.
+ *   range   folga além dos corpos encostados
+ *   startup quadros até a mão chegar (se o outro não estiver perto, erra)
+ *   frames  duração do agarrão que pegou; whiff, do que errou (fica aberto)
+ *   window  quadros para apertar o segundo botão depois do primeiro
+ *   tech    se os dois agarram ao mesmo tempo, se soltam e são empurrados com esta força
+ */
+export const THROW = { range: 14, damage: 13, startup: 5, frames: 30, whiff: 24, window: 3, tech: 3.5 } as const;
 export const ROUND_TIME = 60; // segundos
 export const ROUNDS_TO_WIN = 2;
 export const MARGIN = 20; // distância mínima das bordas
@@ -46,12 +62,14 @@ export function scaleFighter(def: FighterData, k: number): void {
   def.width = Math.round(def.width * k);
   // cópias: os golpes que o JSON não informa são os mesmos objetos do DEFAULT_FIGHTER
   const attacks = { ...def.attacks };
-  for (const name of Object.keys(attacks) as AttackName[]) {
+  for (const name of Object.keys(attacks) as MoveName[]) {
     const a = attacks[name];
     attacks[name] = { ...a, reach: Math.round(a.reach * k), y: Math.round(a.y * k), h: Math.round(a.h * k) };
   }
   def.attacks = attacks;
   def.special = { ...def.special, size: Math.round(def.special.size * k) };
+  def.rising = { ...def.rising, reach: Math.round(def.rising.reach * k), rise: def.rising.rise * Math.sqrt(k) };
+  def.rush = { ...def.rush, reach: Math.round(def.rush.reach * k), y: Math.round(def.rush.y * k), h: Math.round(def.rush.h * k) };
   // altura do pulo = velocidade² / gravidade: velocidade × √k faz o pulo crescer k vezes
   def.stats = { ...def.stats, jump: def.stats.jump * Math.sqrt(k) };
 }
@@ -67,8 +85,20 @@ export function sizeFromHeight(heightCm: number, figure: number): { spriteHeight
 }
 
 /** Imagens-chave procuradas na pasta de cada professor. Só idle.png é recomendada; as outras são opcionais. */
-export const POSES: readonly Pose[] = ['idle', 'walk', 'jump', 'punch', 'kick', 'lp', 'mp', 'hp', 'lk', 'mk', 'hk', 'special', 'hit', 'block', 'ko', 'win'];
-export const EXTRA_IMAGES = ['art', 'projectile'] as const;
+export const POSES: readonly Pose[] = [
+  'idle', 'walk', 'jump', 'crouch',
+  'punch', 'kick',
+  'lp', 'mp', 'hp', 'lk', 'mk', 'hk',
+  'clp', 'cmp', 'chp', 'clk', 'cmk', 'chk',
+  'jlp', 'jmp', 'jhp', 'jlk', 'jmk', 'jhk',
+  'special', 'rising', 'rush', 'throw', 'hit', 'crouchHit', 'block', 'crouchBlock', 'knockdown', 'getup', 'ko', 'win',
+];
+/**
+ * Imagens que não são poses. Os efeitos dos especiais ficam fora do sprite, para o jogo
+ * animar à parte: projectile.png (o tiro), rising-fx.png (o rastro do gancho) e
+ * rush-fx.png (o redemoinho). Sem elas, o jogo desenha efeitos na cor de cada especial.
+ */
+export const EXTRA_IMAGES = ['art', 'projectile', 'rising-fx', 'rush-fx'] as const;
 /** Nome fixo da folha de sprites na pasta do professor. */
 export const SHEET_FILE = 'sheet.png';
 
@@ -91,10 +121,34 @@ export const DEFAULT_FIGHTER: FighterData = {
     lk: { startup: 4, active: 3, recovery: 8, damage: 5, reach: 34, y: 18, h: 14, push: 2 },
     mk: { startup: 7, active: 4, recovery: 12, damage: 9, reach: 42, y: 24, h: 18, push: 3 },
     hk: { startup: 11, active: 5, recovery: 19, damage: 14, reach: 50, y: 42, h: 20, push: 4.2 },
+    // agachado: socos defendem-se em pé ou agachado; chutes só agachado (são baixos)
+    clp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 30, y: 26, h: 14, push: 1.6 },
+    cmp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 36, y: 24, h: 16, push: 2.4 },
+    // o soco forte agachado sobe: é o "antiaéreo", acerta quem vem pulando
+    chp: { startup: 6, active: 5, recovery: 20, damage: 11, reach: 32, y: 28, h: 58, push: 3 },
+    clk: { startup: 3, active: 2, recovery: 7, damage: 4, reach: 36, y: 0, h: 12, push: 1.6, level: 'low' },
+    cmk: { startup: 6, active: 3, recovery: 12, damage: 8, reach: 46, y: 0, h: 14, push: 2.6, level: 'low' },
+    // rasteira: alcança longe e derruba, mas quem erra fica muito tempo aberto
+    chk: { startup: 9, active: 4, recovery: 24, damage: 10, reach: 54, y: 0, h: 12, push: 2, level: 'low', knockdown: true },
+    // no ar: acertam para baixo e só se defendem em pé
+    jlp: { startup: 3, active: 8, recovery: 4, damage: 5, reach: 30, y: -10, h: 40, push: 1.8, level: 'overhead' },
+    jmp: { startup: 5, active: 6, recovery: 6, damage: 8, reach: 34, y: -16, h: 44, push: 2.4, level: 'overhead' },
+    jhp: { startup: 7, active: 5, recovery: 8, damage: 12, reach: 38, y: -22, h: 46, push: 3.2, level: 'overhead' },
+    jlk: { startup: 4, active: 10, recovery: 4, damage: 5, reach: 34, y: -24, h: 34, push: 1.8, level: 'overhead' },
+    jmk: { startup: 6, active: 6, recovery: 6, damage: 9, reach: 42, y: -28, h: 38, push: 2.6, level: 'overhead' },
+    jhk: { startup: 8, active: 5, recovery: 8, damage: 13, reach: 46, y: -30, h: 40, push: 3.4, level: 'overhead' },
   },
   special: {
     name: 'Especial', startup: 12, recovery: 20, cooldown: 90,
     damage: 12, speed: 4, size: 28, symbol: '♪', color: '#ffd43b',
+  },
+  rising: {
+    name: 'Gancho Subindo', startup: 3, invuln: 8, rise: 8, forward: 1.2,
+    damage: 14, reach: 30, recovery: 18, cooldown: 30, push: 3, color: '#ff8a3d',
+  },
+  rush: {
+    name: 'Furacão', startup: 6, duration: 36, speed: 3.2, hits: 3,
+    damage: 5, reach: 34, y: 30, h: 26, recovery: 14, cooldown: 45, push: 2, color: '#7dd3fc',
   },
   quotes: { win: 'Venci!' },
   sounds: {},
@@ -113,6 +167,10 @@ const isPlain = (v: unknown): v is Plain => typeof v === 'object' && v !== null 
 
 /** O especial feito com soco fraco sai devagar; com soco forte, rápido. */
 export const SPECIAL_SPEED: Record<'lp' | 'mp' | 'hp', number> = { lp: 0.7, mp: 1, hp: 1.35 };
+/** O gancho com soco forte sobe mais (e tira mais); com o fraco, menos. */
+export const RISING_POWER: Record<'lp' | 'mp' | 'hp', number> = { lp: 0.8, mp: 1, hp: 1.15 };
+/** O avanço girando com chute forte vai mais longe; com o fraco, menos. */
+export const RUSH_LENGTH: Record<'lk' | 'mk' | 'hk', number> = { lk: 0.7, mk: 1, hk: 1.3 };
 
 /** Versão fraca (-1) ou forte (+1) de um golpe médio. */
 export function deriveAttack(m: AttackData, dir: -1 | 1): AttackData {

@@ -11,7 +11,7 @@ import { Crt } from './engine/crt.ts';
 import { Input } from './engine/input.ts';
 import { loadFonts } from './engine/fonts.ts';
 import { drawText } from './engine/render.ts';
-import { settings, updateSettings } from './engine/settings.ts';
+import { onSettingsChange, settings, updateSettings } from './engine/settings.ts';
 import { view } from './engine/view.ts';
 import { FightScene } from './scenes/fight.ts';
 import { OptionsScene } from './scenes/options.ts';
@@ -33,15 +33,20 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC' && !e.repeat) updateSettings({ crt: !settings.crt });
 });
 
-// Os canvas têm a resolução real da tela (tamanho na página x devicePixelRatio);
-// o jogo continua pensando em W x H e só a escala de desenho muda.
+// O canvas da página tem a resolução real da tela (tamanho na página x devicePixelRatio).
+// O jogo sempre pensa em W x H. Em 16 bits ele desenha em W x H mesmo e a imagem é ampliada
+// em blocos, como num console; em HD desenha direto na resolução da tela.
 function resize(): void {
   const cssWidth = screen.getBoundingClientRect().width || W * 2;
-  view.scale = Math.max(1, (cssWidth * (window.devicePixelRatio || 1)) / W);
-  for (const c of new Set([canvas, screen])) {
-    c.width = Math.round(W * view.scale);
-    c.height = Math.round(H * view.scale);
+  const real = Math.max(1, (cssWidth * (window.devicePixelRatio || 1)) / W);
+  view.scale = settings.pixels ? 1 : real;
+  canvas.width = Math.round(W * view.scale);
+  canvas.height = Math.round(H * view.scale);
+  if (screen !== canvas) {
+    screen.width = Math.round(W * real);
+    screen.height = Math.round(H * real);
   }
+  screen.style.imageRendering = settings.pixels ? 'pixelated' : '';
   crt = null;
 }
 
@@ -74,6 +79,7 @@ function crtOverlay(): HTMLCanvasElement {
 resize();
 new ResizeObserver(resize).observe(screen);
 window.addEventListener('resize', resize); // zoom do navegador / troca de monitor
+onSettingsChange(resize);
 
 function begin(): void {
   const sx = canvas.width / W;
