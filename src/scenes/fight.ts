@@ -7,7 +7,7 @@ import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
 import { playMusic, playSfx, stopMusic } from '../engine/audio.ts';
 import { announce, roundCall, silenceAnnouncer, type Call } from '../engine/announcer.ts';
 import { clang, energy, fightHit, guard, knockout, punch, swing } from '../engine/sfx.ts';
-import { drawFighterSprite, drawProjectile, drawText, textWidth } from '../engine/render.ts';
+import { drawFighterShadow, drawFighterSprite, drawProjectile, drawText, textWidth } from '../engine/render.ts';
 import { cameraFor, drawStage } from '../engine/stage.ts';
 import { SLAB } from '../engine/fonts.ts';
 import { PALETTE } from '../engine/logo.ts';
@@ -46,6 +46,11 @@ const COMBO_LIFE = 70;
 const HIT_COLORS = ['#facc15', '#f97316', '#fff7d6'];
 const BLOCK_COLORS = ['#38bdf8', '#e0f2fe'];
 
+/** A câmera sobe no máximo isso (pixels de jogo) acompanhando um pulo. */
+const CAM_Y_MAX = 32;
+/** Espaço que a câmera deixa entre a cabeça de quem pula e o topo da tela. */
+const CAM_Y_ROOM = 4;
+
 export class FightScene implements Scene {
   private readonly game: Game;
   private readonly stage: LoadedStage;
@@ -70,6 +75,8 @@ export class FightScene implements Scene {
   private t = 0;
   /** quanto a câmera andou para a direita, em pixels de jogo */
   private camX = 0;
+  /** quanto a câmera subiu (pixels): no pulo alto, para a cabeça não sair da tela */
+  private camY = 0;
 
   constructor(game: Game, defs: [LoadedFighter, LoadedFighter], stage: LoadedStage) {
     this.game = game;
@@ -93,6 +100,12 @@ export class FightScene implements Scene {
     return cameraFor(this.stage, (a.x + b.x) / 2);
   }
 
+  /** Sobe a câmera só o bastante para a cabeça de quem pula alto caber na tela. */
+  private cameraTargetY(): number {
+    const tops = this.match.fighters.map(f => this.floorY(f) - f.def.spriteHeight * 0.9);
+    return Math.min(CAM_Y_MAX, Math.max(0, CAM_Y_ROOM - Math.min(...tops)));
+  }
+
   private floorY(f: { y: number }): number {
     return this.stage.floor - f.y;
   }
@@ -106,6 +119,7 @@ export class FightScene implements Scene {
     // segue com um pouco de atraso, para não dar tranco
     this.camX += (this.cameraTarget() - this.camX) * 0.15;
     if (Math.abs(this.cameraTarget() - this.camX) < 0.05) this.camX = this.cameraTarget();
+    this.camY += (this.cameraTargetY() - this.camY) * 0.2;
 
     m.fighters.forEach((f, i) => {
       const diff = this.shownHp[i] - f.hp;
@@ -238,34 +252,34 @@ export class FightScene implements Scene {
     const pixelArt = this.game.content.game.pixelArt;
 
     ctx.save();
-    if (this.shake > 0) ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+    // o mesmo tremor vale para o cenário e para quem passa por cima das barras de vida
+    const shakeX = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+    const shakeY = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+    ctx.translate(shakeX, shakeY);
     // em pixels inteiros, como nos fliperamas: a pixel art continua nítida
     const cam = Math.round(this.camX);
+    // câmera subindo: tudo desce, e a faixa que sobra em cima (atrás das barras de vida) fica escura
+    const camY = Math.round(this.camY);
+    if (camY > 0) {
+      ctx.fillStyle = this.stage.colors.top;
+      ctx.fillRect(-20, -20, W + 40, camY + 21);
+      ctx.translate(0, camY);
+    }
     drawStage(ctx, this.stage, this.t, cam);
     // daqui em diante, tudo em posições do cenário (a câmera desloca)
     ctx.save();
     ctx.translate(-cam, 0);
 
-    // sombras (diminuem quando o lutador pula)
+    // sombras (diminuem quando o lutador pula), na linha das solas
     for (const f of m.fighters) {
-      const k = Math.max(0.45, 1 - f.y / 130);
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.beginPath();
-      ctx.ellipse(f.x, this.stage.floor + 1, f.def.width * 0.95 * k, 6 * k, 0, 0, Math.PI * 2);
-      ctx.fill();
+      const def = this.loaded(f);
+      const sole = def.sheet && def.sheetImage ? def.sheet.feet * (def.spriteHeight / (def.sheetImage.height / def.sheet.rows)) : 0;
+      drawFighterShadow(ctx, def, f.pose, f.x, this.stage.floor + sole, f.facing, { ...this.poseTiming(f), air: f.y });
     }
 
     // quem está atacando fica na frente
     const order = [...m.fighters].sort((a, b) => Number(a.state === 'attack') - Number(b.state === 'attack'));
-    for (const f of order) {
-      drawFighterSprite(ctx, this.loaded(f), f.pose, f.x, this.floorY(f), f.facing, {
-        t: f.t + f.side * 17,
-        progress: f.attackProgress,
-        flash: f.flash > 0 && f.flash % 4 < 2,
-        glow: f.state === 'special' ? f.def.special.color : undefined,
-        pixelArt,
-      });
-    }
+    for (const f of order) this.drawFighter(ctx, f, pixelArt);
 
     for (const p of m.projectiles) drawProjectile(ctx, p, this.loaded(p.owner), this.stage.floor - p.y, pixelArt);
     for (const p of this.particles) {
@@ -299,12 +313,34 @@ export class FightScene implements Scene {
     ctx.restore();
 
     this.drawHud(ctx);
+    // no pulo, o lutador passa na frente das barras de vida e dos retratos
+    const jumping = order.filter(f => f.airborne);
+    if (jumping.length) {
+      ctx.save();
+      ctx.translate(shakeX - cam, shakeY + camY);
+      for (const f of jumping) this.drawFighter(ctx, f, pixelArt);
+      ctx.restore();
+    }
     this.drawCombos(ctx);
     this.drawAnnouncer(ctx);
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(255,255,255,${this.flash * 0.6})`;
       ctx.fillRect(0, 0, W, H);
     }
+  }
+
+  /** Em que ponto da animação o lutador está (o mesmo para o sprite e a sombra). */
+  private poseTiming(f: Fighter): { t: number; progress: number } {
+    return { t: f.t + f.side * 17, progress: f.state === 'jump' ? f.jumpProgress : f.attackProgress };
+  }
+
+  private drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, pixelArt: boolean): void {
+    drawFighterSprite(ctx, this.loaded(f), f.pose, f.x, this.floorY(f), f.facing, {
+      ...this.poseTiming(f),
+      flash: f.flash > 0 && f.flash % 4 < 2,
+      glow: f.state === 'special' ? f.def.special.color : undefined,
+      pixelArt,
+    });
   }
 
   private drawHud(ctx: CanvasRenderingContext2D): void {
@@ -322,7 +358,7 @@ export class FightScene implements Scene {
       const panelH = PORTRAIT + 6 - PORTRAIT_POP;
       softShadow(ctx, () => drawSlant(ctx, X(2, PORTRAIT_W + 8), 3 + PORTRAIT_POP, PORTRAIT_W + 8, panelH, { skew: sk(panelH * SLOPE), fill: 'rgba(0,0,0,0.65)' }));
       drawSlantPortrait(ctx, def, X(6, PORTRAIT_W), 6, PORTRAIT_W, PORTRAIT, sk(PORTRAIT_SKEW), {
-        mirror: !left, pixelArt, stroke: '#facc15', border: 1.5, popOut: PORTRAIT_POP, fromArt: true,
+        mirror: !left, pixelArt, stroke: '#facc15', border: 1.5, popOut: PORTRAIT_POP,
         // mesmo tamanho da moldura, deslocado PORTRAIT_SHIFT para o centro da tela
         image: { x: X(6 + PORTRAIT_SHIFT, PORTRAIT_W), y: 6, w: PORTRAIT_W, h: PORTRAIT },
       });

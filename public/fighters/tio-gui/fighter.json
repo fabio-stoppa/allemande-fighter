@@ -2,12 +2,12 @@
   "name": "Tio Gui",
   "instrument": "",
   "height": 84,
-  "spriteHeight": 125,
+  "spriteHeight": 118,
   "sheet": {
     "cols": 8,
     "rows": 6,
     "fps": 8,
-    "feet": 0,
+    "feet": 12,
     "frames": {
       "idle": 0,
       "walk": [4, 5, 6, 7],
@@ -16,10 +16,10 @@
       "hit": 14,
       "lp": [16, 17],
       "mp": [18, 19],
-      "hp": [21, 22],
+      "hp": [20, 21, 22],
       "lk": [24, 25],
       "mk": [26, 27],
-      "hk": [29, 30],
+      "hk": [28, 29],
       "punch": [18, 19],
       "kick": [26, 27],
       "special": [32, 33, 34],
@@ -41,5 +41,5 @@
   },
   "quotes": { "win": "Isso aqui é rock, meu filho!" },
   "sounds": {},
-  "hudFace": {"x": 352, "y": 13, "size": 180}
+  "hudFace": {"x": 303, "y": 28, "size": 196}
 }

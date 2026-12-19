@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Controls } from '../src/core/controls.ts';
+import { JUMP_LANDING, JUMP_SQUAT } from '../src/core/config.ts';
 import { INTRO_FRAMES, KO_FRAMES, Match } from '../src/core/match.ts';
 import { fighter, fightingMatch, placeClose, run, tap, types } from './helpers.ts';
 
@@ -239,6 +240,44 @@ describe('movimento', () => {
     const { match, a } = fightingMatch();
     run(match, 300, { left: true });
     assert.ok(a.x >= 20);
+  });
+
+  it('pulando para a frente, passa por cima do outro e cai do outro lado', () => {
+    const { match, a, b } = fightingMatch();
+    placeClose(match, 40);
+    run(match, 1, { up: true, right: true });
+    run(match, 80);
+    assert.equal(a.y, 0);
+    assert.ok(a.x > b.x, `a.x ${a.x}, b.x ${b.x}`);
+    assert.ok(a.x - b.x >= (a.def.width + b.def.width) / 2 - 0.01);
+  });
+
+  it('no chão, continua sem atravessar quem está parado', () => {
+    const { match, a, b } = fightingMatch();
+    placeClose(match, 40);
+    run(match, 120, { right: true });
+    assert.ok(a.x < b.x);
+  });
+
+  it('agacha uns quadros antes de sair do chão', () => {
+    const { match, a } = fightingMatch();
+    run(match, 1, { up: true });
+    run(match, JUMP_SQUAT - 2);
+    assert.equal(a.y, 0);
+    assert.equal(a.state, 'jump');
+    run(match, 3);
+    assert.ok(a.y > 0);
+  });
+
+  it('ao cair, fica uns quadros parado antes de poder andar', () => {
+    const { match, a } = fightingMatch();
+    run(match, 1, { up: true });
+    while (a.y > 0 || a.state === 'jump') run(match, 1);
+    const x = a.x;
+    run(match, JUMP_LANDING - 1, { left: true });
+    assert.equal(a.x, x);
+    run(match, 3, { left: true });
+    assert.ok(a.x < x);
   });
 
   it('pula e volta para o chão', () => {

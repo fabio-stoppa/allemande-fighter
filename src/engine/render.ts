@@ -104,13 +104,23 @@ export function drawFighterSprite(ctx: Ctx, f: LoadedFighter, pose: Pose, x: num
     const cw = sheetImg.width / sheet.cols;
     const ch = sheetImg.height / sheet.rows;
     const k = f.spriteHeight / ch;
-    poseMotion(ctx, general, t, still, missing);
-    pickSmoothing(ctx, k, o.pixelArt ?? true);
-    ctx.drawImage(
-      sheetImg,
-      (frame % sheet.cols) * cw, Math.floor(frame / sheet.cols) * ch, cw, ch,
-      (-cw * k) / 2, -(ch - sheet.feet) * k, cw * k, ch * k,
-    );
+    const sx = (frame % sheet.cols) * cw;
+    const sy = Math.floor(frame / sheet.cols) * ch;
+    const left = (-cw * k) / 2;
+    const top = -(ch - sheet.feet) * k;
+    if (still && general === 'idle') {
+      // respira: o tronco sobe 1 pixel e volta, devagar; pernas paradas e nada esticado
+      pickSmoothing(ctx, k, o.pixelArt ?? true);
+      const lift = breathLift(t);
+      const waist = Math.round(ch * 0.55);
+      const row = 1 / k; // 1 pixel de jogo, em pixels da folha
+      ctx.drawImage(sheetImg, sx, sy + waist - row, cw, ch - waist + row, left, top + (waist - row) * k, cw * k, (ch - waist + row) * k);
+      ctx.drawImage(sheetImg, sx, sy, cw, waist, left, top - lift, cw * k, waist * k);
+    } else {
+      poseMotion(ctx, general, t, still, missing);
+      pickSmoothing(ctx, k, o.pixelArt ?? true);
+      ctx.drawImage(sheetImg, sx, sy, cw, ch, left, top, cw * k, ch * k);
+    }
   } else if (img) {
     const ref = f.images.idle ?? img;
     const k = f.spriteHeight / ref.height;
@@ -120,6 +130,87 @@ export function drawFighterSprite(ctx: Ctx, f: LoadedFighter, pose: Pose, x: num
   } else {
     drawPlaceholder(ctx, f, general, t, progress);
   }
+  ctx.restore();
+}
+
+export interface ShadowOptions {
+  t?: number;
+  progress?: number;
+  /** altura do lutador acima do chão (pulo), em pixels de jogo */
+  air?: number;
+}
+
+/** A sombra é montada em pixels de jogo, para ficar "em blocos" como os sprites. */
+const SHADOW_W = 240;
+const SHADOW_H = 44;
+/** onde ficam os pés dentro da sombra */
+const SHADOW_X = 100;
+const SHADOW_Y = 36;
+/** quanto da altura do corpo vira comprimento da sombra no chão (para trás) */
+const SHADOW_SQUASH = 0.2;
+/** inclinação da sombra: a luz vem da frente e um pouco da esquerda */
+const SHADOW_SKEW = 1.1;
+/** opacidade de cada parte (0 a 255): a silhueta e a mancha em volta dos pés, e o miolo embaixo deles */
+const SHADOW_SOFT = 150;
+const SHADOW_CORE = 255;
+let shadowCanvas: HTMLCanvasElement | null = null;
+
+/**
+ * Sombra no chão: o próprio quadro do lutador deitado para trás (segue chutes, capa, queda),
+ * uma mancha em volta dos pés e um miolo mais escuro bem embaixo deles. Tudo com bordas
+ * duras, em pixels de jogo. Diminui e clareia no pulo. (x, y) é o ponto do chão embaixo das solas.
+ */
+export function drawFighterShadow(ctx: Ctx, f: LoadedFighter, pose: Pose, x: number, y: number, facing: 1 | -1, o: ShadowOptions = {}): void {
+  const air = Math.max(0, o.air ?? 0);
+  const shrink = Math.max(0.45, 1 - air / 130);
+  const fade = Math.max(0.35, 1 - air / 110);
+  if (!shadowCanvas) {
+    shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = SHADOW_W;
+    shadowCanvas.height = SHADOW_H;
+  }
+  const s = shadowCanvas.getContext('2d', { willReadFrequently: true })!;
+  s.setTransform(1, 0, 0, 1, 0, 0);
+  s.clearRect(0, 0, SHADOW_W, SHADOW_H);
+
+  if (f.sheet && f.sheetImage) {
+    const { sheet, sheetImage: img } = f;
+    const { frame } = sheetFrame(sheet, pose, o.t ?? 0, o.progress ?? 1);
+    const cw = img.width / sheet.cols;
+    const ch = img.height / sheet.rows;
+    const k = (f.spriteHeight / ch) * shrink;
+    s.save();
+    s.translate(SHADOW_X, SHADOW_Y);
+    // a altura vira distância no chão: a cabeça fica para trás (acima na tela) e de lado
+    s.transform(facing * k, 0, -SHADOW_SKEW * SHADOW_SQUASH * k, SHADOW_SQUASH * k, 0, 0);
+    s.drawImage(img, (frame % sheet.cols) * cw, Math.floor(frame / sheet.cols) * ch, cw, ch, -cw / 2, -ch, cw, ch);
+    s.restore();
+  }
+
+  const data = s.getImageData(0, 0, SHADOW_W, SHADOW_H);
+  const px = data.data;
+  const rx = f.width * 1.1 * shrink;
+  const ry = 4.5 * shrink;
+  const crx = f.width * 0.6 * shrink;
+  const cry = 2.5 * shrink;
+  for (let j = 0; j < SHADOW_H; j++) {
+    for (let i = 0; i < SHADOW_W; i++) {
+      const n = (j * SHADOW_W + i) * 4;
+      const dx = i + 0.5 - SHADOW_X;
+      const dy = j + 0.5 - SHADOW_Y;
+      let a = px[n + 3] >= 128 ? SHADOW_SOFT : 0;
+      if ((dx / rx) ** 2 + (dy / ry) ** 2 <= 1) a = SHADOW_SOFT;
+      if ((dx / crx) ** 2 + (dy / cry) ** 2 <= 1) a = SHADOW_CORE;
+      px[n] = px[n + 1] = px[n + 2] = 0;
+      px[n + 3] = a;
+    }
+  }
+  s.putImageData(data, 0, 0);
+
+  ctx.save();
+  ctx.globalAlpha *= 0.62 * fade;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(shadowCanvas, Math.round(x) - SHADOW_X, Math.round(y) - SHADOW_Y);
   ctx.restore();
 }
 
@@ -139,6 +230,14 @@ function pickSmoothing(ctx: Ctx, k: number, pixelArt: boolean): void {
   if (!blocks) ctx.imageSmoothingQuality = 'high';
 }
 
+/** Uma respiração a cada ~1,7 s (o jogo roda a 60 quadros por segundo). */
+const BREATH_SPEED = 0.06;
+
+/** Quanto o tronco sobe na respiração, em pixels de jogo: 0 ou 1, sem meio-termo. */
+function breathLift(t: number): number {
+  return Math.sin(t * BREATH_SPEED) > 0 ? 1 : 0;
+}
+
 /** Movimento extra para imagens paradas: respiração, balanço ao andar e poses que faltam. */
 function poseMotion(ctx: Ctx, pose: Pose, t: number, still: boolean, missing: boolean): void {
   if (missing && pose === 'ko') {
@@ -153,9 +252,9 @@ function poseMotion(ctx: Ctx, pose: Pose, t: number, still: boolean, missing: bo
   }
   if (!still) return;
   if (pose === 'idle') {
-    // respira: estica um pouco para cima e afina, com os pés parados no chão
-    const breath = Math.sin(t * 0.16);
-    ctx.scale(1 - breath * 0.012, 1 + breath * 0.02);
+    // respira: estica de leve para cima, com os pés parados no chão
+    const breath = Math.sin(t * BREATH_SPEED);
+    ctx.scale(1 - breath * 0.004, 1 + breath * 0.008);
   } else if (pose === 'walk') {
     ctx.translate(0, -Math.round(Math.abs(Math.sin(t * 0.25)) * 2));
   }

@@ -1,5 +1,5 @@
 // Um lutador: estados, movimento e golpes. Não desenha nada.
-import { GRAVITY, SPECIAL_SPEED } from './config.ts';
+import { GRAVITY, JUMP_BOOST, JUMP_FORWARD, JUMP_LANDING, JUMP_SQUAT, SPECIAL_SPEED } from './config.ts';
 import type { Controls } from './controls.ts';
 import { directionFrom, MotionBuffer } from './motion.ts';
 import { PUNCHES, type AttackData, type AttackName, type Box, type FighterData, type Pose } from './types.ts';
@@ -44,6 +44,12 @@ export class Fighter {
   cooldown = 0;
   /** quadros de "pisca" depois de apanhar (só visual) */
   flash = 0;
+  /** direção do pulo atual: -1 esquerda, 0 reto para cima, 1 direita */
+  jumpDir: -1 | 0 | 1 = 0;
+  /** velocidade com que saiu do chão (para saber em que parte do pulo está) */
+  private jumpV0 = 0;
+  /** quadros parado depois de cair de um pulo */
+  landLag = 0;
 
   constructor(def: FighterData, controls: Controls, side: Side) {
     this.def = def;
@@ -68,6 +74,12 @@ export class Fighter {
     return this.state;
   }
 
+  /** Em que parte do pulo está: 0 agachando para sair do chão, 0,5 no alto, 1 chegando ao chão. */
+  get jumpProgress(): number {
+    if (!this.airborne || this.jumpV0 <= 0) return 0;
+    return Math.min(1, Math.max(0, (this.jumpV0 - this.vy) / (2 * this.jumpV0)));
+  }
+
   /** 0 durante o "preparo" do golpe, 1 quando ele já está valendo. */
   get attackProgress(): number {
     if (this.state === 'attack' && this.attack) return this.t > this.attack.startup ? 1 : 0;
@@ -87,6 +99,9 @@ export class Fighter {
     this.stun = 0;
     this.cooldown = 0;
     this.flash = 0;
+    this.jumpDir = 0;
+    this.jumpV0 = 0;
+    this.landLag = 0;
     this.motion.clear();
     this.setState('idle');
   }
@@ -191,6 +206,19 @@ export class Fighter {
       return;
     }
 
+    // agachando para pular: ainda no chão, sem poder fazer outra coisa
+    if (this.state === 'jump' && !this.airborne) {
+      this.vx = 0;
+      if (this.t >= JUMP_SQUAT) this.launch();
+      return;
+    }
+    // acabou de cair de um pulo
+    if (this.landLag > 0) {
+      this.landLag--;
+      this.vx = 0;
+      return;
+    }
+
     // ↓ ↘ → + soco: a força do soco decide a velocidade do especial
     const punch = [...PUNCHES].reverse().find(b => c.pressed(b));
     if (this.cooldown === 0 && !this.airborne) {
@@ -203,10 +231,11 @@ export class Fighter {
     if (this.airborne) return;
 
     const dir = this.inputDirection();
-    const { speed, jump } = this.def.stats;
+    const { speed } = this.def.stats;
     if (c.held.up) {
-      this.vy = jump;
-      this.vx = dir * speed * 1.1;
+      // a direção de quando apertou vale, a não ser que mude durante a agachada
+      this.jumpDir = Math.sign(dir) as -1 | 0 | 1;
+      this.vx = 0;
       this.setState('jump');
       return;
     }
@@ -214,6 +243,15 @@ export class Fighter {
     this.vx = dir * speed * (goingBack ? 0.75 : 1);
     const next: FighterState = dir === 0 ? 'idle' : 'walk';
     if (this.state !== next) this.setState(next);
+  }
+
+  /** Sai do chão: o arco do pulo fica fixo até cair, como no Street Fighter. */
+  private launch(): void {
+    const dir = this.inputDirection();
+    if (dir !== 0) this.jumpDir = Math.sign(dir) as -1 | 1;
+    this.jumpV0 = this.def.stats.jump * JUMP_BOOST;
+    this.vy = this.jumpV0;
+    this.vx = this.jumpDir * this.def.stats.speed * JUMP_FORWARD;
   }
 
   private applyPhysics(): void {
@@ -224,7 +262,11 @@ export class Fighter {
       if (this.y <= 0) {
         this.y = 0;
         this.vy = 0;
-        if (this.state === 'jump' || this.state === 'attack') this.setState('idle');
+        if (this.state === 'jump' || this.state === 'attack') {
+          this.landLag = JUMP_LANDING;
+          this.vx = 0;
+          this.setState('idle');
+        }
       }
     }
   }

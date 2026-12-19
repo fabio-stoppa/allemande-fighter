@@ -96,9 +96,9 @@ export interface FighterData {
   quotes: { win: string };
   sounds: Partial<Record<SoundKey, string>>;
   /**
-   * opcional: o rosto no art.png (quadrado em pixels do art.png) para o retrato da luta.
-   * Com ele, o retrato do alto da tela usa a arte de corpo inteiro (o cabelo e os ombros
-   * continuam para fora da moldura sem corte); sem ele, usa o portrait.png.
+   * opcional: o rosto no art.png (quadrado em pixels do art.png). Os retratos (seleção e
+   * luta) são esse recorte da arte de corpo inteiro (o cabelo e os ombros continuam para
+   * fora da moldura sem corte); sem ele, usam o rosto recortado da pose parada.
    */
   hudFace?: { x: number; y: number; size: number };
 }

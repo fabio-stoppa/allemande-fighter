@@ -1,5 +1,5 @@
 // Carrega game.json, professores e cenários (no navegador).
-import { BUILD_WIDTH, DEFAULT_SHEET, fighterDefaults, DEFAULT_STAGE, EXTRA_IMAGES, POSES, SHEET_FILE, sizeFromHeight, withDefaults } from '../core/config.ts';
+import { BUILD_WIDTH, DEFAULT_SHEET, FIGHTER_SCALE, scaleFighter, fighterDefaults, DEFAULT_STAGE, EXTRA_IMAGES, POSES, SHEET_FILE, sizeFromHeight, withDefaults } from '../core/config.ts';
 import type { FighterData, Pose, SoundKey, StageData } from '../core/types.ts';
 import { validateFighter, validateStage } from './validate.ts';
 
@@ -80,6 +80,7 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
   }));
 
   applySize(def, raw as Record<string, unknown>, sheetImage, images.idle ?? null);
+  scaleFighter(def, FIGHTER_SCALE);
 
   const audio: LoadedFighter['audio'] = {};
   for (const [key, file] of Object.entries(def.sounds) as [SoundKey, string][]) {

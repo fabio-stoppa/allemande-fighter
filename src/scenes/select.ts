@@ -1,4 +1,4 @@
-import { H, W } from '../core/config.ts';
+import { FIGHTER_SCALE, H, W } from '../core/config.ts';
 import { IMPACT } from '../engine/fonts.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { playSfx } from '../engine/audio.ts';
@@ -310,9 +310,9 @@ export class SelectScene implements Scene {
         // sem art.png: o sprite do jogo, maior
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.beginPath();
-        ctx.ellipse(x, 236, f.width * 1.8, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, 236, (f.width * 1.8) / FIGHTER_SCALE, 8, 0, 0, Math.PI * 2);
         ctx.fill();
-        drawFighterSprite(ctx, f, this.locked[p] ? 'win' : 'idle', x, 236, p === 0 ? 1 : -1, { t: this.t, scale: 1.6, pixelArt: info.pixelArt });
+        drawFighterSprite(ctx, f, this.locked[p] ? 'win' : 'idle', x, 236, p === 0 ? 1 : -1, { t: this.t, scale: 1.6 / FIGHTER_SCALE, pixelArt: info.pixelArt });
       }
     }
 
@@ -421,7 +421,7 @@ export class SelectScene implements Scene {
     row('GOLPE ESPECIAL', f.special.name);
     bar('VIDA', f.stats.hp / 120);
     bar('VELOCIDADE', f.stats.speed / 3);
-    bar('PULO', f.stats.jump / 9);
+    bar('PULO', f.stats.jump / Math.sqrt(FIGHTER_SCALE) / 9); // sem a escala da luta
   }
 
   /** Nome no estilo do FIGHTER do logotipo: itálico, contornos em camadas e recheio de metal com brilho. */

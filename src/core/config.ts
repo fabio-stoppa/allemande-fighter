@@ -5,7 +5,20 @@ import type { AttackData, AttackName, Build, FighterData, Pose, SheetData, Stage
 export const W = 480; // largura interna da tela (pixels de jogo)
 export const H = 270; // altura interna da tela
 export const FPS = 60;
-export const GRAVITY = 0.4;
+export const GRAVITY = 0.5;
+/** Força extra do pulo: alto o bastante para passar por cima do outro, como nos jogos de luta. */
+export const JUMP_BOOST = 1.42;
+/** Quadros agachando no chão antes de sair do chão (como no Street Fighter). */
+export const JUMP_SQUAT = 4;
+/** Quadros parado depois de cair de um pulo. */
+export const JUMP_LANDING = 4;
+/** Velocidade para a frente (ou para trás) no pulo, em relação à de andar. */
+export const JUMP_FORWARD = 1.6;
+/**
+ * No ar, as pernas encolhem: a parte de baixo do corpo (esta fração da altura) não
+ * esbarra no outro lutador. É isso que deixa pular por cima dele.
+ */
+export const AIR_TUCK = 0.35;
 export const ROUND_TIME = 60; // segundos
 export const ROUNDS_TO_WIN = 2;
 export const MARGIN = 20; // distância mínima das bordas
@@ -20,6 +33,28 @@ export const BODY_RATIO = 0.73;
 /** Largura do corpo para colisão de cada porte físico. */
 export const BUILD_WIDTH: Record<Build, number> = { slim: 24, normal: 28, big: 36 };
 export const HEIGHT_CM_RANGE = [100, 230] as const;
+/**
+ * Escala de todos os lutadores na luta. Aumenta o desenho e, junto, o corpo para
+ * colisão, o alcance dos golpes, o especial e a altura do pulo, para a luta continuar justa.
+ */
+export const FIGHTER_SCALE = 1.15;
+
+/** Aplica a escala no tamanho do desenho, no corpo, nos golpes, no especial e no pulo. */
+export function scaleFighter(def: FighterData, k: number): void {
+  def.spriteHeight = Math.round(def.spriteHeight * k);
+  def.height = Math.round(def.height * k);
+  def.width = Math.round(def.width * k);
+  // cópias: os golpes que o JSON não informa são os mesmos objetos do DEFAULT_FIGHTER
+  const attacks = { ...def.attacks };
+  for (const name of Object.keys(attacks) as AttackName[]) {
+    const a = attacks[name];
+    attacks[name] = { ...a, reach: Math.round(a.reach * k), y: Math.round(a.y * k), h: Math.round(a.h * k) };
+  }
+  def.attacks = attacks;
+  def.special = { ...def.special, size: Math.round(def.special.size * k) };
+  // altura do pulo = velocidade² / gravidade: velocidade × √k faz o pulo crescer k vezes
+  def.stats = { ...def.stats, jump: def.stats.jump * Math.sqrt(k) };
+}
 
 /**
  * Tamanho de um lutador a partir da altura real.
@@ -33,7 +68,7 @@ export function sizeFromHeight(heightCm: number, figure: number): { spriteHeight
 
 /** Imagens-chave procuradas na pasta de cada professor. Só idle.png é recomendada; as outras são opcionais. */
 export const POSES: readonly Pose[] = ['idle', 'walk', 'jump', 'punch', 'kick', 'lp', 'mp', 'hp', 'lk', 'mk', 'hk', 'special', 'hit', 'block', 'ko', 'win'];
-export const EXTRA_IMAGES = ['portrait', 'art', 'projectile'] as const;
+export const EXTRA_IMAGES = ['art', 'projectile'] as const;
 /** Nome fixo da folha de sprites na pasta do professor. */
 export const SHEET_FILE = 'sheet.png';
 

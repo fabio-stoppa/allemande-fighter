@@ -1,6 +1,6 @@
 // Regras da luta: rounds, tempo, acertos, defesa, projéteis.
 // Não desenha nem toca som: avisa o que aconteceu através de `events`.
-import { FPS, MARGIN, ROUND_TIME, ROUNDS_TO_WIN, W } from './config.ts';
+import { AIR_TUCK, FPS, MARGIN, ROUND_TIME, ROUNDS_TO_WIN, W } from './config.ts';
 import type { Controls } from './controls.ts';
 import { Fighter, type Arena } from './fighter.ts';
 import { overlaps, type AttackData, type FighterData, type SpecialData } from './types.ts';
@@ -224,7 +224,9 @@ export class Match implements Arena {
       if (a.state === 'ko' || b.state === 'ko') return;
       const minDist = (a.def.width + b.def.width) / 2;
       const dx = b.x - a.x;
-      const vertical = a.y < b.y + b.def.height && b.y < a.y + a.def.height;
+      // no ar, as pernas encolhidas não esbarram: dá para pular por cima do outro
+      const feet = (f: typeof a) => f.y + (f.airborne ? f.def.height * AIR_TUCK : 0);
+      const vertical = feet(a) < b.y + b.def.height && feet(b) < a.y + a.def.height;
       if (!vertical || Math.abs(dx) >= minDist) return;
       const side = dx !== 0 ? Math.sign(dx) : a.facing;
       const push = (minDist - Math.abs(dx)) / 2;

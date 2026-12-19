@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { DEFAULT_FIGHTER, sizeFromHeight, withDefaults } from '../src/core/config.ts';
+import { DEFAULT_FIGHTER, fighterDefaults, scaleFighter, sizeFromHeight, withDefaults } from '../src/core/config.ts';
 
 describe('withDefaults', () => {
   it('mantém os valores padrão do que não foi informado', () => {
@@ -41,5 +41,25 @@ describe('sizeFromHeight', () => {
 
   it('limita alturas absurdas', () => {
     assert.deepEqual(sizeFromHeight(500, 0.9), sizeFromHeight(230, 0.9));
+  });
+});
+
+describe('scaleFighter', () => {
+  it('aumenta o desenho, o corpo e o alcance dos golpes juntos', () => {
+    const f = fighterDefaults({ name: 'X' });
+    scaleFighter(f, 1.5);
+    assert.equal(f.spriteHeight, Math.round(DEFAULT_FIGHTER.spriteHeight * 1.5));
+    assert.equal(f.height, Math.round(DEFAULT_FIGHTER.height * 1.5));
+    assert.equal(f.width, Math.round(DEFAULT_FIGHTER.width * 1.5));
+    assert.equal(f.attacks.hk.reach, Math.round(DEFAULT_FIGHTER.attacks.hk.reach * 1.5));
+    assert.equal(f.special.size, Math.round(DEFAULT_FIGHTER.special.size * 1.5));
+    const jumpHeight = (v: number) => v * v;
+    assert.ok(Math.abs(jumpHeight(f.stats.jump) / jumpHeight(DEFAULT_FIGHTER.stats.jump) - 1.5) < 1e-9);
+  });
+
+  it('não altera os valores padrão originais', () => {
+    scaleFighter(fighterDefaults({ name: 'X' }), 2);
+    assert.equal(DEFAULT_FIGHTER.attacks.lp.reach, 30);
+    assert.equal(DEFAULT_FIGHTER.special.size, 28);
   });
 });

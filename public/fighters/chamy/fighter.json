@@ -2,13 +2,13 @@
   "name": "Chamy",
   "instrument": "",
   "height": 80,
-  "spriteHeight": 134,
+  "spriteHeight": 127,
   "build": "big",
   "sheet": {
     "cols": 8,
     "rows": 6,
     "fps": 8,
-    "feet": 0,
+    "feet": 12,
     "frames": {
       "idle": 0,
       "walk": [4, 5, 6, 7],
@@ -17,10 +17,10 @@
       "hit": 14,
       "lp": [16, 17],
       "mp": [18, 19],
-      "hp": [21, 22],
+      "hp": [20, 22],
       "lk": [24, 25],
       "mk": [26, 27],
-      "hk": [29, 30],
+      "hk": [28, 29],
       "punch": [18, 19],
       "kick": [26, 27],
       "special": [32, 33, 34],
@@ -42,5 +42,5 @@
   },
   "quotes": { "win": "Afinado como sempre!" },
   "sounds": {},
-  "hudFace": {"x": 438, "y": -8, "size": 214}
+  "hudFace": {"x": 442, "y": -2, "size": 214}
 }

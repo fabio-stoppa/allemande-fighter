@@ -17,6 +17,12 @@ describe('sheetFrame', () => {
     assert.deepEqual([0, 10, 20, 30, 40, 50].map(t => frame('walk', t)), [1, 2, 3, 2, 1, 2]);
   });
 
+  it('no pulo, o quadro segue a fase do pulo, não o relógio', () => {
+    const jumpSheet = withDefaults({ frames: { idle: 0, jump: [11, 12, 13] } }, DEFAULT_SHEET);
+    const jf = (progress: number) => sheetFrame(jumpSheet, 'jump', 99, progress).frame;
+    assert.deepEqual([0, 0.2, 0.3, 0.5, 0.75, 0.85, 1].map(jf), [11, 11, 12, 12, 12, 13, 13]);
+  });
+
   it('no golpe, mostra o preparo e depois o quadro que acerta', () => {
     assert.equal(frame('punch', 0, 0), 8);
     assert.equal(frame('punch', 30, 0), 8);

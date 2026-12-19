@@ -71,13 +71,11 @@ export interface PortraitOptions {
   borderColor?: string;
   /** só a imagem, sem o fundo colorido (para a parte que sai da moldura) */
   imageOnly?: boolean;
-  /** usa a arte de corpo inteiro (art.png) recortada no hudFace do fighter.json, quando houver */
-  fromArt?: boolean;
 }
 
-/** Retrato: portrait.png; sem ele, o rosto recortado da pose parada; sem imagens, o boneco provisório. */
+/** Retrato: a arte de corpo inteiro (art.png) recortada no hudFace; sem ela, o rosto recortado da pose parada; sem imagens, o boneco provisório. */
 export function drawPortrait(ctx: Ctx, f: LoadedFighter, x: number, y: number, w: number, h: number, o: PortraitOptions = {}): void {
-  const { mirror = false, pixelArt = true, border = 2, borderColor = '#facc15', imageOnly = false, fromArt = false } = o;
+  const { mirror = false, pixelArt = true, border = 2, borderColor = '#facc15', imageOnly = false } = o;
   ctx.save();
   if (!imageOnly) {
     ctx.fillStyle = f.colors.shirt;
@@ -93,12 +91,11 @@ export function drawPortrait(ctx: Ctx, f: LoadedFighter, x: number, y: number, w
     ctx.scale(-1, 1);
   }
   ctx.imageSmoothingEnabled = !pixelArt;
-  const art = fromArt && f.hudFace ? f.images.art : undefined;
-  const portrait = f.images.portrait;
-  const face = art || portrait ? null : faceRegion(f);
+  const art = f.hudFace ? f.images.art : undefined;
+  const face = art ? null : faceRegion(f);
   if (art && f.hudFace) {
-    // o quadrado do rosto ocupa a largura da caixa, no mesmo enquadramento do portrait.png;
-    // o resto do corpo continua em volta (quem chama decide o que cortar)
+    // o quadrado do rosto ocupa a largura da caixa; o resto do corpo continua em volta
+    // (quem chama decide o que cortar)
     const { x: fx, y: fy, size } = f.hudFace;
     const s = w / size;
     if (s * ctx.getTransform().a < 1) {
@@ -106,15 +103,6 @@ export function drawPortrait(ctx: Ctx, f: LoadedFighter, x: number, y: number, w
       ctx.imageSmoothingQuality = 'high';
     }
     ctx.drawImage(art, x - fx * s, y + (h - w) * 0.2 - fy * s, art.width * s, art.height * s);
-  } else if (portrait) {
-    const s = Math.max(w / portrait.width, h / portrait.height);
-    // retrato pintado em alta resolução, reduzido: sem suavizar fica serrilhado
-    if (s * ctx.getTransform().a < 1) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-    }
-    // centralizado na largura; na altura, puxado para cima (onde fica o rosto)
-    ctx.drawImage(portrait, x + (w - portrait.width * s) / 2, y + (h - portrait.height * s) * 0.2, portrait.width * s, portrait.height * s);
   } else if (face) {
     // corta o recorte quadrado para a proporção da caixa, sem esticar
     const sw = w >= h ? face.sw : face.sw * (w / h);
@@ -176,7 +164,7 @@ export function drawSlant(ctx: Ctx, x: number, y: number, w: number, h: number, 
 
 /**
  * Retrato recortado em paralelogramo, com contorno.
- * popOut: a moldura começa `popOut` pixels abaixo do topo da caixa, e a cabeça (portrait.png com fundo
+ * popOut: a moldura começa `popOut` pixels abaixo do topo da caixa, e a cabeça (art.png com fundo
  * transparente) sai por cima dela; acima da moldura nada corta (só a borda da tela).
  * image: onde desenhar o retrato, se não for na própria caixa (maior, para a cabeça sair da tela
  * e o corte do arquivo ficar fora dela).

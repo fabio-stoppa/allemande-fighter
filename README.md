@@ -73,8 +73,7 @@ Todas são **opcionais**. Se faltar alguma, o jogo usa a `idle.png` no lugar (e 
 | `block.png` | Defendendo |
 | `ko.png` | Derrotado (deitado no chão) |
 | `win.png` | Comemorando a vitória |
-| `portrait.png` | Retrato na tela de seleção (quadrado, só o rosto) |
-| `art.png` | Arte de corpo inteiro na tela de seleção (fundo transparente, alta resolução). Sem ela, aparece o sprite. Com `"hudFace": { "x": 352, "y": 13, "size": 180 }` no fighter.json (o quadrado do rosto no art.png, em pixels), o retrato do alto da tela na luta também usa esta arte, e o cabelo e os ombros saem da moldura sem corte |
+| `art.png` | Arte de corpo inteiro na tela de seleção (fundo transparente, alta resolução). Sem ela, aparece o sprite. Com `"hudFace": { "x": 344, "y": 32, "size": 187 }` no fighter.json (o quadrado do rosto no art.png, em pixels), os retratos da seleção e da luta são recortes desta arte, e o cabelo e os ombros saem da moldura sem corte. Sem `hudFace`, o retrato é o rosto recortado da pose parada |
 | `projectile.png` | O "tiro" do especial (sem ela, aparece uma nota musical ♪) |
 
 **Regras para as imagens ficarem alinhadas:**

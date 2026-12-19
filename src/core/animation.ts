@@ -23,7 +23,7 @@ export interface SheetFrame {
 
 /**
  * @param t quadros (do jogo, 60 por segundo) desde que a pose começou
- * @param progress 0 durante o preparo do golpe, 1 quando ele já está valendo
+ * @param progress 0 durante o preparo do golpe, 1 quando ele já está valendo; no pulo, a fase do pulo (0 a 1)
  */
 export function sheetFrame(sheet: SheetData, pose: Pose, t: number, progress = 1): SheetFrame {
   const general = poseFamily(pose);
@@ -37,12 +37,24 @@ export function sheetFrame(sheet: SheetData, pose: Pose, t: number, progress = 1
   let i: number;
   if (n === 1) i = 0;
   else if (missing || LOOPING.includes(pose)) i = step % n;
+  else if (pose === 'jump') i = jumpIndex(n, progress);
   else if (isAttackPose(pose)) {
     // o último quadro é o do golpe valendo; os anteriores são o preparo
     i = progress >= 1 ? n - 1 : Math.min(step, n - 2);
   } else i = Math.min(step, n - 1);
 
   return { frame: frames[i], used, missing };
+}
+
+/**
+ * Pulo: o primeiro quadro na subida, o último só perto de chegar ao chão,
+ * e os do meio (encolhido) no alto.
+ */
+function jumpIndex(n: number, progress: number): number {
+  if (n === 2) return progress < 0.8 ? 0 : 1;
+  if (progress < 0.25) return 0;
+  if (progress >= 0.8) return n - 1;
+  return 1 + Math.min(n - 3, Math.floor(((progress - 0.25) / 0.55) * (n - 2)));
 }
 
 function toList(v: number | number[]): number[] {
