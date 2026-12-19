@@ -1,0 +1,835 @@
+import { H, W } from '../core/config.ts';
+import { IMPACT } from '../engine/fonts.ts';
+import { KICKS, PUNCHES } from '../core/types.ts';
+import { playSfx } from '../engine/audio.ts';
+import { blip, confirmHit, crash, hit, slash, stab } from '../engine/sfx.ts';
+import { drawFighterSprite, drawText, textWidth } from '../engine/render.ts';
+import { cameraRange, drawStage } from '../engine/stage.ts';
+import { drawArt, drawBand, drawShakenScene, drawSlant, drawSlantPortrait, slantPath } from '../engine/ui.ts';
+import type { LoadedStage } from '../content/loader.ts';
+import type { Game, Scene } from './scene.ts';
+
+const CARD = 34;
+const GAP = 4;
+/** colunas da grade de retratos; com menos professores, a fileira fica completa com casas vazias */
+const COLS = 6;
+/** centro vertical da grade */
+const GRID_CY = 205;
+/** faixa de cenários: miniaturas 16:9, a escolhida cresce; centro vertical da faixa (no meio da tela) */
+const STAGE_CW = 64;
+const STAGE_CH = 36;
+const STAGE_GROW = 1.35;
+const STAGE_GAP = 8;
+const STAGE_STRIP_CY = 138;
+/** etiqueta CENÁRIO e nome do cenário, no rodapé */
+const STAGE_LABEL_Y = 214;
+const STAGE_TITLE_Y = 242;
+/** roleta do aleatório: em que quadro para no sorteado e em que quadro começa a luta */
+const ROLL_LAND = 48;
+const ROLL_END = 80;
+/** centro de cada arte grande (distância da borda da tela) */
+const ART_X = 112;
+const COLORS = ['#ef4444', '#38bdf8'];
+const TINTS = ['rgba(220,38,38,0.35)', 'rgba(37,99,235,0.35)'];
+
+export class SelectScene implements Scene {
+  private readonly game: Game;
+  private cursor: [number, number];
+  private locked: [boolean, boolean] = [false, false];
+  private phase: 'fighters' | 'stage' = 'fighters';
+  /** casa escolhida na grade de cenários; a última (= número de cenários) é a "aleatório" */
+  private stageIndex = 0;
+  /** quadros da roleta do cenário aleatório depois de confirmar; -1 = sem roleta */
+  private stageRoll = -1;
+  /** cenário sorteado pela roleta */
+  private stageResult = 0;
+  /** quadros desde que o cursor de cenário mudou (entrada da prévia) */
+  private stageT = 99;
+  /** posição suavizada do cursor na faixa de cenários (desliza entre as casas) */
+  private stageCur = 0;
+  /** cenário que o fundo está mostrando e há quantos quadros (para o "soco" de zoom ao trocar) */
+  private lastShown = -1;
+  private shownT = 99;
+  private cpuRoll = 0;
+  private readyT = 0;
+  private t = 0;
+  /** quadros que faltam do aviso "NOVO DESAFIANTE!" */
+  private challenger = 0;
+  /** quadros desde que o cursor de cada lado mudou de professor (entrada da arte) */
+  private artT: [number, number] = [99, 99];
+  /** quadros desde que cada lado confirmou (clarão da arte) */
+  private lockT: [number, number] = [99, 99];
+
+  constructor(game: Game) {
+    this.game = game;
+    const n = game.content.fighters.length;
+    this.cursor = [0, Math.min(1, n - 1)];
+  }
+
+  private get count(): number {
+    return this.game.content.fighters.length;
+  }
+
+  update(): void {
+    this.t++;
+    for (const p of [0, 1] as const) {
+      this.artT[p]++;
+      this.lockT[p]++;
+    }
+    this.stageT++;
+    this.shownT++;
+    if (this.challenger > 0) this.challenger--;
+    // contra a CPU, o 2º jogador entra a qualquer momento apertando o START dele
+    // (o mesmo aperto não pode já confirmar o professor dele, então o quadro para aqui)
+    if (this.game.mode === 'cpu' && this.game.input.players[1].pressed('start')) return this.join();
+    if (this.phase === 'fighters') this.updateFighters();
+    else this.updateStage();
+  }
+
+  private updateFighters(): void {
+    const { input, mode } = this.game;
+    const humans = mode === 'cpu' ? [0] : [0, 1];
+    for (const i of humans) {
+      const c = input.players[i];
+      if (!this.locked[i]) {
+        if (c.pressed('left')) this.move(i, -1);
+        if (c.pressed('right')) this.move(i, 1);
+        if (c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(i);
+        if (c.pressedAny(KICKS) && i === 0) return this.game.goTitle();
+      } else if (c.pressedAny(KICKS)) {
+        this.locked[i] = false;
+        if (mode === 'cpu') this.locked[1] = false;
+      }
+    }
+
+    // a CPU "sorteia" um professor depois que o jogador 1 escolhe
+    if (mode === 'cpu' && this.locked[0] && !this.locked[1]) {
+      if (this.cpuRoll === 0) this.cpuRoll = 40;
+      if (--this.cpuRoll % 4 === 0) {
+        this.cursor[1] = (this.cursor[1] + 1) % this.count;
+        this.artT[1] = 3; // na roleta, só um piscar curto (do zero ela nem chega a aparecer)
+      }
+      if (this.cpuRoll <= 0) {
+        const options = [...Array(this.count).keys()].filter(i => i !== this.cursor[0] || this.count === 1);
+        this.cursor[1] = options[Math.floor(Math.random() * options.length)];
+        this.artT[1] = 0;
+        this.lock(1);
+      }
+    }
+
+    if (this.locked[0] && this.locked[1]) {
+      if (++this.readyT > 40) {
+        this.phase = 'stage';
+        this.readyT = 0;
+      }
+    } else {
+      this.readyT = 0;
+    }
+  }
+
+  /** O 2º jogador assume o lugar da CPU: o lado direito fica livre para ele escolher. */
+  private join(): void {
+    this.game.mode = 'versus';
+    this.locked[1] = false;
+    this.cpuRoll = 0;
+    this.readyT = 0;
+    this.phase = 'fighters';
+    this.challenger = 100;
+    hit(0.8, true);
+    crash(0.16, 1.6);
+    stab(43, 0.22, 1.4);
+    slash(0.14, 0.12);
+  }
+
+  private move(player: number, delta: number): void {
+    this.cursor[player] = (this.cursor[player] + delta + this.count) % this.count;
+    this.artT[player] = 0;
+    blip();
+  }
+
+  private lock(player: number): void {
+    this.locked[player] = true;
+    this.lockT[player] = 0;
+    const f = this.game.content.fighters[this.cursor[player]];
+    playSfx(f.audio, 'select', confirmHit);
+  }
+
+  private updateStage(): void {
+    const { input, content } = this.game;
+    const n = content.stages.length;
+    const slots = n + 1; // + aleatório
+
+    if (this.stageRoll >= 0) {
+      // roleta do aleatório: gira, desacelera, para no sorteado e vai para a luta
+      this.stageRoll++;
+      if (this.stageRoll === ROLL_LAND) {
+        confirmHit();
+        this.stageT = 0;
+      } else if (this.stageRoll < ROLL_LAND && this.rollIndex(this.stageRoll) !== this.rollIndex(this.stageRoll - 1)) {
+        blip();
+      }
+      if (this.stageRoll >= ROLL_END) this.fight(this.stageResult);
+      return;
+    }
+
+    if (input.anyPressed('left')) {
+      this.stageIndex = (this.stageIndex - 1 + slots) % slots;
+      this.stageT = 0;
+      blip();
+    }
+    if (input.anyPressed('right')) {
+      this.stageIndex = (this.stageIndex + 1) % slots;
+      this.stageT = 0;
+      blip();
+    }
+    if (input.anyPressed(...KICKS)) {
+      this.phase = 'fighters';
+      this.locked = [false, false];
+      this.cpuRoll = 0;
+    }
+    if (input.anyPressed(...PUNCHES, 'start')) {
+      if (this.stageIndex < n) {
+        confirmHit();
+        this.fight(this.stageIndex);
+      } else {
+        this.stageResult = Math.floor(Math.random() * n);
+        this.stageRoll = 0;
+      }
+    }
+  }
+
+  private fight(stage: number): void {
+    const { content } = this.game;
+    const f = content.fighters;
+    this.game.goFight([f[this.cursor[0]], f[this.cursor[1]]], content.stages[stage]);
+  }
+
+  /** Que cenário a roleta mostra no quadro dado: troca rápido no começo e cada vez mais devagar. */
+  private rollIndex(frame: number): number {
+    const n = this.game.content.stages.length;
+    if (frame >= ROLL_LAND) return this.stageResult;
+    const steps = Math.floor(Math.sqrt(Math.max(0, frame)) * 2.6);
+    // termina exatamente no sorteado
+    const total = Math.floor(Math.sqrt(ROLL_LAND) * 2.6);
+    return (((this.stageResult - (total - steps)) % n) + n) % n;
+  }
+
+  /** O cenário mostrado agora: o do cursor, ou, no aleatório, um que vai passando (ou o da roleta). */
+  private shownStage(): number | null {
+    const n = this.game.content.stages.length;
+    if (this.stageRoll >= 0) return this.rollIndex(this.stageRoll);
+    if (this.stageIndex < n) return this.stageIndex;
+    return Math.floor(this.t / 40) % n;
+  }
+
+  draw(ctx: CanvasRenderingContext2D): void {
+    if (this.phase === 'stage') this.drawStagePick(ctx);
+    else this.drawFighters(ctx);
+    if (this.challenger > 0) this.drawChallenger(ctx);
+  }
+
+  /** Faixa "NOVO DESAFIANTE!" atravessando a tela quando o 2º jogador entra. */
+  private drawChallenger(ctx: CanvasRenderingContext2D): void {
+    const age = 100 - this.challenger;
+    const open = Math.min(1, age / 8, this.challenger / 12);
+    ctx.save();
+    ctx.globalAlpha = open;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+    drawBand(ctx, 112, 40 * open, { color: '#38bdf8', alpha: 0.9 });
+    if (open < 0.6) return;
+    const slide = Math.max(0, 1 - age / 10) * W;
+    const flash = Math.floor(age / 4) % 2 === 0 ? '#fde047' : '#fb923c';
+    drawText(ctx, 'NOVO DESAFIANTE!', W / 2 + slide, 106, { size: 16, color: flash, outline: '#111' });
+    drawText(ctx, 'o jogador 2 entrou na luta', W / 2 - slide, 123, { size: 7, font: 'body', color: '#e5e5e5', shadow: false });
+  }
+
+  private drawFighters(ctx: CanvasRenderingContext2D): void {
+    const { fighters, stages, game: info } = this.game.content;
+    const both = this.locked[0] && this.locked[1];
+
+    // fundo: o palco escuro, o lado do 1P puxado para o vermelho e o do 2P para o azul, cortados na diagonal
+    // (tudo tremendo como TV de tubo)
+    drawShakenScene(ctx, this.t, 0, g => {
+      drawStage(g, stages[0], this.t);
+      g.fillStyle = 'rgba(4,3,8,0.86)';
+      g.fillRect(0, 0, W, H);
+      for (const p of [0, 1] as const) {
+        const tint = g.createLinearGradient(p === 0 ? 0 : W, 0, W / 2, 0);
+        tint.addColorStop(0, TINTS[p]);
+        tint.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = tint;
+        this.halfPath(g, p);
+        g.fill();
+      }
+      // facho de luz no meio, atrás da grade
+      const beam = g.createLinearGradient(W / 2 - 46, 0, W / 2 + 46, 0);
+      beam.addColorStop(0, 'rgba(147,197,253,0)');
+      beam.addColorStop(0.5, 'rgba(191,219,254,0.09)');
+      beam.addColorStop(1, 'rgba(147,197,253,0)');
+      g.fillStyle = beam;
+      g.fillRect(W / 2 - 46, 0, 92, H);
+    });
+
+    // nome gigante e apagado atrás de cada professor, cortado na metade dele
+    for (const p of [0, 1] as const) {
+      const f = fighters[this.cursor[p]];
+      ctx.save();
+      this.halfPath(ctx, p);
+      ctx.clip();
+      ctx.globalAlpha = 0.16;
+      this.drawName(ctx, f.name.toUpperCase(), p === 0 ? W * 0.27 : W * 0.73, 100, 'center', p, 72, this.locked[p] ? '#facc15' : COLORS[p]);
+      ctx.restore();
+    }
+
+    // arte grande, parada; o movimento fica todo na sombra colorida atrás dela
+    const hasArt: [boolean, boolean] = [false, false];
+    for (const p of [0, 1] as const) {
+      const f = fighters[this.cursor[p]];
+      const x = p === 0 ? ART_X : W - ART_X;
+      const enter = 1 - (1 - Math.min(1, this.artT[p] / 6)) ** 2;
+      const settle = 1 - (1 - Math.min(1, this.artT[p] / 14)) ** 3;
+      const lockAge = this.lockT[p];
+      const pulse = (Math.sin(this.t * 0.06 + p * 2) + 1) / 2;
+      const glow = this.locked[p] ? 0.6 + Math.max(0, 1 - lockAge / 20) * 0.4 : 0.25 + pulse * 0.25;
+      const sweepT = (this.t + p * 80) % 160;
+      hasArt[p] = drawArt(ctx, f, x, H + 4, 246, {
+        mirror: p === 1,
+        alpha: enter,
+        echo: this.locked[p] ? '#facc15' : COLORS[p],
+        // ao trocar, a sombra chega de longe e assenta atrás da figura
+        echoOffset: 5 + (1 - settle) * 22,
+        glow,
+        sweep: this.locked[p] ? Math.min(1, lockAge / 18) : sweepT / 50,
+        flash: Math.max(0, 1 - lockAge / 10),
+        shake: this.t,
+        layer: p,
+      });
+      if (!hasArt[p]) {
+        // sem art.png: o sprite do jogo, maior
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.beginPath();
+        ctx.ellipse(x, 236, f.width * 1.8, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawFighterSprite(ctx, f, this.locked[p] ? 'win' : 'idle', x, 236, p === 0 ? 1 : -1, { t: this.t, scale: 1.6, pixelArt: info.pixelArt });
+      }
+    }
+
+    // véu escuro por cima de tudo (fundo e artes); só a grade e os textos ficam por cima dele
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.fillRect(0, 0, W, H);
+    const dark = ctx.createLinearGradient(0, 0, 0, H);
+    dark.addColorStop(0, 'rgba(0,0,0,0.7)');
+    dark.addColorStop(0.22, 'rgba(0,0,0,0)');
+    dark.addColorStop(0.6, 'rgba(0,0,0,0)');
+    dark.addColorStop(0.85, 'rgba(0,0,0,0.7)');
+    dark.addColorStop(1, 'rgba(0,0,0,0.95)');
+    ctx.fillStyle = dark;
+    ctx.fillRect(0, 0, W, H);
+    // e mais nas bordas, por baixo do nome e das informações (redondo, sem linha dura)
+    for (const p of [0, 1] as const) {
+      const cx = p === 0 ? 0 : W;
+      const g = ctx.createRadialGradient(cx, 204, 0, cx, 204, 160);
+      g.addColorStop(0, 'rgba(0,0,0,0.6)');
+      g.addColorStop(0.5, 'rgba(0,0,0,0.35)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(p === 0 ? 0 : W - 160, 30, 160, H - 30);
+    }
+
+    for (const p of [0, 1] as const) this.drawInfo(ctx, p);
+
+    if (this.game.mode === 'cpu' && !this.game.touch && !both && Math.floor(this.t / 24) % 2 === 0) {
+      drawText(ctx, '2P: APERTE START', W / 2, 14, { size: 7, color: '#facc15' });
+      drawText(ctx, '(Backspace ou Enter do teclado numérico)', W / 2, 24, { size: 6, font: 'body', color: '#a1a1aa' });
+    }
+
+    this.drawGrid(ctx);
+
+    // carimbo "PRONTO!" no peito de quem confirmou
+    for (const p of [0, 1] as const) {
+      if (!this.locked[p]) continue;
+      const pop = Math.max(0, 1 - this.lockT[p] / 6);
+      ctx.save();
+      ctx.translate(p === 0 ? ART_X + 36 : W - ART_X - 36, 84);
+      ctx.rotate(p === 0 ? -0.12 : 0.12);
+      ctx.scale(1 + pop, 1 + pop);
+      drawSlant(ctx, -34, -8, 68, 16, { skew: 4, fill: '#facc15', stroke: '#111', lineWidth: 1.5, drop: 2 });
+      drawText(ctx, 'PRONTO!', 0, 0.5, { size: 8, color: '#111', shadow: false });
+      ctx.restore();
+    }
+
+    // VS no meio quando os dois escolheram
+    if (both) {
+      const pop = Math.max(0, 1 - this.readyT / 8);
+      ctx.save();
+      ctx.translate(W / 2, 100);
+      ctx.scale(1 + pop, 1 + pop);
+      ctx.globalAlpha = 1 - pop * 0.6;
+      this.drawName(ctx, 'VS', 0, 0, 'center', 0, 34);
+      ctx.restore();
+    }
+
+  }
+
+  /** Metade da tela de cada jogador, cortada na diagonal. */
+  private halfPath(ctx: CanvasRenderingContext2D, p: 0 | 1): void {
+    ctx.beginPath();
+    if (p === 0) { ctx.moveTo(0, 0); ctx.lineTo(W / 2 + 30, 0); ctx.lineTo(W / 2 - 30, H); ctx.lineTo(0, H); }
+    else { ctx.moveTo(W, 0); ctx.lineTo(W / 2 + 30, 0); ctx.lineTo(W / 2 - 30, H); ctx.lineTo(W, H); }
+  }
+
+  /** Nome e ficha do professor na borda de fora: etiquetas coloridas com o valor embaixo. */
+  private drawInfo(ctx: CanvasRenderingContext2D, p: 0 | 1): void {
+    const f = this.game.content.fighters[this.cursor[p]];
+    const left = p === 0;
+    const edge = left ? 12 : W - 12;
+    const align = left ? 'left' : 'right';
+    const color = this.locked[p] ? '#facc15' : COLORS[p];
+    const at = (w: number): number => (left ? edge : edge - w);
+
+    const tag = p === 1 && this.game.mode === 'cpu' ? 'CPU' : `${p + 1}P`;
+    drawSlant(ctx, at(30), 127, 30, 11, { skew: 4, fill: color, drop: 2 });
+    drawText(ctx, tag, at(30) + 15, 133, { size: 7, color: this.locked[p] ? '#111' : '#fff', shadow: false });
+
+    this.drawName(ctx, f.name.toUpperCase(), edge, 159, align, p, 28);
+
+    let y = 182;
+    const label = (text: string): void => {
+      const w = textWidth(ctx, text, 6, 'body') + 10;
+      drawSlant(ctx, at(w), y, w, 8, { skew: 2, fill: color });
+      drawText(ctx, text, at(w) + w / 2, y + 4, { size: 6, font: 'body', color: this.locked[p] ? '#111' : '#fff', shadow: false });
+    };
+    const row = (name: string, value: string): void => {
+      label(name);
+      drawText(ctx, value, edge, y + 14, { size: 7, font: 'body', align, color: '#e5e5e5' });
+      y += 21;
+    };
+    const bar = (name: string, v: number): void => {
+      label(name);
+      const bw = 72;
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(at(bw), y + 11, bw, 3);
+      ctx.fillStyle = color;
+      const fw = bw * Math.max(0, Math.min(1, v));
+      ctx.fillRect(left ? edge : edge - fw, y + 11, fw, 3);
+      y += 18;
+    };
+    if (f.instrument) row('INSTRUMENTO', f.instrument);
+    if (f.heightCm) row('ALTURA', `${f.heightCm} cm`);
+    row('GOLPE ESPECIAL', f.special.name);
+    bar('VIDA', f.stats.hp / 120);
+    bar('VELOCIDADE', f.stats.speed / 3);
+    bar('PULO', f.stats.jump / 9);
+  }
+
+  /** Nome no estilo do FIGHTER do logotipo: itálico, contornos em camadas e recheio de metal com brilho. */
+  private drawName(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: 'left' | 'right' | 'center', p: 0 | 1, size: number, flat?: string): void {
+    const k = size / 28;
+    const dev = ctx.getTransform().a; // pixels reais por pixel de jogo (o desfoque do canvas conta em pixels reais)
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.transform(1, 0, -0.2, 1, 0, 0); // itálico
+    ctx.scale(k, k);
+    ctx.font = `28px ${IMPACT}`;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    if ('letterSpacing' in ctx) (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '1px';
+    const w = ctx.measureText(text).width;
+    const x0 = align === 'left' ? 0 : align === 'right' ? -w : -w / 2;
+    if (flat) {
+      // versão de uma cor só (o nome gigante do fundo), com os mesmos efeitos da sombra das artes:
+      // brilho que pulsa, cópia deslocada para trás (que chega de longe ao trocar) e faixa de luz
+      const settle = 1 - (1 - Math.min(1, this.artT[p] / 14)) ** 3;
+      const pulse = (Math.sin(this.t * 0.06 + p * 2) + 1) / 2;
+      const glow = this.locked[p] ? 0.6 + Math.max(0, 1 - this.lockT[p] / 20) * 0.4 : 0.25 + pulse * 0.25;
+      const back = (p === 0 ? -1 : 1) * (5 + (1 - settle) * 22) / k;
+      ctx.save();
+      ctx.shadowColor = flat;
+      ctx.shadowBlur = 14 * glow * dev;
+      ctx.globalAlpha *= 0.6;
+      ctx.fillStyle = flat;
+      ctx.fillText(text, back, -2 / k);
+      ctx.restore();
+      ctx.fillStyle = flat;
+      ctx.fillText(text, 0, 0);
+      const sweep = this.locked[p] ? Math.min(1, this.lockT[p] / 18) : ((this.t + p * 80) % 160) / 50;
+      if (sweep <= 1) {
+        const gx = x0 - 30 + sweep * (w + 60);
+        const shine = ctx.createLinearGradient(gx - 12, -16, gx + 12, 16);
+        shine.addColorStop(0, 'rgba(255,255,255,0)');
+        shine.addColorStop(0.5, 'rgba(255,255,255,0.55)');
+        shine.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = shine;
+        ctx.fillText(text, back, -2 / k);
+        ctx.fillText(text, 0, 0);
+      }
+      ctx.restore();
+      return;
+    }
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0c0306';
+    ctx.lineWidth = 6;
+    ctx.strokeText(text, 1.5, 2);
+    ctx.strokeText(text, 0, 0);
+    ctx.strokeStyle = p === 0 ? '#5b0d16' : '#0c2a5b';
+    ctx.lineWidth = 4;
+    ctx.strokeText(text, 0, 0);
+    ctx.strokeStyle = '#fdf2d6';
+    ctx.lineWidth = 1.4;
+    ctx.strokeText(text, 0, 0);
+    const fill = ctx.createLinearGradient(0, -14, 0, 14);
+    const stops = p === 0 || this.locked[p]
+      ? ['#fff7d6', '#facc15', '#f97316', '#dc2626', '#7f1d1d']
+      : ['#f0f9ff', '#bae6fd', '#38bdf8', '#2563eb', '#1e3a8a'];
+    if (this.locked[p]) stops.splice(3, 2, '#ea580c', '#9a3412');
+    [0, 0.3, 0.5, 0.52, 1].forEach((at, i) => fill.addColorStop(at, stops[i]));
+    ctx.fillStyle = fill;
+    ctx.fillText(text, 0, 0);
+    // brilho que passa pelas letras
+    const sweep = ((this.t + p * 120) % 240) / 45;
+    if (sweep < 1) {
+      const gx = x0 - 20 + sweep * (w + 40);
+      const shine = ctx.createLinearGradient(gx - 10, -16, gx + 10, 16);
+      shine.addColorStop(0, 'rgba(255,255,255,0)');
+      shine.addColorStop(0.5, 'rgba(255,255,255,0.9)');
+      shine.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = shine;
+      ctx.fillText(text, 0, 0);
+    }
+    ctx.restore();
+  }
+
+  /** Grade de retratos no centro, por cima das artes. */
+  private drawGrid(ctx: CanvasRenderingContext2D): void {
+    const { fighters, game: info } = this.game.content;
+    const n = fighters.length;
+    const rows = Math.max(1, Math.ceil(n / COLS));
+    const slots = rows * COLS;
+    const gw = COLS * CARD + (COLS - 1) * GAP;
+    const gh = rows * CARD + (rows - 1) * GAP;
+    const x0 = (W - gw) / 2;
+    const y0 = GRID_CY - gh / 2;
+    const offset = n < COLS ? Math.floor((COLS - n) / 2) : 0;
+    const slotXY = (s: number): [number, number] => [x0 + (s % COLS) * (CARD + GAP), y0 + Math.floor(s / COLS) * (CARD + GAP)];
+    const cardXY = (i: number): [number, number] => slotXY(i + offset);
+
+    drawSlant(ctx, x0 - 12, y0 - 6, gw + 24, gh + 12, { skew: 10, fill: 'rgba(0,0,0,0.55)' });
+    // casas vazias
+    for (let s = 0; s < slots; s++) {
+      if (s >= offset && s < offset + n) continue;
+      const [x, y] = slotXY(s);
+      slantPath(ctx, x, y, CARD, CARD, 8);
+      const g = ctx.createLinearGradient(0, y, 0, y + CARD);
+      g.addColorStop(0, 'rgba(40,40,58,0.85)');
+      g.addColorStop(1, 'rgba(10,10,18,0.85)');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    fighters.forEach((f, i) => {
+      const [x, y] = cardXY(i);
+      const picked = this.cursor[0] === i || this.cursor[1] === i;
+      drawSlantPortrait(ctx, f, x, y, CARD, CARD, 8, {
+        pixelArt: info.pixelArt, border: 1, stroke: picked ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.2)',
+      });
+      if (!picked) {
+        slantPath(ctx, x, y, CARD, CARD, 8);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fill();
+      }
+    });
+    for (const p of [0, 1] as const) {
+      const [x, y] = cardXY(this.cursor[p]);
+      const color = this.locked[p] ? '#facc15' : COLORS[p];
+      const pulse = this.locked[p] ? 0 : (Math.sin(this.t * 0.25) + 1) * 0.8;
+      const inset = this.cursor[0] === this.cursor[1] ? p * 3 : 0;
+      ctx.save();
+      slantPath(ctx, x - 2 - pulse + inset, y - 2 - pulse + inset, CARD + 4 + pulse * 2 - inset * 2, CARD + 4 + pulse * 2 - inset * 2, 8);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+      // etiqueta em cima da carta: 1P à esquerda, 2P à direita
+      const tag = p === 1 && this.game.mode === 'cpu' ? 'CPU' : `${p + 1}P`;
+      const tx = x + CARD / 2 + (p === 0 ? -6 : 10);
+      const ty = y - 8 + Math.sin(this.t * 0.15 + p * 2);
+      drawSlant(ctx, tx - 12, ty - 5, 24, 10, { skew: 3, fill: color, drop: 1 });
+      drawText(ctx, tag, tx, ty, { size: 5, color: this.locked[p] ? '#111' : '#fff', shadow: false });
+    }
+  }
+
+  private drawStagePick(ctx: CanvasRenderingContext2D): void {
+    const { stages } = this.game.content;
+    const n = stages.length;
+    const shown = this.shownStage();
+    const stage = stages[shown ?? 0];
+    const random = this.stageIndex === n;
+    const landed = this.stageRoll >= ROLL_LAND;
+
+    // fundo: o cenário inteiro, com o mesmo véu escuro da escolha de professores
+    if (shown !== this.lastShown) {
+      this.lastShown = shown ?? -1;
+      this.shownT = 0;
+    }
+    drawShakenScene(ctx, this.t, 1, g => {
+      this.drawLiveStage(g, stage);
+      g.fillStyle = 'rgba(0,0,0,0.25)';
+      g.fillRect(0, 0, W, H);
+      const dark = g.createLinearGradient(0, 0, 0, H);
+      dark.addColorStop(0, 'rgba(0,0,0,0.8)');
+      dark.addColorStop(0.2, 'rgba(0,0,0,0.1)');
+      dark.addColorStop(0.5, 'rgba(0,0,0,0.45)');
+      dark.addColorStop(0.68, 'rgba(0,0,0,0.15)');
+      dark.addColorStop(0.8, 'rgba(0,0,0,0.75)');
+      dark.addColorStop(1, 'rgba(0,0,0,0.95)');
+      g.fillStyle = dark;
+      g.fillRect(0, 0, W, H);
+    });
+    // troca de cenário: um clarão rápido com chiado de TV
+    const blink = Math.max(0, 1 - this.stageT / 8);
+    if (random && this.stageRoll < 0 && this.t % 40 < 6) this.drawStatic(ctx, 0.5 * (1 - (this.t % 40) / 6));
+    if (this.stageRoll >= 0 && !landed && this.rollIndex(this.stageRoll) !== this.rollIndex(this.stageRoll - 1)) this.drawStatic(ctx, 0.45);
+    if (blink > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${blink * (landed ? 0.6 : 0.25)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    this.drawMatchup(ctx);
+
+    // etiqueta + nome do cenário, entrando de lado a cada troca
+    const enter = 1 - (1 - Math.min(1, this.stageT / 10)) ** 3;
+    const label = random && !landed ? 'SORTEIO' : 'CENÁRIO'; // a fonte de fliperama não tem Ó maiúsculo
+    const lw = textWidth(ctx, label, 6) + 14;
+    drawSlant(ctx, W / 2 - lw / 2, STAGE_LABEL_Y - 4.5, lw, 9, { skew: 3, fill: '#facc15' });
+    drawText(ctx, label, W / 2, STAGE_LABEL_Y + 0.5, { size: 6, color: '#111', shadow: false });
+    const title = random && this.stageRoll < 0 ? '???' : stage.name.toUpperCase();
+    ctx.save();
+    ctx.globalAlpha = enter;
+    this.drawName(ctx, title, W / 2 + (1 - enter) * 14, STAGE_TITLE_Y, 'center', 0, 26);
+    ctx.restore();
+
+    this.drawStageStrip(ctx, shown);
+  }
+
+  /**
+   * O cenário do fundo, vivo: a câmera passeia de um lado a outro e o zoom respira devagar;
+   * ao trocar de cenário, um "soco" de zoom; de tempos em tempos, um glitch digital
+   * (blocos da imagem pulam para o lado e passam faixas vermelha e ciano).
+   */
+  private drawLiveStage(g: CanvasRenderingContext2D, stage: LoadedStage): void {
+    const t = this.t;
+    // tudo devagar: a câmera leva ~40 s para ir de um lado ao outro e voltar
+    const punch = (1 - Math.min(1, this.shownT / 30)) ** 3;
+    const zoom = 1.06 + Math.sin(t * 0.0035) * 0.015 + punch * 0.05;
+    const camX = ((Math.sin(t * 0.0016) + 1) / 2) * cameraRange(stage);
+    // o ponto de zoom também passeia um pouco
+    const fx = W / 2 + Math.sin(t * 0.0022) * 16;
+    const fy = H / 2 + Math.cos(t * 0.0018) * 6;
+    g.save();
+    g.translate(fx, fy);
+    g.scale(zoom, zoom);
+    g.translate(-fx, -fy);
+    drawStage(g, stage, t, camX);
+    g.restore();
+    if (punch > 0.5) {
+      g.fillStyle = `rgba(255,255,255,${(punch - 0.5) * 0.3})`;
+      g.fillRect(0, 0, W, H);
+    }
+
+    // glitch: ~a cada 2,5 s, 8 quadros
+    const cycle = Math.floor(t / 150);
+    const phase = t % 150;
+    if (phase >= 8) return;
+    const rnd = (n: number): number => {
+      const v = Math.sin((cycle * 31 + Math.floor(t / 2) * 7 + n) * 12.9898) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const k = g.getTransform().a;
+    const src = g.canvas;
+    for (let i = 0; i < 5; i++) {
+      const by = rnd(i) * H;
+      const bh = 3 + rnd(i + 10) * 18;
+      const bx = rnd(i + 20) * W * 0.6;
+      const bw = W * 0.3 + rnd(i + 30) * W * 0.7;
+      const dx = (rnd(i + 40) - 0.5) * 36;
+      g.drawImage(src, bx * k, by * k, Math.min(bw, W - bx) * k, bh * k, bx + dx, by, Math.min(bw, W - bx), bh);
+    }
+    g.save();
+    g.globalCompositeOperation = 'screen';
+    for (const [n, color] of [[50, 'rgba(255,40,80,0.22)'], [60, 'rgba(40,220,255,0.22)']] as const) {
+      g.fillStyle = color;
+      g.fillRect(0, rnd(n) * H, W, 2 + rnd(n + 1) * 10);
+    }
+    g.restore();
+  }
+
+  /** No alto: quem vai lutar. Duas placas inclinadas que se encontram no meio, com retrato e o VS. */
+  private drawMatchup(ctx: CanvasRenderingContext2D): void {
+    const { fighters, game: info } = this.game.content;
+    const y = 8;
+    const h = 34;
+    const pw = 186;
+    const skew = 12;
+    const gap = 26; // espaço do VS no meio
+    for (const p of [0, 1] as const) {
+      const f = fighters[this.cursor[p]];
+      const left = p === 0;
+      const x = left ? W / 2 - gap - pw : W / 2 + gap;
+      const g = ctx.createLinearGradient(left ? x : x + pw, 0, left ? x + pw : x, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.35, 'rgba(8,6,14,0.85)');
+      g.addColorStop(1, p === 0 ? 'rgba(185,28,28,0.9)' : 'rgba(29,78,216,0.9)');
+      drawSlant(ctx, x, y, pw, h, { skew: left ? skew : -skew, fill: g });
+      // filete claro em cima, só na parte de dentro
+      const line = ctx.createLinearGradient(left ? x : x + pw, 0, left ? x + pw : x, 0);
+      line.addColorStop(0, 'rgba(0,0,0,0)');
+      line.addColorStop(1, COLORS[p]);
+      drawSlant(ctx, x, y, pw, 1.5, { skew: left ? skew * 1.5 / h : -skew * 1.5 / h, fill: line });
+      // retrato encostado no VS, olhando para o meio
+      const rw = 38;
+      const rx = left ? x + pw - rw - 4 : x + 4;
+      drawSlantPortrait(ctx, f, rx, y + 2, rw, h - 4, left ? 10 : -10, {
+        pixelArt: info.pixelArt, mirror: !left, border: 1, stroke: 'rgba(255,255,255,0.5)',
+      });
+      this.drawName(ctx, f.name.toUpperCase(), left ? rx - 8 : rx + rw + 12, y + h / 2 + 1, left ? 'right' : 'left', p, 20);
+    }
+    // VS no letreiro do logotipo (o mesmo do FIGHTER)
+    this.drawName(ctx, 'VS', W / 2, y + h / 2 + 1, 'center', 0, 30);
+  }
+
+  /** Chiado de TV: riscos horizontais claros espalhados pela tela. */
+  private drawStatic(ctx: CanvasRenderingContext2D, alpha: number): void {
+    ctx.save();
+    for (let i = 0; i < 60; i++) {
+      const r = Math.sin((this.t + 1) * 91.7 + i * 12.9898) * 43758.5453;
+      const v = r - Math.floor(r);
+      const y = v * H;
+      const w = 20 + ((v * 977) % 1) * 180;
+      const x = ((v * 7919) % 1) * W - w / 2;
+      ctx.fillStyle = `rgba(255,255,255,${alpha * (0.3 + ((v * 31) % 1) * 0.7)})`;
+      ctx.fillRect(x, y, w, 1 + ((v * 13) % 1) * 1.5);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Faixa de cenários no rodapé: só as casas que existem (cenários + aleatório), em linha.
+   * A escolhida cresce e acende; as outras ficam menores e apagadas. Uma barra dourada
+   * desliza por baixo até a escolhida.
+   */
+  private drawStageStrip(ctx: CanvasRenderingContext2D, shown: number | null): void {
+    const { stages } = this.game.content;
+    const n = stages.length;
+    const count = n + 1;
+    this.stageCur += (this.stageIndex - this.stageCur) * 0.3;
+    if (Math.abs(this.stageIndex - this.stageCur) > count / 2) this.stageCur = this.stageIndex; // deu a volta
+    const skew = 6;
+
+    // tamanho de cada casa conforme a distância até o cursor suavizado
+    const grow = (i: number): number => {
+      const d = Math.max(0, 1 - Math.abs(i - this.stageCur));
+      return d * d * (3 - 2 * d);
+    };
+    const sizes = Array.from({ length: count }, (_, i) => {
+      const k = 1 + (STAGE_GROW - 1) * grow(i);
+      return [STAGE_CW * k, STAGE_CH * k] as const;
+    });
+    const total = sizes.reduce((a, [w]) => a + w, 0) + STAGE_GAP * (count - 1);
+    let x = (W - total) / 2;
+    const rects = sizes.map(([w, h]) => {
+      const r = [x, STAGE_STRIP_CY - h / 2, w, h] as const;
+      x += w + STAGE_GAP;
+      return r;
+    });
+
+    // setas nas pontas
+    const bob = Math.sin(this.t * 0.15) * 1.5;
+    const left = rects[0][0] - 12 - bob;
+    const right = rects[count - 1][0] + rects[count - 1][2] + 12 + bob;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    for (const [ax, dir] of [[left, -1], [right, 1]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(ax + dir * 4, STAGE_STRIP_CY);
+      ctx.lineTo(ax - dir * 2, STAGE_STRIP_CY - 5);
+      ctx.lineTo(ax - dir * 2, STAGE_STRIP_CY + 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    for (let i = 0; i < count; i++) {
+      const [cx, cy, cw, ch] = rects[i];
+      const here = i === this.stageIndex;
+      const lit = grow(i);
+      // sombra
+      slantPath(ctx, cx + 2, cy + 2, cw, ch, skew);
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fill();
+
+      ctx.save();
+      slantPath(ctx, cx, cy, cw, ch, skew);
+      ctx.clip();
+      const thumb = (idx: number): void => {
+        const k = ch / H;
+        ctx.save();
+        ctx.translate(cx + (cw - W * k) / 2, cy);
+        ctx.scale(k, k);
+        drawStage(ctx, stages[idx], this.t);
+        ctx.restore();
+      };
+      if (i < n) {
+        thumb(i);
+      } else {
+        // aleatório: fundo escuro e, quando escolhido, o cenário da vez passando por trás
+        if (here && shown !== null) {
+          thumb(shown);
+          ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        } else {
+          const g = ctx.createLinearGradient(0, cy, 0, cy + ch);
+          g.addColorStop(0, '#2a1f3d');
+          g.addColorStop(1, '#0c0a14');
+          ctx.fillStyle = g;
+        }
+        ctx.fillRect(cx, cy, cw, ch);
+      }
+      // brilho de vidro em cima e véu nas apagadas
+      const gloss = ctx.createLinearGradient(0, cy, 0, cy + ch);
+      gloss.addColorStop(0, 'rgba(255,255,255,0.14)');
+      gloss.addColorStop(0.45, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gloss;
+      ctx.fillRect(cx, cy, cw, ch);
+      if (lit < 1) {
+        ctx.fillStyle = `rgba(6,6,12,${0.55 * (1 - lit)})`;
+        ctx.fillRect(cx, cy, cw, ch);
+      }
+      ctx.restore();
+
+      if (i === n) this.drawName(ctx, '?', cx + cw / 2, cy + ch / 2 + 1, 'center', 0, ch * 0.62);
+      slantPath(ctx, cx + 0.5, cy + 0.5, cw - 1, ch - 1, skew);
+      ctx.strokeStyle = `rgba(255,255,255,${0.15 + 0.6 * lit})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // barra dourada que desliza por baixo da escolhida (com brilho)
+    const a = Math.floor(this.stageCur);
+    const b = Math.min(count - 1, a + 1);
+    const f = this.stageCur - a;
+    const lerp = (u: number, v: number): number => u + (v - u) * f;
+    const bx = lerp(rects[a][0], rects[b][0]);
+    const bw = lerp(rects[a][2], rects[b][2]);
+    const by = STAGE_STRIP_CY + (STAGE_CH * STAGE_GROW) / 2 + 4;
+    const settled = this.stageRoll >= 0 ? 1 : 0.75 + (Math.sin(this.t * 0.2) + 1) * 0.125;
+    ctx.save();
+    ctx.shadowColor = '#facc15';
+    ctx.shadowBlur = 8 * ctx.getTransform().a;
+    ctx.globalAlpha = settled;
+    drawSlant(ctx, bx - 2, by, bw, 2.5, { skew: 2, fill: '#facc15' });
+    ctx.restore();
+  }
+}

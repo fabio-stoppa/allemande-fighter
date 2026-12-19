@@ -1,0 +1,27 @@
+{
+  "name": "Nome do Professor",
+  "instrument": "violão",
+  "heightCm": 175,
+  "build": "normal",
+  "colors": { "skin": "#e8b48a", "hair": "#3b2416", "shirt": "#2f9e44", "pants": "#333333" },
+  "stats": { "hp": 100, "speed": 2, "jump": 7 },
+  "attacks": {
+    "punch": { "startup": 4, "active": 3, "recovery": 8, "damage": 6, "reach": 34, "y": 50, "h": 16, "push": 2.5 },
+    "kick": { "startup": 7, "active": 4, "recovery": 12, "damage": 10, "reach": 42, "y": 20, "h": 18, "push": 3.5 }
+  },
+  "special": {
+    "name": "Nome do Especial",
+    "startup": 12, "recovery": 20, "cooldown": 90,
+    "damage": 12, "speed": 4,
+    "symbol": "♪", "color": "#ffd43b"
+  },
+  "quotes": { "win": "Frase de vitória!" },
+  "sounds": {
+    "attack": "sounds/attack.ogg",
+    "special": "sounds/special.ogg",
+    "hit": "sounds/hit.ogg",
+    "ko": "sounds/ko.ogg",
+    "win": "sounds/win.ogg",
+    "select": "sounds/select.ogg"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "Tio Gui",
+  "instrument": "",
+  "height": 84,
+  "spriteHeight": 125,
+  "sheet": {
+    "cols": 8,
+    "rows": 6,
+    "fps": 8,
+    "feet": 0,
+    "frames": {
+      "idle": 0,
+      "walk": [4, 5, 6, 7],
+      "block": 10,
+      "jump": [11, 12, 13],
+      "hit": 14,
+      "lp": [16, 17],
+      "mp": [18, 19],
+      "hp": [21, 22],
+      "lk": [24, 25],
+      "mk": [26, 27],
+      "hk": [29, 30],
+      "punch": [18, 19],
+      "kick": [26, 27],
+      "special": [32, 33, 34],
+      "ko": [40, 41],
+      "win": [43, 42]
+    }
+  },
+  "colors": { "skin": "#e2aa82", "hair": "#764828", "shirt": "#2a2a36", "pants": "#282c3e" },
+  "stats": { "hp": 110, "speed": 1.8, "jump": 6.8 },
+  "attacks": {
+    "punch": { "startup": 5, "active": 3, "recovery": 9, "damage": 7, "reach": 36, "y": 52, "h": 16, "push": 3 },
+    "kick": { "startup": 8, "active": 4, "recovery": 13, "damage": 12, "reach": 44, "y": 20, "h": 18, "push": 4 }
+  },
+  "special": {
+    "name": "Acorde Trovão",
+    "startup": 14, "recovery": 22, "cooldown": 100,
+    "damage": 14, "speed": 5, "size": 56,
+    "symbol": "♫", "color": "#50ff8c"
+  },
+  "quotes": { "win": "Isso aqui é rock, meu filho!" },
+  "sounds": {},
+  "hudFace": {"x": 352, "y": 13, "size": 180}
+}

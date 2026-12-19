@@ -1,0 +1,108 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  display: block;
+}
+
+/* ---------- Controles de toque ---------- */
+#touch {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+#touch button {
+  pointer-events: auto;
+  position: absolute;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.06) 60%);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+  color: #fff;
+  font: 12px "Press Start 2P", monospace;
+  text-shadow: 1px 1px 0 #000;
+  border-radius: 50%;
+  touch-action: none;
+  transition: transform 60ms, filter 60ms;
+}
+
+#touch button:active {
+  transform: translateY(2px) scale(0.96);
+  filter: brightness(1.6);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+}
+
+.dpad {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  width: 156px;
+  height: 156px;
+}
+
+.dpad button { width: 52px; height: 52px; border-radius: 8px !important; font-size: 14px; }
+.dpad .up    { left: 52px;  top: 0; }
+.dpad .left  { left: 0;     top: 52px; }
+.dpad .right { left: 104px; top: 52px; }
+.dpad .down  { left: 52px;  top: 104px; }
+
+.actions {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 180px;
+  height: 172px;
+}
+
+/* 3 colunas (fraco, médio, forte) x 2 fileiras (socos em cima, chutes embaixo) */
+.actions button { width: 54px; height: 54px; line-height: 1; }
+.actions button small { display: block; margin-top: 4px; font: 8px Silkscreen, monospace; opacity: 0.85; }
+.actions .c1 { left: 0; }
+.actions .c2 { left: 62px; }
+.actions .c3 { left: 124px; }
+.actions .punch { bottom: 62px; border-color: rgba(252, 165, 165, 0.8); background: radial-gradient(circle at 35% 30%, rgba(248, 113, 113, 0.6), rgba(185, 28, 28, 0.3) 65%); }
+.actions .kick  { bottom: 0;    border-color: rgba(147, 197, 253, 0.8); background: radial-gradient(circle at 35% 30%, rgba(96, 165, 250, 0.6), rgba(29, 78, 216, 0.3) 65%); }
+.actions .special {
+  left: 124px; bottom: 124px; width: 54px; height: 40px;
+  border-radius: 6px; transform: skewX(-12deg);
+  border-color: #fde68a;
+  background: linear-gradient(#fde047cc, #f59e0b99);
+  color: #1c0a00; text-shadow: none; font-size: 10px;
+}
+.actions .special:active { transform: skewX(-12deg) translateY(2px); }
+
+/* Aviso para girar o celular */
+#rotate {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: #000;
+  color: #facc15;
+  font: 14px/1.8 "Press Start 2P", monospace;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate { display: flex; }
+}

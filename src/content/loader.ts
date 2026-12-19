@@ -1,0 +1,159 @@
+// Carrega game.json, professores e cenários (no navegador).
+import { BUILD_WIDTH, DEFAULT_SHEET, fighterDefaults, DEFAULT_STAGE, EXTRA_IMAGES, POSES, SHEET_FILE, sizeFromHeight, withDefaults } from '../core/config.ts';
+import type { FighterData, Pose, SoundKey, StageData } from '../core/types.ts';
+import { validateFighter, validateStage } from './validate.ts';
+
+export type ImageName = Pose | (typeof EXTRA_IMAGES)[number];
+
+export interface GameInfo {
+  title: string;
+  subtitle: string;
+  pixelArt: boolean;
+  /** música das telas de menu (título e seleção), relativa a public/ */
+  music: string;
+}
+
+export interface LoadedFighter extends FighterData {
+  id: string;
+  images: Partial<Record<ImageName, HTMLImageElement>>;
+  /** sheet.png, quando o fighter.json tem "sheet" */
+  sheetImage: HTMLImageElement | null;
+  /** sons já carregados (os caminhos ficam em `sounds`) */
+  audio: Partial<Record<SoundKey, HTMLAudioElement>>;
+}
+
+export interface LoadedStage extends StageData {
+  id: string;
+  background: HTMLImageElement | null;
+  musicAudio: HTMLAudioElement | null;
+}
+
+export interface Content {
+  game: GameInfo;
+  menuMusic: HTMLAudioElement | null;
+  fighters: LoadedFighter[];
+  stages: LoadedStage[];
+}
+
+async function loadJSON(path: string): Promise<unknown> {
+  const res = await fetch(path, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`Não encontrei o arquivo ${path}`);
+  try {
+    return await res.json();
+  } catch {
+    throw new Error(`O arquivo ${path} tem um erro de formatação (JSON inválido)`);
+  }
+}
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function loadAudio(src: string): HTMLAudioElement {
+  const audio = new Audio(src);
+  audio.preload = 'auto';
+  return audio;
+}
+
+function check(errors: string[], file: string): void {
+  if (errors.length) throw new Error(`${file}:\n- ${errors.join('\n- ')}`);
+}
+
+async function loadFighter(id: string): Promise<LoadedFighter> {
+  const base = `fighters/${id}/`;
+  const raw = await loadJSON(base + 'fighter.json');
+  check(validateFighter(raw), base + 'fighter.json');
+  const def = fighterDefaults(raw);
+  if (def.sheet) def.sheet = withDefaults(def.sheet, DEFAULT_SHEET);
+  const sheetImage = def.sheet ? await loadImage(base + SHEET_FILE) : null;
+  if (def.sheet && !sheetImage) console.warn(`${base}fighter.json tem "sheet", mas ${SHEET_FILE} não foi encontrada`);
+
+  const images: LoadedFighter['images'] = {};
+  await Promise.all([...POSES, ...EXTRA_IMAGES].map(async name => {
+    const img = await loadImage(`${base}${name}.png`);
+    if (img) images[name] = img;
+  }));
+
+  applySize(def, raw as Record<string, unknown>, sheetImage, images.idle ?? null);
+
+  const audio: LoadedFighter['audio'] = {};
+  for (const [key, file] of Object.entries(def.sounds) as [SoundKey, string][]) {
+    if (file) audio[key] = loadAudio(base + file);
+  }
+  return { ...def, id, images, sheetImage, audio };
+}
+
+/** heightCm e build viram spriteHeight, height e width (o que o JSON informar direto continua valendo). */
+function applySize(def: FighterData, raw: Record<string, unknown>, sheetImage: HTMLImageElement | null, idle: HTMLImageElement | null): void {
+  if (def.build && raw.width === undefined) def.width = BUILD_WIDTH[def.build];
+  if (!def.heightCm) return;
+  let figure = 0.85; // sem imagem: um palpite razoável
+  if (def.sheet && sheetImage) {
+    const list = def.sheet.frames.idle ?? 0;
+    const frame = Array.isArray(list) ? list[0] ?? 0 : list;
+    const cw = sheetImage.width / def.sheet.cols;
+    const ch = sheetImage.height / def.sheet.rows;
+    const fx = (frame % def.sheet.cols) * cw;
+    const fy = Math.floor(frame / def.sheet.cols) * ch;
+    figure = figureFraction(sheetImage, fx, fy, cw, ch - def.sheet.feet) ?? figure;
+  } else if (idle) {
+    figure = figureFraction(idle, 0, 0, idle.width, idle.height) ?? figure;
+  }
+  const size = sizeFromHeight(def.heightCm, figure);
+  def.spriteHeight = size.spriteHeight;
+  if (raw.height === undefined) def.height = size.height;
+}
+
+/** Quanto da altura do recorte (0 a 1) é ocupado por pixels não transparentes, medido de cima até a base. */
+function figureFraction(img: HTMLImageElement, sx: number, sy: number, sw: number, sh: number): number | null {
+  const w = Math.max(1, Math.round(sw));
+  const h = Math.max(1, Math.round(sh));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext('2d', { willReadFrequently: true });
+  if (!c) return null;
+  c.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  const data = c.getImageData(0, 0, w, h).data;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) if (data[(y * w + x) * 4 + 3] > 40) return (h - y) / h;
+  }
+  return null;
+}
+
+async function loadStage(id: string): Promise<LoadedStage> {
+  const base = `stages/${id}/`;
+  const raw = await loadJSON(base + 'stage.json');
+  check(validateStage(raw), base + 'stage.json');
+  const def = withDefaults(raw, DEFAULT_STAGE);
+  return {
+    ...def,
+    id,
+    background: (await loadImage(base + 'background.png')) ?? (await loadImage(base + 'background.jpg')),
+    musicAudio: def.music ? loadAudio(base + def.music) : null,
+  };
+}
+
+export async function loadContent(): Promise<Content> {
+  const [game, fighterIds, stageIds] = await Promise.all([
+    loadJSON('game.json'),
+    loadJSON('fighters/index.json'),
+    loadJSON('stages/index.json'),
+  ]);
+  const fighters = await Promise.all((fighterIds as string[]).map(loadFighter));
+  const stages = await Promise.all((stageIds as string[]).map(loadStage));
+  if (!fighters.length) throw new Error('fighters/index.json está vazio');
+  if (!stages.length) throw new Error('stages/index.json está vazio');
+  const info = withDefaults(game, { title: 'ALLEMANDE FIGHTER', subtitle: '', pixelArt: true, music: '' });
+  return {
+    game: info,
+    menuMusic: info.music ? loadAudio(info.music) : null,
+    fighters,
+    stages,
+  };
+}

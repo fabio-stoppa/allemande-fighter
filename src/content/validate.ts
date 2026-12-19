@@ -1,0 +1,151 @@
+// Confere os JSON de professores e cenários e devolve uma lista de problemas em português.
+// Usado pelos testes (npm test) para pegar erros antes de publicar.
+import { ATTACKS } from '../core/types.ts';
+import { BUILD_WIDTH, EXTRA_IMAGES, HEIGHT_CM_RANGE, POSES, SHEET_FILE, STAGE_W_RANGE } from '../core/config.ts';
+
+const SOUND_KEYS = ['attack', 'special', 'hit', 'ko', 'win', 'select'];
+const ATTACK_FIELDS = ['startup', 'active', 'recovery', 'damage', 'reach', 'y', 'h', 'push'];
+const SPECIAL_NUMBERS = ['startup', 'recovery', 'cooldown', 'damage', 'speed', 'size'];
+const IMAGE_FILES = new Set([...[...POSES, ...EXTRA_IMAGES].map(name => `${name}.png`), SHEET_FILE]);
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function checkNumbers(obj: unknown, fields: string[], where: string, errors: string[], allowZero = false): void {
+  if (obj === undefined) return;
+  if (!isObj(obj)) {
+    errors.push(`${where} precisa ser um objeto { ... }`);
+    return;
+  }
+  for (const f of fields) {
+    const v = obj[f];
+    if (v === undefined) continue;
+    if (!isNum(v) || v < 0 || (!allowZero && v === 0)) errors.push(`${where}.${f} precisa ser um número maior que zero (está: ${JSON.stringify(v)})`);
+  }
+}
+
+export function validateFighter(data: unknown): string[] {
+  const errors: string[] = [];
+  if (!isObj(data)) return ['fighter.json precisa ser um objeto { ... }'];
+  if (typeof data.name !== 'string' || !data.name.trim()) errors.push('"name" é obrigatório (o nome que aparece no jogo)');
+  checkNumbers(data, ['height', 'width', 'spriteHeight'], 'fighter', errors);
+  checkNumbers(data.stats, ['hp', 'speed', 'jump'], 'stats', errors);
+  if (data.heightCm !== undefined) {
+    const [min, max] = HEIGHT_CM_RANGE;
+    if (!isNum(data.heightCm) || data.heightCm < min || data.heightCm > max) {
+      errors.push(`"heightCm" é a altura em centímetros, entre ${min} e ${max} (está: ${JSON.stringify(data.heightCm)})`);
+    }
+  }
+  if (data.build !== undefined && !Object.keys(BUILD_WIDTH).includes(data.build as string)) {
+    errors.push(`"build" precisa ser ${Object.keys(BUILD_WIDTH).map(b => `"${b}"`).join(', ')} (está: ${JSON.stringify(data.build)})`);
+  }
+  if (data.attacks !== undefined) {
+    if (!isObj(data.attacks)) errors.push('"attacks" precisa ser um objeto');
+    else {
+      for (const name of Object.keys(data.attacks)) {
+        // "punch" e "kick" são do formato antigo (viram o soco e o chute médios)
+        if (![...ATTACKS, 'punch', 'kick'].includes(name)) errors.push(`attacks.${name} não existe (use ${ATTACKS.map(a => `"${a}"`).join(', ')})`);
+        else checkNumbers(data.attacks[name], ATTACK_FIELDS.filter(f => f !== 'y'), `attacks.${name}`, errors);
+      }
+    }
+  }
+  if (data.special !== undefined) {
+    checkNumbers(data.special, SPECIAL_NUMBERS, 'special', errors);
+    if (isObj(data.special) && data.special.name !== undefined && typeof data.special.name !== 'string') {
+      errors.push('special.name precisa ser um texto');
+    }
+  }
+  if (data.sheet !== undefined) checkSheet(data.sheet, errors);
+  if (data.hudFace !== undefined) {
+    const f = data.hudFace;
+    if (!isObj(f) || !isNum(f.x) || !isNum(f.y) || !isNum(f.size) || f.size <= 0) {
+      errors.push('"hudFace" precisa ser { "x": número, "y": número, "size": número maior que zero } (o quadrado do rosto no art.png, em pixels)');
+    }
+  }
+  if (data.sounds !== undefined) {
+    if (!isObj(data.sounds)) errors.push('"sounds" precisa ser um objeto');
+    else {
+      for (const [key, file] of Object.entries(data.sounds)) {
+        if (!SOUND_KEYS.includes(key)) errors.push(`sounds.${key} não existe (opções: ${SOUND_KEYS.join(', ')})`);
+        if (typeof file !== 'string') errors.push(`sounds.${key} precisa ser o caminho de um arquivo`);
+      }
+    }
+  }
+  return errors;
+}
+
+const isFrame = (v: unknown): v is number => isNum(v) && Number.isInteger(v) && v >= 0;
+
+function checkSheet(sheet: unknown, errors: string[]): void {
+  if (!isObj(sheet)) {
+    errors.push('"sheet" precisa ser um objeto { ... }');
+    return;
+  }
+  for (const f of ['cols', 'rows'] as const) {
+    const v = sheet[f];
+    if (v !== undefined && (!isFrame(v) || v === 0)) errors.push(`sheet.${f} precisa ser um número inteiro maior que zero (está: ${JSON.stringify(v)})`);
+  }
+  checkNumbers(sheet, ['fps'], 'sheet', errors);
+  checkNumbers(sheet, ['feet'], 'sheet', errors, true);
+  const cols = isFrame(sheet.cols) ? sheet.cols : 4;
+  const rows = isFrame(sheet.rows) ? sheet.rows : 4;
+  const total = cols * rows;
+  if (sheet.frames === undefined) {
+    errors.push('sheet.frames é obrigatório: diga o quadro de cada pose, ex.: { "idle": 0, "walk": [1, 2, 3, 2] }');
+    return;
+  }
+  if (!isObj(sheet.frames)) {
+    errors.push('sheet.frames precisa ser um objeto, ex.: { "idle": 0, "walk": [1, 2, 3, 2] }');
+    return;
+  }
+  for (const [pose, v] of Object.entries(sheet.frames)) {
+    if (!(POSES as readonly string[]).includes(pose)) {
+      errors.push(`sheet.frames.${pose} não existe (poses: ${POSES.join(', ')})`);
+      continue;
+    }
+    const list = Array.isArray(v) ? v : [v];
+    if (!list.length || !list.every(isFrame)) {
+      errors.push(`sheet.frames.${pose} precisa ser o número de um quadro (0, 1, 2...) ou uma lista deles`);
+    } else if (list.some(n => n >= total)) {
+      errors.push(`sheet.frames.${pose} usa o quadro ${Math.max(...list)}, mas a grade ${cols}×${rows} só vai até ${total - 1}`);
+    }
+  }
+}
+
+export function validateStage(data: unknown): string[] {
+  const errors: string[] = [];
+  if (!isObj(data)) return ['stage.json precisa ser um objeto { ... }'];
+  if (typeof data.name !== 'string' || !data.name.trim()) errors.push('"name" é obrigatório');
+  if (data.floor !== undefined && (!isNum(data.floor) || data.floor < 100 || data.floor > 270)) {
+    errors.push('"floor" precisa ser um número entre 100 e 270 (altura do chão na tela)');
+  }
+  const [minW, maxW] = STAGE_W_RANGE;
+  if (data.width !== undefined && (!isNum(data.width) || data.width < minW || data.width > maxW)) {
+    errors.push(`"width" precisa ser um número entre ${minW} e ${maxW} (largura do cenário)`);
+  }
+  if (data.music !== undefined && typeof data.music !== 'string') errors.push('"music" precisa ser o nome de um arquivo');
+  return errors;
+}
+
+/** Acha imagens com nome errado (ex.: "Soco.png" ou "punch.PNG"), que o jogo ignoraria. */
+export function unknownImages(fileNames: string[]): string[] {
+  return fileNames
+    .filter(f => /\.(png|jpe?g|webp|gif)$/i.test(f))
+    .filter(f => !IMAGE_FILES.has(f))
+    .map(f => `${f} não é um nome reconhecido (use: ${[...IMAGE_FILES].join(', ')})`);
+}
+
+/** Confere se a lista do index.json só tem nomes de pasta simples. */
+export function validateIndex(data: unknown, what: string): string[] {
+  if (!Array.isArray(data)) return [`${what}/index.json precisa ser uma lista, ex.: ["chamy", "tio-gui"]`];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  for (const id of data) {
+    if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) errors.push(`"${id}" não é um nome de pasta válido (use letras minúsculas, números e hífen)`);
+    else if (seen.has(id)) errors.push(`"${id}" aparece duas vezes`);
+    seen.add(String(id));
+  }
+  if (!data.length) errors.push(`${what}/index.json está vazio`);
+  return errors;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Ovis Aries",
+  "floor": 240,
+  "width": 640,
+  "colors": { "top": "#0d0820", "bottom": "#2a0f3d", "floor": "#120a1e", "floorLine": "#ff2d6f" }
+}

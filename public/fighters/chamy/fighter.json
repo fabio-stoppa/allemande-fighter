@@ -1,0 +1,46 @@
+{
+  "name": "Chamy",
+  "instrument": "",
+  "height": 80,
+  "spriteHeight": 134,
+  "build": "big",
+  "sheet": {
+    "cols": 8,
+    "rows": 6,
+    "fps": 8,
+    "feet": 0,
+    "frames": {
+      "idle": 0,
+      "walk": [4, 5, 6, 7],
+      "block": 10,
+      "jump": [11, 12, 13],
+      "hit": 14,
+      "lp": [16, 17],
+      "mp": [18, 19],
+      "hp": [21, 22],
+      "lk": [24, 25],
+      "mk": [26, 27],
+      "hk": [29, 30],
+      "punch": [18, 19],
+      "kick": [26, 27],
+      "special": [32, 33, 34],
+      "ko": [40, 41],
+      "win": [43, 42]
+    }
+  },
+  "colors": { "skin": "#e0a47a", "hair": "#2b1a12", "shirt": "#4a3220", "pants": "#2c2c54" },
+  "stats": { "hp": 100, "speed": 2.1, "jump": 7.2 },
+  "attacks": {
+    "punch": { "startup": 4, "active": 3, "recovery": 7, "damage": 6, "reach": 34, "y": 50, "h": 16, "push": 2.5 },
+    "kick": { "startup": 6, "active": 4, "recovery": 11, "damage": 9, "reach": 42, "y": 20, "h": 18, "push": 3.5 }
+  },
+  "special": {
+    "name": "Onda Sonora",
+    "startup": 12, "recovery": 20, "cooldown": 90,
+    "damage": 12, "speed": 4.2, "size": 56,
+    "symbol": "♪", "color": "#ffd43b"
+  },
+  "quotes": { "win": "Afinado como sempre!" },
+  "sounds": {},
+  "hudFace": {"x": 438, "y": -8, "size": 214}
+}
