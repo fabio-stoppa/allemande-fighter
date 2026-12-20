@@ -12,6 +12,7 @@ import {
   drawBand,
   drawMenuTitle,
   drawShakenScene,
+  drawMenuVideo,
   drawSlant,
   drawSlantPortrait,
   slantPath,
@@ -90,7 +91,8 @@ export class SelectScene implements Scene {
   /** stage the background is showing and for how many frames (for the zoom "punch" on change) */
   private lastShown = -1;
   private shownT = 99;
-  private cpuRoll = 0;
+  /** the teacher each side confirmed (the random slot resolves to one on confirming) */
+  private pick: [number, number] = [0, 0];
   private readyT = 0;
   private t = 0;
   /** frames left of the "NOVO DESAFIANTE!" notice */
@@ -122,46 +124,50 @@ export class SelectScene implements Scene {
     // against the CPU, player 2 joins any time by pressing their START
     // (the same press can't also confirm their teacher, so the frame stops here)
     if (this.game.mode === 'cpu' && this.game.input.players[1].pressed('start')) return this.join();
+    // the random slot shuffles through the teachers while the cursor sits on it
+    for (const p of [0, 1] as const) if (this.isRandom(p) && !this.locked[p] && this.t % 8 === 0) this.artT[p] = 3;
     if (this.phase === 'fighters') this.updateFighters();
     else this.updateStage();
   }
 
   private updateFighters(): void {
     const { input, mode } = this.game;
-    const humans = mode === 'cpu' ? [0] : [0, 1];
-    for (const i of humans) {
-      const c = input.players[i];
-      if (!this.locked[i]) {
-        if (c.pressed('left')) this.move(i, -1);
-        if (c.pressed('right')) this.move(i, 1);
-        if (c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(i);
-        if (c.pressedAny(KICKS) && i === 0) return this.game.goTitle();
-      } else if (c.pressedAny(KICKS)) {
-        this.locked[i] = false;
-        if (mode === 'cpu') this.locked[1] = false;
+    if (mode === 'cpu') {
+      // alone, player 1 picks their teacher and then the CPU's; kick steps back one pick
+      const c = input.players[0];
+      const side = this.locked[0] ? 1 : 0;
+      if (this.locked[1]) {
+        if (c.pressedAny(KICKS)) this.locked[1] = false;
+      } else {
+        if (c.pressed('left')) this.move(side, -1);
+        if (c.pressed('right')) this.move(side, 1);
+        if (c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(side);
+        else if (c.pressedAny(KICKS)) {
+          if (side === 1) this.locked[0] = false;
+          else return this.game.goTitle();
+        }
       }
-    }
-
-    // the CPU "draws" a teacher after player 1 picks
-    if (mode === 'cpu' && this.locked[0] && !this.locked[1]) {
-      if (this.cpuRoll === 0) this.cpuRoll = 40;
-      if (--this.cpuRoll % 4 === 0) {
-        this.cursor[1] = (this.cursor[1] + 1) % this.count;
-        this.artT[1] = 3; // during the roulette, just a short blink (from zero it wouldn't even show)
-      }
-      if (this.cpuRoll <= 0) {
-        const options = [...Array(this.count).keys()].filter(i => i !== this.cursor[0] || this.count === 1);
-        this.cursor[1] = options[Math.floor(Math.random() * options.length)];
-        this.artT[1] = 0;
-        this.lock(1);
+    } else {
+      for (const i of [0, 1] as const) {
+        const c = input.players[i];
+        if (!this.locked[i]) {
+          if (c.pressed('left')) this.move(i, -1);
+          if (c.pressed('right')) this.move(i, 1);
+          if (c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(i);
+          if (c.pressedAny(KICKS) && i === 0) return this.game.goTitle();
+        } else if (c.pressedAny(KICKS)) {
+          this.locked[i] = false;
+        }
       }
     }
 
     if (this.locked[0] && this.locked[1]) {
-      if (++this.readyT > 40) {
-        this.phase = 'stage';
-        this.readyT = 0;
-      }
+      // both picked: VS shows for a moment, then the transition carries over to the stage pick
+      if (++this.readyT === 40)
+        this.game.transition(() => {
+          this.phase = 'stage';
+          this.readyT = 0;
+        });
     } else {
       this.readyT = 0;
     }
@@ -171,7 +177,6 @@ export class SelectScene implements Scene {
   private join(): void {
     this.game.mode = 'versus';
     this.locked[1] = false;
-    this.cpuRoll = 0;
     this.readyT = 0;
     this.phase = 'fighters';
     this.challenger = 100;
@@ -181,16 +186,37 @@ export class SelectScene implements Scene {
     slash(0.14, 0.12);
   }
 
+  /** Whether the side's cursor is on the random slot (the last one, after the teachers). */
+  private isRandom(p: number): boolean {
+    return this.cursor[p] === this.count;
+  }
+
+  /** The teacher shown on a side: the confirmed one, the cursor's, or, on random, one passing by. */
+  private shown(p: number): number {
+    if (this.locked[p]) return this.pick[p];
+    if (this.isRandom(p)) return (Math.floor(this.t / 8) + p * 3) % this.count;
+    return this.cursor[p];
+  }
+
+  /** On random and not yet confirmed: the teacher passing by is not the pick, so no name or stats. */
+  private mystery(p: number): boolean {
+    return this.isRandom(p) && !this.locked[p];
+  }
+
   private move(player: number, delta: number): void {
-    this.cursor[player] = (this.cursor[player] + delta + this.count) % this.count;
+    const slots = this.count + 1; // + random
+    this.cursor[player] = (this.cursor[player] + delta + slots) % slots;
     this.artT[player] = 0;
     blip();
   }
 
   private lock(player: number): void {
+    const random = this.isRandom(player);
+    this.pick[player] = random ? Math.floor(Math.random() * this.count) : this.cursor[player];
     this.locked[player] = true;
     this.lockT[player] = 0;
-    const f = this.game.content.fighters[this.cursor[player]];
+    if (random) this.artT[player] = 0; // the drawn teacher's art arrives
+    const f = this.game.content.fighters[this.pick[player]];
     if (f.nameVoice) {
       // the announcer says the teacher's name, with the arcade echo
       confirmHit();
@@ -235,9 +261,10 @@ export class SelectScene implements Scene {
       blip();
     }
     if (input.anyPressed(...KICKS)) {
-      this.phase = 'fighters';
-      this.locked = [false, false];
-      this.cpuRoll = 0;
+      this.game.transition(() => {
+        this.phase = 'fighters';
+        this.locked = [false, false];
+      });
     }
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (this.stageIndex < n) {
@@ -253,7 +280,7 @@ export class SelectScene implements Scene {
   private fight(stage: number): void {
     const { content } = this.game;
     const f = content.fighters;
-    this.game.goFight([f[this.cursor[0]], f[this.cursor[1]]], content.stages[stage]);
+    this.game.goFight([f[this.pick[0]], f[this.pick[1]]], content.stages[stage]);
   }
 
   /** Which stage the roulette shows on a given frame: switches fast at first and slower and slower. */
@@ -303,18 +330,19 @@ export class SelectScene implements Scene {
   }
 
   private drawFighters(ctx: CanvasRenderingContext2D): void {
-    const { fighters, stages, game: info } = this.game.content;
+    const { fighters, stages, game: info, menuVideo } = this.game.content;
     const both = this.locked[0] && this.locked[1];
 
-    // background: the dark stage, the 1P side tinted red and the 2P side blue, split diagonally
-    // (all shaking like a tube TV)
+    // background: the title screen's video (or the first stage, without one) darkened, the 1P side
+    // tinted red and the 2P side blue, split diagonally (all shaking like a tube TV)
     drawShakenScene(
       ctx,
       this.t,
       0,
       g => {
-        drawStage(g, stages[0], this.t);
-        g.fillStyle = 'rgba(4,3,8,0.86)';
+        if (menuVideo) drawMenuVideo(g, menuVideo, { veil: 0.55, t: this.t });
+        else drawStage(g, stages[0], this.t);
+        g.fillStyle = `rgba(4,3,8,${menuVideo ? 0.5 : 0.86})`;
         g.fillRect(0, 0, W, H);
         for (const p of [0, 1] as const) {
           const tint = g.createLinearGradient(p === 0 ? 0 : W, 0, W / 2, 0);
@@ -337,14 +365,14 @@ export class SelectScene implements Scene {
 
     // giant faded name behind each teacher, cut at their midpoint
     for (const p of [0, 1] as const) {
-      const f = fighters[this.cursor[p]];
+      const f = fighters[this.shown(p)];
       ctx.save();
       this.halfPath(ctx, p);
       ctx.clip();
       ctx.globalAlpha = 0.16;
       this.drawName(
         ctx,
-        f.name.toUpperCase(),
+        this.mystery(p) ? '???' : f.name.toUpperCase(),
         p === 0 ? W * 0.27 : W * 0.73,
         100,
         'center',
@@ -358,7 +386,7 @@ export class SelectScene implements Scene {
     // large art, still; all the motion is in the colored shadow behind it
     const hasArt: [boolean, boolean] = [false, false];
     for (const p of [0, 1] as const) {
-      const f = fighters[this.cursor[p]];
+      const f = fighters[this.shown(p)];
       const x = p === 0 ? ART_X : W - ART_X;
       const enter = 1 - (1 - Math.min(1, this.artT[p] / 6)) ** 2;
       const settle = 1 - (1 - Math.min(1, this.artT[p] / 14)) ** 3;
@@ -467,7 +495,7 @@ export class SelectScene implements Scene {
 
   /** Teacher's name and stats on the outer edge: colored tags with the value below. */
   private drawInfo(ctx: CanvasRenderingContext2D, p: 0 | 1): void {
-    const f = this.game.content.fighters[this.cursor[p]];
+    const f = this.game.content.fighters[this.shown(p)];
     const left = p === 0;
     const edge = left ? 12 : W - 12;
     const align = left ? 'left' : 'right';
@@ -475,12 +503,18 @@ export class SelectScene implements Scene {
     const at = (w: number): number => (left ? edge : edge - w);
 
     const tag = p === 1 && this.game.mode === 'cpu' ? 'CPU' : `${p + 1}P`;
-    drawSlant(ctx, at(30), 127, 30, 11, { skew: 4, fill: color, drop: 2 });
-    drawText(ctx, tag, at(30) + 15, 133, { size: 7, color: this.locked[p] ? '#111' : '#fff', shadow: false });
+    drawSlant(ctx, at(30), 112, 30, 11, { skew: 4, fill: color, drop: 2 });
+    drawText(ctx, tag, at(30) + 15, 118, { size: 7, color: this.locked[p] ? '#111' : '#fff', shadow: false });
 
-    this.drawName(ctx, f.name.toUpperCase(), edge, 159, align, p, 28);
+    this.drawName(ctx, this.mystery(p) ? '???' : f.name.toUpperCase(), edge, 145, align, p, 28);
+    if (f.nickname && !this.mystery(p)) {
+      drawText(ctx, `"${f.nickname}"`, edge, 165, { size: 8, font: 'body', align, color: '#facc15' });
+    }
 
-    let y = 182;
+    // the stats sit at the bottom: count the rows first so the last bar ends just above the edge
+    const rows = this.mystery(p) ? 1 : (f.instrument ? 1 : 0) + (f.heightCm ? 1 : 0);
+    const bars = this.mystery(p) ? 0 : 3;
+    let y = H - 10 - (rows * 21 + bars * 18 - 4);
     const label = (text: string): void => {
       const w = textWidth(ctx, text, 6, 'body') + 10;
       drawSlant(ctx, at(w), y, w, 8, { skew: 2, fill: color });
@@ -506,11 +540,12 @@ export class SelectScene implements Scene {
       ctx.fillRect(left ? edge : edge - fw, y + 11, fw, 3);
       y += 18;
     };
+    if (this.mystery(p)) {
+      row('ALEATÓRIO', 'Sorteia um professor');
+      return;
+    }
     if (f.instrument) row('INSTRUMENTO', f.instrument);
     if (f.heightCm) row('ALTURA', `${f.heightCm} cm`);
-    // the three specials don't fit together: one at a time, switching every 2 seconds
-    const specials = [f.special.name, f.rising.name, f.rush.name];
-    row('GOLPES ESPECIAIS', specials[Math.floor(this.t / 120) % specials.length]);
     bar('VIDA', f.stats.hp / 120);
     bar('VELOCIDADE', f.stats.speed / 3);
     bar('PULO', f.stats.jump / Math.sqrt(FIGHTER_SCALE) / 9); // without the fight scale
@@ -613,7 +648,7 @@ export class SelectScene implements Scene {
   /** Portrait grid in the center, over the art. */
   private drawGrid(ctx: CanvasRenderingContext2D): void {
     const { fighters, game: info } = this.game.content;
-    const n = fighters.length;
+    const n = fighters.length + 1; // + the random card at the end
     const rows = Math.max(1, Math.ceil(n / COLS));
     const slots = rows * COLS;
     const gw = COLS * CARD + (COLS - 1) * GAP;
@@ -656,6 +691,22 @@ export class SelectScene implements Scene {
         ctx.fill();
       }
     });
+    // random card: a question mark on a dark plate
+    {
+      const [x, y] = cardXY(fighters.length);
+      const picked = this.isRandom(0) || this.isRandom(1);
+      slantPath(ctx, x, y, CARD, CARD, 8);
+      const g = ctx.createLinearGradient(0, y, 0, y + CARD);
+      g.addColorStop(0, picked ? 'rgba(88,70,20,0.95)' : 'rgba(40,40,58,0.95)');
+      g.addColorStop(1, 'rgba(10,10,18,0.95)');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = picked ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      const wobble = picked ? Math.sin(this.t * 0.2) * 1.5 : 0;
+      drawText(ctx, '?', x + CARD / 2, y + CARD / 2 + wobble, { size: 16, color: picked ? '#facc15' : '#a1a1aa' });
+    }
     for (const p of [0, 1] as const) {
       const [x, y] = cardXY(this.cursor[p]);
       const color = this.locked[p] ? '#facc15' : COLORS[p];
