@@ -320,9 +320,11 @@ O eco e a reverberação de locutor de fliperama não ficam no arquivo: o jogo c
 
 1. Crie `public/stages/nome-do-cenario/` com um `stage.json`:
    ```json
-   { "name": "Auditório", "floor": 240, "width": 640, "music": "music.ogg" }
+   { "name": "Auditório", "floor": 240, "width": 640, "music": "music.ogg",
+     "lore": "Onde as turmas se apresentam no fim do semestre." }
    ```
-2. Coloque `background.png` ou `background.jpg` e a música.
+   O `lore` (opcional) é um parágrafo curto que aparece embaixo do nome na escolha de cenário (cabem umas 3 linhas).
+2. Coloque `background.png` ou `background.jpg` (e, se quiser, um `background.mp4` animado) e a música.
 3. Acrescente o nome da pasta em `public/stages/index.json`.
 
 ### A câmera e o fundo

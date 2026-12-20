@@ -149,6 +149,7 @@ export function validateStage(data: unknown): string[] {
     errors.push(`"width" precisa ser um número entre ${minW} e ${maxW} (largura do cenário)`);
   }
   if (data.music !== undefined && typeof data.music !== 'string') errors.push('"music" precisa ser o nome de um arquivo');
+  if (data.lore !== undefined && typeof data.lore !== 'string') errors.push('"lore" precisa ser um texto');
   return errors;
 }
 

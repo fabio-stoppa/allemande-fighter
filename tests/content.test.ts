@@ -124,6 +124,8 @@ describe('validadores', () => {
     assert.equal(validateStage({ name: 'X', width: 300 }).length, 1);
     assert.equal(validateStage({ name: 'X', width: 5000 }).length, 1);
     assert.deepEqual(validateStage({ name: 'X', width: 640 }), []);
+    assert.deepEqual(validateStage({ name: 'X', lore: 'Um palco qualquer.' }), []);
+    assert.equal(validateStage({ name: 'X', lore: 42 }).length, 1);
   });
 
   it('pega o chão fora da tela', () => {

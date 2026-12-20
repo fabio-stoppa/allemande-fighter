@@ -195,6 +195,8 @@ export interface StageData {
   width: number;
   music: string;
   colors: { top: string; bottom: string; floor: string; floorLine: string };
+  /** opcional: um parágrafo curto com a história do cenário, mostrado na escolha de cenário */
+  lore?: string;
 }
 
 export interface Box {
