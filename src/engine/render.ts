@@ -147,6 +147,85 @@ function tintedCell(
   return cell;
 }
 
+/** sizes of a shrunk sheet kept per image (fight, select screen, a resize) */
+const SCALED_SHEETS_MAX = 3;
+const scaledSheets = new WeakMap<object, Map<number, HTMLCanvasElement>>();
+
+/**
+ * Where to read a sheet cell from. The sheets are drawn big (cells of ~350×450) but shown at a
+ * fraction of that; shrinking the whole image on every draw is slow, so when the screen shows the
+ * sheet smaller than 1:1 it's shrunk once (to a multiple of 1/8, at least the shown size) and kept.
+ * `s` is how many screen-canvas pixels one sheet pixel covers; rx/ry are the copy's pixels per sheet pixel.
+ */
+function sheetSource(
+  img: HTMLImageElement,
+  cols: number,
+  rows: number,
+  frame: number,
+  s: number,
+): { img: CanvasImageSource; x: number; y: number; rx: number; ry: number } {
+  const cw = img.width / cols;
+  const ch = img.height / rows;
+  const col = frame % cols;
+  const line = Math.floor(frame / cols);
+  const r = Math.ceil(s * 8) / 8;
+  if (r >= 1) return { img, x: col * cw, y: line * ch, rx: 1, ry: 1 };
+
+  let bySize = scaledSheets.get(img);
+  if (!bySize) scaledSheets.set(img, (bySize = new Map<number, HTMLCanvasElement>()));
+  let c = bySize.get(r);
+  if (c) {
+    bySize.delete(r); // move to the end: most recently used
+  } else {
+    c = shrinkSheet(img, cols, rows, r);
+    if (bySize.size >= SCALED_SHEETS_MAX) bySize.delete(bySize.keys().next().value!);
+  }
+  bySize.set(r, c);
+  // cells are cut at exact multiples of the shrunk cell size, so no cell bleeds into the next
+  return {
+    img: c,
+    x: col * (c.width / cols),
+    y: line * (c.height / rows),
+    rx: c.width / cols / cw,
+    ry: c.height / rows / ch,
+  };
+}
+
+/** The sheet at r of its size, halving first for a clean downscale; each cell in its own slot. */
+function shrinkSheet(img: HTMLImageElement, cols: number, rows: number, r: number): HTMLCanvasElement {
+  const cw = img.width / cols;
+  const ch = img.height / rows;
+  let src: CanvasImageSource = img;
+  let w = img.width;
+  let h = img.height;
+  while (w / 2 >= img.width * r && h / 2 >= img.height * r) {
+    const half = document.createElement('canvas');
+    half.width = Math.round(w / 2);
+    half.height = Math.round(h / 2);
+    const g = half.getContext('2d')!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, 0, 0, w, h, 0, 0, half.width, half.height);
+    src = half;
+    w = half.width;
+    h = half.height;
+  }
+  const scw = Math.max(1, Math.round(cw * r));
+  const sch = Math.max(1, Math.round(ch * r));
+  const out = document.createElement('canvas');
+  out.width = scw * cols;
+  out.height = sch * rows;
+  const g = out.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  const kx = w / img.width;
+  const ky = h / img.height;
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      g.drawImage(src, i * cw * kx, j * ch * ky, cw * kx, ch * ky, i * scw, j * sch, scw, sch);
+    }
+  }
+  return out;
+}
+
 /** Crouching pose without its own drawing: the standing pose at this fraction of the height. */
 const CROUCH_SQUASH = 0.7;
 /** Poses the placeholder figure knows how to draw. */
@@ -216,28 +295,31 @@ export function drawFighterSprite(
       pickSmoothing(ctx, k / cell.r, o.pixelArt ?? true);
       const { c, pad } = cell;
       ctx.drawImage(c, left - pad * k, top - pad * k, c.width * (k / cell.r), c.height * (k / cell.r));
-    } else if (still && general === 'idle') {
-      // breathing: the torso rises 1 pixel and back, slowly; legs still and nothing stretched
-      pickSmoothing(ctx, k, o.pixelArt ?? true);
-      const lift = breathLift(t);
-      const waist = Math.round(ch * 0.55);
-      const row = 1 / k; // 1 game pixel, in sheet pixels
-      ctx.drawImage(
-        sheetImg,
-        sx,
-        sy + waist - row,
-        cw,
-        ch - waist + row,
-        left,
-        top + (waist - row) * k,
-        cw * k,
-        (ch - waist + row) * k,
-      );
-      ctx.drawImage(sheetImg, sx, sy, cw, waist, left, top - lift, cw * k, waist * k);
     } else {
-      poseMotion(ctx, general, t, still, missing);
-      pickSmoothing(ctx, k, o.pixelArt ?? true);
-      ctx.drawImage(sheetImg, sx, sy, cw, ch, left, top, cw * k, ch * k);
+      const m = ctx.getTransform();
+      const src = sheetSource(sheetImg, sheet.cols, sheet.rows, frame, Math.hypot(m.a, m.b) * k);
+      pickSmoothing(ctx, k / src.rx, o.pixelArt ?? true);
+      if (still && general === 'idle') {
+        // breathing: the torso rises 1 pixel and back, slowly; legs still and nothing stretched
+        const lift = breathLift(t);
+        const waist = Math.round(ch * 0.55);
+        const row = 1 / k; // 1 game pixel, in sheet pixels
+        ctx.drawImage(
+          src.img,
+          src.x,
+          src.y + (waist - row) * src.ry,
+          cw * src.rx,
+          (ch - waist + row) * src.ry,
+          left,
+          top + (waist - row) * k,
+          cw * k,
+          (ch - waist + row) * k,
+        );
+        ctx.drawImage(src.img, src.x, src.y, cw * src.rx, waist * src.ry, left, top - lift, cw * k, waist * k);
+      } else {
+        poseMotion(ctx, general, t, still, missing);
+        ctx.drawImage(src.img, src.x, src.y, cw * src.rx, ch * src.ry, left, top, cw * k, ch * k);
+      }
     }
   } else if (imagePick.img) {
     // loose images (no sheet): rare, so the plain canvas filter is fine here
