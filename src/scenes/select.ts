@@ -1,3 +1,4 @@
+import { PAD_LABELS } from '../core/controls.ts';
 import { FIGHTER_SCALE, H, W } from '../core/config.ts';
 import { IMPACT } from '../engine/fonts.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
@@ -457,7 +458,8 @@ export class SelectScene implements Scene {
 
     if (this.game.mode === 'cpu' && !this.game.touch && !both && Math.floor(this.t / 24) % 2 === 0) {
       drawText(ctx, '2P: APERTE START', W / 2, 14, { size: 7, color: '#facc15' });
-      const how = this.game.input.hasPad(1) ? '(START no 2º controle)' : '(Backspace ou Enter do teclado numérico)';
+      const pad2 = this.game.input.padFamily(1);
+      const how = pad2 ? `(${PAD_LABELS[pad2].start} no 2º controle)` : '(Backspace ou Enter do teclado numérico)';
       drawText(ctx, how, W / 2, 24, { size: 6, font: 'body', color: '#a1a1aa' });
     }
 

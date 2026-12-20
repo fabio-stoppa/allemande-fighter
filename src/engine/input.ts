@@ -1,5 +1,5 @@
 // Keyboard, gamepad and touch buttons, unified per player.
-import { Controls, stickDirections } from '../core/controls.ts';
+import { Controls, padFamily, stickDirections, type PadFamily } from '../core/controls.ts';
 import { ATTACKS, type Button, type ButtonState } from '../core/types.ts';
 import { unlockAudio } from './audio.ts';
 
@@ -161,6 +161,13 @@ export class Input {
   /** Does the player (0 = 1P, 1 = 2P) have a gamepad? */
   hasPad(player: number): boolean {
     return this.pads[player] !== undefined;
+  }
+
+  /** The kind of gamepad the player (0 = 1P) has, for the button names; null without one. */
+  padFamily(player: number): PadFamily | null {
+    const index = this.pads[player];
+    const gp = index === undefined ? null : navigator.getGamepads?.()[index];
+    return gp ? padFamily(gp.id) : null;
   }
 
   /** Rumbles the player's gamepad (if they have one and the browser allows it). strength from 0 to 1. */

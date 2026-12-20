@@ -822,7 +822,33 @@ const ICON_TOKENS: Record<string, ButtonIcon> = { '{P}': 'punch', '{K}': 'kick' 
 /** Arrow characters, drawn as shapes (the pixel fonts don't have them): the angle of each, in eighths of a turn. */
 const ARROWS: Record<string, number> = { '→': 0, '↘': 1, '↓': 2, '↙': 3, '←': 4, '↖': 5, '↑': 6, '↗': 7 };
 const TRIANGLES: Record<string, number> = { '▶': 0, '▼': 2, '◀': 4, '▲': 6 };
-const TOKEN = /(\{[PK]\}|[→↘↓↙←↖↑↗▶▼◀▲])/;
+/** PlayStation face buttons, drawn as outlines in their usual colors. */
+const PS_SHAPES: Record<string, string> = { '✕': '#7dd3fc', '○': '#fca5a5', '□': '#f9a8d4', '△': '#86efac' };
+const TOKEN = /(\{[PK]\}|[→↘↓↙←↖↑↗▶▼◀▲✕○□△])/;
+
+/** ✕ ○ □ △ centered at (x, y). */
+function drawPsShape(ctx: Ctx, shape: string, x: number, y: number, size: number): void {
+  const r = size / 2;
+  ctx.save();
+  ctx.strokeStyle = PS_SHAPES[shape];
+  ctx.lineWidth = Math.max(1, size * 0.16);
+  ctx.beginPath();
+  if (shape === '✕') {
+    ctx.moveTo(x - r, y - r);
+    ctx.lineTo(x + r, y + r);
+    ctx.moveTo(x + r, y - r);
+    ctx.lineTo(x - r, y + r);
+  } else if (shape === '○') ctx.arc(x, y, r, 0, Math.PI * 2);
+  else if (shape === '□') ctx.rect(x - r, y - r, size, size);
+  else {
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y + r * 0.8);
+    ctx.lineTo(x - r, y + r * 0.8);
+    ctx.closePath();
+  }
+  ctx.stroke();
+  ctx.restore();
+}
 
 /** An arrow (or a triangle) pointing at `eighths` × 45°, centered at (x, y). */
 function drawArrow(ctx: Ctx, x: number, y: number, size: number, eighths: number, color: string, head: boolean): void {
@@ -862,7 +888,11 @@ function richParts(ctx: Ctx, text: string, size: number, font: TextFont): { p: s
     .filter(Boolean)
     .map(p => ({
       p,
-      w: ICON_TOKENS[p] ? icon : p in ARROWS || p in TRIANGLES ? arrow : textWidth(ctx, p, size, font),
+      w: ICON_TOKENS[p]
+        ? icon
+        : p in ARROWS || p in TRIANGLES || p in PS_SHAPES
+          ? arrow
+          : textWidth(ctx, p, size, font),
     }));
 }
 
@@ -873,7 +903,7 @@ export function richTextWidth(ctx: Ctx, text: string, size = 7, font: TextFont =
 
 /**
  * A line of text with button icons and arrows in it: "{P}" is the punch icon, "{K}" the kick one,
- * and the arrows (← ↘ ▲ ◀...) are drawn as shapes, e.g. "↑ ↓ escolhe · {P} confirma · {K} volta".
+ * and the arrows (← ↘ ▲ ◀...) and the PlayStation buttons (✕ ○ □ △) are drawn as shapes, e.g. "↑ ↓ escolhe · {P} confirma · {K} volta".
  * Defaults to the small body font. Returns the width.
  */
 export function drawRichText(ctx: Ctx, text: string, x: number, y: number, o: TextOptions = {}): number {
@@ -889,6 +919,7 @@ export function drawRichText(ctx: Ctx, text: string, x: number, y: number, o: Te
     if (ICON_TOKENS[p]) drawButtonIcon(ctx, ICON_TOKENS[p], cx, y, icon);
     else if (p in ARROWS) drawArrow(ctx, cx + w / 2, y, arrow * 0.85, ARROWS[p], color, false);
     else if (p in TRIANGLES) drawArrow(ctx, cx + w / 2, y, arrow * 0.7, TRIANGLES[p], color, true);
+    else if (p in PS_SHAPES) drawPsShape(ctx, p, cx + w / 2, y - 0.5, arrow * 0.6);
     else drawText(ctx, p, cx, y, { ...o, size, font, align: 'left' });
     cx += w;
   }

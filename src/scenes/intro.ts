@@ -3,12 +3,13 @@
 // with a jolt. Once done, the emblem rises a bit and the JOGAR / OPÇÕES menu appears
 // (← → picks, punch/START confirms). During assembly, any button skips to that finished title menu.
 import { H, W } from '../core/config.ts';
+import { PAD_LABELS } from '../core/controls.ts';
 import { PUNCHES } from '../core/types.ts';
 import { audioBlocked, audioReady, playMusic } from '../engine/audio.ts';
 import { blip, confirmHit, cue, riserTo, stab, whoosh } from '../engine/sfx.ts';
 import { drawText } from '../engine/render.ts';
 import { drawEmblem, easeOut, PALETTE, type EmblemState } from '../engine/logo.ts';
-import { drawMenuCard, drawMenuVideo } from '../engine/ui.ts';
+import { drawMenuCard, drawMenuVideo, drawRichText } from '../engine/ui.ts';
 import type { Game, Scene, TitleItem } from './scene.ts';
 
 const MENU: { item: TitleItem; label: string }[] = [
@@ -211,12 +212,12 @@ export class IntroScene implements Scene {
       // while sound is blocked, that corner holds the sound notice (main.ts) instead
       const blink = Math.floor(t / 30) % 2 === 0;
       if (blink)
-        drawText(
+        drawRichText(
           ctx,
           this.game.touch
             ? 'toque para pular'
             : this.game.input.padCount
-              ? 'aperte A ou START para pular'
+              ? `aperte ${skipButtons(this.game)} para pular`
               : 'aperte start para pular',
           W - 8,
           H - 8,
@@ -327,4 +328,10 @@ export class IntroScene implements Scene {
     }
     ctx.restore();
   }
+}
+
+/** "A ou START", with the names printed on the first gamepad (✕ ou OPTIONS on a PlayStation pad). */
+function skipButtons(game: Game): string {
+  const b = PAD_LABELS[game.input.padFamily(0) ?? 'xbox'];
+  return `${b.a} ou ${b.start}`;
 }

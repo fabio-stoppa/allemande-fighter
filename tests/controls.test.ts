@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { Controls, stickDirections } from '../src/core/controls.ts';
+import { Controls, PAD_LABELS, padFamily, stickDirections } from '../src/core/controls.ts';
 
 const dirs = (x: number, y: number) =>
   Object.entries(stickDirections(x, y))
@@ -37,4 +37,18 @@ test('Controls: pressed is true only on the first frame, pressedAny checks a lis
   c.set({ lp: true });
   assert.equal(c.pressed('lp'), false, 'held, not pressed again');
   assert.equal(c.pressedAny(['lp', 'hp']), false);
+});
+
+test('gamepad family comes from the name or the USB vendor in Gamepad.id', () => {
+  assert.equal(padFamily('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'playstation');
+  assert.equal(padFamily('054c-09cc-Wireless Controller'), 'playstation');
+  assert.equal(padFamily('Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'), 'nintendo');
+  assert.equal(padFamily('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'), 'xbox');
+  assert.equal(padFamily('8BitDo generic pad'), 'xbox');
+});
+
+test('Nintendo names follow the positions: the bottom button is printed B', () => {
+  assert.equal(PAD_LABELS.nintendo.a, 'B');
+  assert.equal(PAD_LABELS.nintendo.b, 'A');
+  assert.equal(PAD_LABELS.playstation.a, '✕');
 });
