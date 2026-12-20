@@ -957,6 +957,10 @@ export function drawKey(ctx: Ctx, label: string, x: number, y: number, font: Tex
 export function drawMenuTitle(ctx: Ctx, text: string, y: number, size = 14): void {
   drawText(ctx, text, W / 2, y, { size, color: '#facc15' });
   const k = size / 14;
+  // the same solid black drop shadow as the letters (drawText offsets it by size / 9)
+  const d = Math.max(1, Math.round(size / 9));
+  ctx.fillStyle = '#000';
+  ctx.fillRect(W / 2 - 16 * k + d, y + 13 * k + d, 32 * k, 1.5);
   ctx.fillStyle = '#facc15';
   ctx.fillRect(W / 2 - 16 * k, y + 13 * k, 32 * k, 1.5);
 }
