@@ -25,6 +25,7 @@ fast-forward `main` and delete the branch.
 5. Check each commit: `git show --stat HEAD`, and `git show HEAD -- <mixed file> | grep '^[-+]'`.
 6. At the end, `git status` must be clean (everything committed). Optionally check every commit in a worktree:
    `git worktree add --detach <scratch>/wt HEAD`, symlink `node_modules`, then `npx tsc --noEmit` per commit.
+   **Never `git add -A` in a worktree with that symlink**: remove it first, or stage paths explicitly.
    Intermediate commits often fail typecheck when scenes consume new APIs. Report this rather than hiding it.
 7. `git switch main && git merge --ff-only <branch> && git branch -d <branch>`. Don't push unless asked.
 
