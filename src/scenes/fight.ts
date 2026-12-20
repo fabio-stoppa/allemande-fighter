@@ -44,7 +44,7 @@ import {
   drawSlantPortrait,
   slantPath,
 } from '../engine/ui.ts';
-import { Effects } from '../engine/fx.ts';
+import { Effects, texture } from '../engine/fx.ts';
 import { OptionsScene } from './options.ts';
 import type { Game, Scene } from './scene.ts';
 
@@ -140,6 +140,8 @@ const VICTORY_DARK = 0.55;
 const VICTORY_TINT = 0.6;
 const VICTORY_WOBBLE = 3;
 const VICTORY_STATIC = 0.14;
+/** how much everything behind the winner and the banner (stage, rays, HUD, the loser) dims at the end */
+const VICTORY_FOCUS = 0.5;
 /** Static resolution (scaled up without smoothing, giving that old-TV grain). */
 const STATIC_W = 160;
 const STATIC_H = 90;
@@ -317,7 +319,7 @@ export class FightScene implements Scene {
     this.hudShake = this.hudShake.map(v => (v > 0.3 ? v * 0.85 : 0)) as [number, number];
     for (const c of this.comboShow) if (c.life > 0) c.life--;
 
-    if (m.phase === 'end' && m.phaseT > 40 && this.game.input.anyPressed(...PUNCHES, 'start')) {
+    if (m.phase === 'end' && m.phaseT > 40 && this.game.input.anyInput()) {
       stopMusic();
       silenceAnnouncer();
       this.game.goSelect();
@@ -704,6 +706,15 @@ export class FightScene implements Scene {
     // whoever got knocked out goes behind the banner; whoever is standing, in front
     const down = (f: Fighter) => f.state === 'ko';
     for (const f of m.fighters.filter(down)) this.drawFighter(ctx, f, pixelArt);
+    // end of the fight: everything drawn so far (stage, rays, HUD, the loser) dims, so the eye goes
+    // to the winner and the banner, drawn next
+    if (this.victory > 0.001) {
+      ctx.save();
+      ctx.setTransform(base);
+      ctx.fillStyle = `rgba(4, 3, 10, ${VICTORY_FOCUS * this.victory})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
 
     // the banners stay in their usual screen spot (they only shake along)
     ctx.save();
@@ -788,27 +799,7 @@ export class FightScene implements Scene {
     ctx.fillRect(-20, -20, W + 40, H + 40);
 
     const reach = Math.hypot(W, H);
-    const glow = ctx.createRadialGradient(ax, ay, 0, ax, ay, reach * 0.6);
-    glow.addColorStop(0, w.def.special.color);
-    glow.addColorStop(1, 'transparent');
-    ctx.fillStyle = glow;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.translate(ax, ay);
-    ctx.rotate(this.t * 0.004);
-    ctx.globalAlpha = 0.35 * k;
-    const half = Math.PI / VICTORY_RAYS / 2;
-    for (let i = 0; i < VICTORY_RAYS; i++) {
-      const a = (i / VICTORY_RAYS) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, reach, a - half, a + half);
-      ctx.closePath();
-      ctx.save();
-      ctx.rotate(-this.t * 0.004);
-      ctx.translate(-ax, -ay);
-      ctx.fill();
-      ctx.restore();
-    }
+    this.drawVictoryRays(ctx, ax, ay, k, w.def.special.color, reach);
     ctx.restore();
 
     // dark edges, drawing the eye to the winner
@@ -820,6 +811,70 @@ export class FightScene implements Scene {
     ctx.fillRect(-20, -20, W + 40, H + 40);
     ctx.restore();
     this.drawStatic(ctx, k);
+  }
+
+  /**
+   * Rays spinning behind the winner, in layers, each a single path: the main rays glowing from a
+   * white heart, bands of light flowing outward along them, the same grain as the hit effects,
+   * bright edges, and thin rays turning the other way for depth.
+   */
+  private drawVictoryRays(
+    ctx: CanvasRenderingContext2D,
+    ax: number,
+    ay: number,
+    k: number,
+    color: string,
+    reach: number,
+  ): void {
+    const rays = (n: number, half: number, spin: number) => {
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + spin;
+        ctx.moveTo(ax, ay);
+        ctx.arc(ax, ay, reach, a - half, a + half);
+        ctx.closePath();
+      }
+    };
+    const half = Math.PI / VICTORY_RAYS / 2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+
+    // main rays: white at the heart, the color, fading out toward the edges
+    rays(VICTORY_RAYS, half, this.t * 0.004);
+    const glow = ctx.createRadialGradient(ax, ay, 0, ax, ay, reach * 0.65);
+    glow.addColorStop(0, '#ffffff');
+    glow.addColorStop(0.12, color);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.globalAlpha = 0.42 * k;
+    ctx.fill();
+
+    // bands of light flowing outward (the inner radius moves by one band and loops)
+    const band = 26;
+    const phase = ((this.t * 0.6) % band) / band;
+    const bands = ctx.createRadialGradient(ax, ay, phase * band, ax, ay, reach + phase * band);
+    const n = Math.ceil(reach / band);
+    for (let j = 0; j < n; j++) {
+      bands.addColorStop(j / n, color);
+      bands.addColorStop((j + 0.5) / n, 'rgba(0,0,0,0)');
+    }
+    ctx.fillStyle = bands;
+    ctx.globalAlpha = 0.22 * k;
+    ctx.fill();
+
+    // grain, drifting along the rays, and bright edges
+    texture(ctx, ax, ay, this.t * 0.004, this.t * 0.02, 0.5 * k);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.35 * k;
+    ctx.stroke();
+
+    // thin rays turning the other way, a layer behind
+    rays(VICTORY_RAYS - 4, half * 0.3, -this.t * 0.007 + 0.2);
+    ctx.fillStyle = glow;
+    ctx.globalAlpha = 0.25 * k;
+    ctx.fill();
+    ctx.restore();
   }
 
   /** The already-drawn stage wobbles sideways, strip by strip, like a badly tuned TV picture. */
@@ -917,12 +972,22 @@ export class FightScene implements Scene {
       // the glow behind the body is only for the projectile; the uppercut and spin have their own effects
       glow: f.state === 'special' && f.specialKind === 'projectile' ? specialColor(f) : undefined,
       // the background's color right behind the fighter (on screen), so the light changes as they walk
-      ambient: stageLightAt(this.stage, f.x - Math.round(this.camX)),
+      // (the winner loses it as the victory zoom comes in: they stand out, lit, from the dimmed scene)
+      ambient: this.ambientFor(f),
       // and the light from each side catching the edges of the body
       rim: stageRimAt(this.stage, f.x - Math.round(this.camX)),
       pixelArt,
     });
     if (fx?.kind === 'rush') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt);
+  }
+
+  /** Stage light on a fighter; on the winner it fades away during the victory zoom. */
+  private ambientFor(f: Fighter): string | undefined {
+    const light = stageLightAt(this.stage, f.x - Math.round(this.camX));
+    if (!light || f !== this.match.matchWinner || this.victory < 0.001) return light;
+    if (this.victory > 0.98) return undefined;
+    // rgba(r,g,b,a): scale the strength
+    return light.replace(/,([\d.]+)\)$/, (_, a: string) => `,${(Number(a) * (1 - this.victory)).toFixed(2)})`);
   }
 
   /** During the spinning rush, the sprite flips back and forth: it looks like it's spinning. */
@@ -1264,6 +1329,77 @@ export class FightScene implements Scene {
   }
 
   /** What the center-screen banner shows now (empty: nothing). */
+  /**
+   * End of the fight: "X VENCEU!" on a tilted yellow plate (the same stamp as PRONTO! on the select
+   * screen), slapped in big and settling, with a shine passing over it now and then; the win quote
+   * on a dark plate under it, sliding in. All of it next to the winner,
+   * following the zoom: the text stops just outside their body and only the plates' ends tuck behind
+   * it (the banners are drawn before the standing fighters, so the winner stays in front).
+   */
+  private drawWinBanner(ctx: CanvasRenderingContext2D, text: string, at: number): void {
+    const m = this.match;
+    const winner = m.matchWinner;
+    // side: from the winner toward the banner
+    const side = this.bannerSide;
+    const zoom = this.victoryZoom(Math.round(this.camX));
+    const ax = zoom?.ax ?? W / 2;
+    const ay = (zoom?.ay ?? H / 2) + Math.round(this.camY);
+    const body = winner ? this.loaded(winner).spriteHeight * WIN_BODY * (zoom?.z ?? 1) : 0;
+    // where the text may start: just outside the body
+    const start = ax + side * (body + WIN_GAP);
+    const room = Math.max(80, side > 0 ? W - 8 - start : start - 8);
+    // a position measured from `start`, away from the winner
+    const along = (u: number) => start + side * u;
+    const tilt = -side * WIN_TILT;
+    const pop = Math.max(0, 1 - at / 7);
+
+    const pad = 12;
+    const size = Math.min(16, (16 * (room - pad * 2)) / textWidth(ctx, text, 16));
+    const tw = textWidth(ctx, text, size);
+    const h = size + 12;
+    const y = ay - 12;
+    // the plate runs from WIN_TUCK behind the body's edge to past the text
+    const w = WIN_TUCK + tw + pad * 2;
+    const plateX = along((tw + pad * 2 - WIN_TUCK) / 2);
+    const textX = along(pad + tw / 2);
+
+    if (winner) {
+      // quote: slides out from under the plate
+      const slide = easeOutBack(Math.min(1, Math.max(0, (at - 6) / 12)));
+      if (slide > 0) {
+        const quote = `"${winner.def.quotes.win}"`;
+        const qPad = 8;
+        const qSize = Math.min(8, (8 * (room - qPad * 2)) / textWidth(ctx, quote, 8, 'body'));
+        const qtw = textWidth(ctx, quote, qSize, 'body');
+        const qh = qSize + 9;
+        const qTuck = WIN_TUCK * 0.6;
+        const qw = qTuck + qtw + qPad * 2;
+        ctx.save();
+        ctx.translate(along((qtw + qPad * 2 - qTuck) / 2), y + h / 2 + 4 + slide * (qh / 2 + 2));
+        ctx.rotate(tilt * 0.6);
+        ctx.globalAlpha = Math.min(1, slide * 1.5);
+        drawSlant(ctx, -qw / 2, -qh / 2, qw, qh, { skew: 5, stroke: '#facc15', lineWidth: 1, drop: 2 });
+        drawText(ctx, quote, side * (qTuck / 2), 0.5, { size: qSize, font: 'body', shadow: false });
+        ctx.restore();
+      }
+    }
+
+    ctx.save();
+    ctx.translate(plateX, y);
+    ctx.rotate(tilt);
+    ctx.scale(1 + pop * 1.2, 1 + pop * 1.2);
+    ctx.globalAlpha = 1 - pop * 0.6;
+    const fill = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+    fill.addColorStop(0, '#fef08a');
+    fill.addColorStop(0.5, '#facc15');
+    fill.addColorStop(1, '#eab308');
+    drawSlant(ctx, -w / 2, -h / 2, w, h, { skew: 7, fill, stroke: '#111', lineWidth: 1.5, drop: 3 });
+    slantPath(ctx, -w / 2, -h / 2, w, h, 7);
+    plateShine(ctx, w, h, at);
+    drawText(ctx, text, textX - plateX, 0.5, { size, color: '#111', shadow: false });
+    ctx.restore();
+  }
+
   private announcement(): { text: string; kind: AnnounceKind } {
     const m = this.match;
     if (m.phase === 'intro') {
@@ -1366,36 +1502,25 @@ export class FightScene implements Scene {
   /** Center-screen banner, behind the fighters. */
   private drawAnnouncer(ctx: CanvasRenderingContext2D): void {
     const { text, kind: shown } = this.announcement();
-    const m = this.match;
     if (!text) return;
     // in the win pose without "PERFEITO!", the banner stays the K.O. one
     const kind = shown === 'winner' && text !== 'PERFEITO!' ? 'ko' : shown;
     const at = this.announcedT;
     const reveal = Math.min(1, at / 6);
-    const cy = kind === 'end' ? H / 2 - 16 : H / 2 - 12;
-    // end of the fight: the banner goes to the half of the screen opposite the winner, so it isn't behind them.
+    const cy = H / 2 - 12;
+    // end of the fight: the banner goes on the winner's side facing the middle of the screen.
     // Decided from where the zoom will leave the winner: next to a wall the zoom can't push them across
     // the middle, so the side they were on relative to the loser isn't enough
     if (kind === 'end' && !this.bannerSide) {
       const end = this.victoryZoom(Math.round(this.camX), 1);
       this.bannerSide = end && end.ax < W / 2 ? 1 : -1;
     }
-    const cx = kind === 'end' ? W / 2 + this.bannerSide * W * 0.24 : W / 2;
-    const room = kind === 'end' ? W / 2 - 24 : W - 40;
+    const cx = W / 2;
+    const room = W - 40;
 
+    if (kind === 'end') return this.drawWinBanner(ctx, text, at);
     const lineColor = kind === 'ko' ? '#ef4444' : '#facc15';
-    if (kind === 'end') drawBand(ctx, H / 2, 92, { color: lineColor, alpha: 0.8, reveal });
-    else drawBand(ctx, cy, kind === 'round' ? 34 : 50, { color: lineColor, reveal });
-
-    if (kind === 'end' && m.matchWinner) {
-      const quote = `"${m.matchWinner.def.quotes.win}"`;
-      const quoteSize = Math.min(8, (8 * room) / textWidth(ctx, quote, 8, 'body'));
-      drawText(ctx, quote, cx, H / 2 + 12, { size: quoteSize, font: 'body' });
-      const prompt = 'SOCO PARA CONTINUAR';
-      const promptSize = Math.min(7, (7 * room) / textWidth(ctx, prompt, 7));
-      if (m.phaseT > 40 && Math.floor(m.phaseT / 24) % 2 === 0)
-        drawText(ctx, prompt, cx, H / 2 + 30, { size: promptSize, color: '#facc15' });
-    }
+    drawBand(ctx, cy, kind === 'round' ? 34 : 50, { color: lineColor, reveal });
 
     // comes in big and shrinks, as in the arcades
     const pop = Math.max(0, 1 - at / 8);
@@ -1424,6 +1549,38 @@ export class FightScene implements Scene {
     drawText(ctx, text, 0, 0, { size, color: g, outline: '#111' });
     ctx.restore();
   }
+}
+
+const WIN_TILT = 0.1;
+/** half the winner's width on screen, as a fraction of their sprite height (arms and cape included) */
+const WIN_BODY = 0.3;
+/** gap between the winner's body and the banner text, and how far the plate's end tucks behind them */
+const WIN_GAP = 6;
+const WIN_TUCK = 18;
+
+/** Overshoots a little past 1 and settles back (the quote plate sliding in). */
+function easeOutBack(k: number): number {
+  const c = 1.7;
+  return 1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2;
+}
+
+/** A shine sweeping across a plate: a slanted white strip, clipped to the plate's path (current path). */
+function plateShine(ctx: CanvasRenderingContext2D, w: number, h: number, at: number): void {
+  const pass = ((at % 150) / 40) * (w + 40) - w / 2 - 20;
+  if (pass > w / 2 + 20) return;
+  ctx.save();
+  ctx.clip();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(pass, -h);
+  ctx.lineTo(pass + 10, -h);
+  ctx.lineTo(pass - 4, h);
+  ctx.lineTo(pass - 14, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawDiamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, on: boolean): void {

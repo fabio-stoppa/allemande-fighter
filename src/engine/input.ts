@@ -240,6 +240,11 @@ export class Input {
     return this.justTapped.has(code);
   }
 
+  /** Anything pressed this frame: any key, any gamepad button, any touch button. */
+  anyInput(): boolean {
+    return this.justTapped.size > 0 || this.padTapped.some(Boolean) || this.anyPressed(...BUTTONS);
+  }
+
   anyPressed(...buttons: Button[]): boolean {
     return this.players.some(p => buttons.some(b => p.pressed(b)));
   }
