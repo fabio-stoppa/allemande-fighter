@@ -3,6 +3,7 @@ import { KICKS, PUNCHES, type Pose } from '../core/types.ts';
 import { eyesRect, H, MAX, METER, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
 import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/match.ts';
+import { moveList } from '../core/movelist.ts';
 import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
 import { pauseMusic, playMusic, playSfx, stopMusic } from '../engine/audio.ts';
 import { announce, roundCall, silenceAnnouncer, type Call } from '../engine/announcer.ts';
@@ -68,16 +69,19 @@ interface ComboShow {
 type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
 
 // Pause menu (START or Esc during the fight)
-const PAUSE_ITEMS = ['continue', 'restart', 'select', 'options', 'title'] as const;
+const PAUSE_ITEMS = ['continue', 'moves', 'restart', 'options', 'title'] as const;
 type PauseItem = (typeof PAUSE_ITEMS)[number];
 const PAUSE_LABELS: Record<PauseItem, string> = {
   continue: 'CONTINUAR',
   restart: 'RECOMEÇAR',
-  select: 'TROCAR LUTADOR',
+  moves: 'GOLPES',
   options: 'OPÇÕES',
   title: 'SAIR',
 };
 const PAUSE_PANEL = { w: 200, h: 148 };
+/** Move list (pause → GOLPES): the panel and the height of each row. */
+const MOVES_PANEL = { w: 380, h: 176 };
+const MOVES_ROW = 13;
 /** blur of the fight behind the menu, in game pixels */
 const PAUSE_BLUR = 2.5;
 const PAUSE_ROW = 26;
@@ -234,6 +238,8 @@ export class FightScene implements Scene {
   private pauseT = 0;
   /** who pressed START (0 = 1P, 1 = 2P); Esc counts as 1P */
   private pausedBy: 0 | 1 = 0;
+  /** whose move list is open in the pause (null: the menu) */
+  private movesOf: 0 | 1 | null = null;
   /** already chose to leave the fight (waiting for the transition) */
   private leaving = false;
   /** options screen open on top of the pause menu */
@@ -375,6 +381,7 @@ export class FightScene implements Scene {
     this.pauseRow = 0;
     this.pauseT = 0;
     this.options = null;
+    this.movesOf = null;
     this.frozen = null;
     pauseMusic(paused, true);
     // the announcer is cut a moment later, so its voice also rings into the pause reverb
@@ -391,6 +398,17 @@ export class FightScene implements Scene {
     if (this.options) {
       if (input.keyPressed('Escape')) return this.closeOptions();
       return this.options.update();
+    }
+    // move list: ◀ ▶ shows the other fighter's, any attack button (or Esc) goes back to the menu
+    if (this.movesOf !== null) {
+      if (input.keyPressed('Escape') || input.anyPressed(...PUNCHES, ...KICKS, 'start')) {
+        this.movesOf = null;
+        cancelHit();
+      } else if (input.anyPressed('left', 'right')) {
+        this.movesOf = this.movesOf === 0 ? 1 : 0;
+        blip();
+      }
+      return;
     }
     if (input.keyPressed('Escape') || input.anyPressed(...KICKS)) return this.setPaused(false);
     if (input.anyPressed('up')) this.movePause(-1);
@@ -410,6 +428,11 @@ export class FightScene implements Scene {
 
   private choosePause(item: PauseItem): void {
     if (item === 'continue') return this.setPaused(false);
+    if (item === 'moves') {
+      confirmHit(0.3);
+      this.movesOf = this.pausedBy;
+      return;
+    }
     if (item === 'options') {
       confirmHit(0.3);
       this.options = new OptionsScene(this.game, { overlay: true, onBack: () => (this.options = null) });
@@ -420,7 +443,6 @@ export class FightScene implements Scene {
     stopMusic();
     silenceAnnouncer();
     if (item === 'restart') this.game.goFight(this.defs, this.stage);
-    else if (item === 'select') this.game.goSelect();
     else this.game.goTitle();
   }
 
@@ -445,6 +467,8 @@ export class FightScene implements Scene {
     ctx.fillRect(0, 0, W, H);
     if (this.options) return this.options.draw(ctx);
     // same look as the title and options: slanted frame, cards and the tube-TV shake
+    const side = this.movesOf;
+    if (side !== null) return drawShakenScene(ctx, this.pauseT, 0, g => this.drawMoveList(g, side));
     drawShakenScene(ctx, this.pauseT, 0, g => this.drawPauseUI(g));
   }
 
@@ -468,6 +492,55 @@ export class FightScene implements Scene {
     });
     const arrows = this.game.touch ? '▲ ▼' : '↑ ↓';
     drawRichText(ctx, `${arrows} escolhe · {P} confirma · {K} volta`, W / 2, H - 22, HINT);
+  }
+
+  /**
+   * A fighter's move list: the three specials and, below, their MAX versions (full meter),
+   * each with its command in the teacher's style (motion or charge) and the punch/kick icons.
+   */
+  private drawMoveList(ctx: CanvasRenderingContext2D, side: 0 | 1): void {
+    const def = this.defs[side];
+    const { w, h } = MOVES_PANEL;
+    const box = { x: (W - w) / 2, y: (H - h) / 2 + 8, w, h };
+    drawMenuTitle(ctx, 'GOLPES', box.y - 22);
+    drawFrameBack(ctx, box);
+    drawFrameEdges(ctx, box);
+    const color = PAUSE_COLORS[side];
+    const left = box.x + 18;
+    const right = box.x + w - 18;
+    // whose list: the name, with arrows to see the other one
+    let y = box.y + 16;
+    drawRichText(ctx, `◀  ${def.name.toUpperCase()}  ▶`, W / 2, y, { size: 9, color, font: 'arcade' });
+    const moves = moveList(def);
+    const section = (title: string, list: typeof moves) => {
+      y += 16;
+      drawText(ctx, title, left, y, { size: 6, color: '#facc15', align: 'left', shadow: false });
+      for (const m of list) {
+        y += MOVES_ROW;
+        drawText(ctx, m.name, left, y, { size: 7, font: 'body', color: '#f4f4f5', align: 'left', shadow: false });
+        drawRichText(ctx, m.command, right, y, { size: 7, color: '#d4d4d8', align: 'right', shadow: false });
+      }
+    };
+    section(
+      'ESPECIAIS',
+      moves.filter(m => !m.max),
+    );
+    section(
+      'MAX · BARRA CHEIA',
+      moves.filter(m => m.max),
+    );
+    y += 16;
+    drawText(ctx, 'Agarrão', left, y, { size: 7, font: 'body', color: '#f4f4f5', align: 'left', shadow: false });
+    drawRichText(ctx, 'de perto: {P} + {K} fracos', right, y, {
+      size: 7,
+      color: '#d4d4d8',
+      align: 'right',
+      shadow: false,
+    });
+    if (def.inputs === 'charge') {
+      drawRichText(ctx, '[←] = segure ← antes, até carregar', W / 2, box.y + h - 10, HINT);
+    }
+    drawRichText(ctx, '◀ ▶ troca de lutador · {P} ou {K} volta', W / 2, H - 14, HINT);
   }
 
   private onEvent(e: MatchEvent): void {

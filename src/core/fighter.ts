@@ -17,6 +17,7 @@ import {
 } from './config.ts';
 import type { Controls } from './controls.ts';
 import { directionFrom, MotionBuffer } from './motion.ts';
+import { maxNameOf } from './movelist.ts';
 import {
   ATTACKS,
   KICKS,
@@ -179,7 +180,7 @@ export class Fighter {
   /** The name of the current special (the MAX version has its own). */
   get specialName(): string {
     const data = this.specialKind === 'projectile' ? this.def.special : this.def[this.specialKind];
-    return this.maxSpecial ? (data.maxName ?? `${data.name} MAX`) : data.name;
+    return this.maxSpecial ? maxNameOf(data) : data.name;
   }
 
   /** Is the spinning rush advancing (and hitting) now? */

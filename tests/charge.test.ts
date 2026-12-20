@@ -6,6 +6,7 @@ import { MAX, METER } from '../src/core/config.ts';
 import { Controls } from '../src/core/controls.ts';
 import { INTRO_FRAMES, Match } from '../src/core/match.ts';
 import { CHARGE, MotionBuffer, type Direction } from '../src/core/motion.ts';
+import { moveList } from '../src/core/movelist.ts';
 import type { ButtonState } from '../src/core/types.ts';
 import { validateFighter } from '../src/content/validate.ts';
 import { fighter, fightingMatch, motion, QCF, run } from './helpers.ts';
@@ -172,5 +173,20 @@ describe('charge teacher: CPU and fighter.json', () => {
     assert.deepEqual(validateFighter({ name: 'X', inputs: 'charge' }), []);
     assert.equal(validateFighter({ name: 'X', inputs: 'segurar' }).length, 1);
     assert.equal(fighter().inputs, 'motion');
+  });
+});
+
+describe('move list (pause → GOLPES)', () => {
+  it('lists the three specials and their MAX versions in the teacher’s input style', () => {
+    const motionList = moveList(fighter({ special: { name: 'Tiro', maxName: 'Tiro Final' } }));
+    assert.equal(motionList.length, 6);
+    assert.deepEqual(motionList[0], { name: 'Tiro', command: '↓ ↘ → + {P}', max: false });
+    assert.deepEqual(motionList[3], { name: 'Tiro Final', command: '↓ ↘ → ↓ ↘ → + {P}', max: true });
+    assert.equal(motionList[5].name, `${fighter().rush.name} MAX`);
+
+    const chargeList = moveList(fighter({ inputs: 'charge' }));
+    assert.equal(chargeList[0].command, '[←] → + {P}');
+    assert.equal(chargeList[1].command, '[↓] ↑ + {K}');
+    assert.equal(chargeList[4].command, '[↙] ↘ ↙ ↗ + {K}');
   });
 });
