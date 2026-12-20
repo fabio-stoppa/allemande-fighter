@@ -2,6 +2,7 @@
   "name": "Taverna",
   "floor": 252,
   "width": 632,
+  "music": "../sala-de-ensaio/music.mp3",
   "lore": "Mesas de madeira, canecas cheias e um velho alaúde no canto. Na Taverna, toda discussão termina no meio do salão.",
   "colors": { "top": "#140a08", "bottom": "#3a1c10", "floor": "#24140e", "floorLine": "#c8742c" }
 }
