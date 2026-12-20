@@ -190,6 +190,10 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, 54);
+  // and the background above the screen, which a jump reveals when the camera rises: without this
+  // the shade slides down with the stage and leaves a bright strip under the life bars
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(0, -H, W, H);
 }
 
 // ---------- static parts (drawn once per stage) ----------
