@@ -66,6 +66,8 @@ export class Match implements Arena {
   projectiles: Projectile[] = [];
   phase: Phase = 'intro';
   phaseT = 0;
+  /** segura o relógio da fase de nocaute (a cena usa na câmera lenta: o K.O. só entra depois) */
+  holdPhase = false;
   round = 1;
   /** quadros restantes no relógio */
   time = 0;
@@ -113,7 +115,7 @@ export class Match implements Arena {
   /** Avança um quadro. Devolve os eventos que aconteceram nele. */
   step(): MatchEvent[] {
     this.events = [];
-    this.phaseT++;
+    if (!(this.holdPhase && this.phase === 'ko')) this.phaseT++;
     if (this.hitstop > 0) {
       this.hitstop--;
       return this.events;
@@ -341,6 +343,8 @@ export class Match implements Arena {
           if (this.matchWinner) {
             this.phase = 'end';
             this.phaseT = 0;
+            // fim da luta: o vencedor faz a pose de vitória de novo, do começo
+            if (this.matchWinner.hp > 0) this.matchWinner.setState('win');
           } else {
             this.round++;
             this.startRound();

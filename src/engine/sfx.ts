@@ -386,6 +386,19 @@ export function knockout(vol = 0.8): void {
   crash(0.12, 2);
 }
 
+/**
+ * "Boom" de meme: um grave enorme que desce devagar e fica ressoando, com uma batida
+ * abafada na frente e uma camada saturada por cima (o "estouro" da caixa de som).
+ */
+export function boom(vol = 0.9): void {
+  const ac = audioContext();
+  if (!ac) return;
+  const t = ac.currentTime;
+  thump(ac, t, 150, 42, 2.2, vol, 'sine', true, 1.5);
+  thump(ac, t, 300, 84, 1.2, vol * 0.25, 'triangle', false, 8);
+  burst(ac, t, 'lowpass', 400, 0.7, 0.25, vol * 0.6, false, 4);
+}
+
 /** Menus: quem quiser reagir ao bipe e ao confirmar (main.ts vibra o controle). */
 type MenuFeel = 'move' | 'confirm';
 let menuFeel: ((kind: MenuFeel) => void) | null = null;

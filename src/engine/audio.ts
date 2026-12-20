@@ -8,6 +8,8 @@ const MUSIC_VOLUME = 0.45;
 let ac: AudioContext | null = null;
 let music: HTMLAudioElement | null = null;
 
+const musicVolume = () => MUSIC_VOLUME * musicLevel();
+
 /** O AudioContext só quando ele está tocando; null enquanto o navegador bloqueia o som. */
 export function audioContext(): AudioContext | null {
   return ac?.state === 'running' ? ac : null;
@@ -63,7 +65,7 @@ export function playMusic(audio: HTMLAudioElement | null): void {
   if (!audio) return;
   music = audio;
   music.loop = true;
-  music.volume = MUSIC_VOLUME * musicLevel();
+  music.volume = musicVolume();
   music.currentTime = 0;
   music.play().catch(() => {});
 }
@@ -82,5 +84,5 @@ export function stopMusic(): void {
 
 // mexeu no volume na tela de opções: a música que está tocando muda na hora
 onSettingsChange(() => {
-  if (music) music.volume = MUSIC_VOLUME * musicLevel();
+  if (music) music.volume = musicVolume();
 });

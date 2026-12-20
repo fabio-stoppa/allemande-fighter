@@ -6,13 +6,13 @@ import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/ma
 import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
 import { pauseMusic, playMusic, playSfx, stopMusic } from '../engine/audio.ts';
 import { announce, roundCall, silenceAnnouncer, type Call } from '../engine/announcer.ts';
-import { blip, clang, confirmHit, energy, fightHit, guard, knockout, punch, swing } from '../engine/sfx.ts';
+import { blip, boom, clang, confirmHit, energy, fightHit, guard, knockout, punch, swing } from '../engine/sfx.ts';
 import { hasSpinFrames } from '../core/animation.ts';
 import { drawFighterShadow, drawFighterSprite, drawProjectile, drawSpecialFx, drawText, textWidth, type SpecialFx } from '../engine/render.ts';
 import { cameraFor, drawStage } from '../engine/stage.ts';
 import { SLAB } from '../engine/fonts.ts';
 import { PALETTE } from '../engine/logo.ts';
-import { drawBand, drawButton, drawPanel, drawSlant, drawSlantPortrait, slantPath } from '../engine/ui.ts';
+import { drawBand, drawFrameBack, drawFrameEdges, drawMenuCard, drawMenuTitle, drawShakenScene, drawSlant, drawSlantPortrait, slantPath } from '../engine/ui.ts';
 import { OptionsScene } from './options.ts';
 import type { Game, Scene } from './scene.ts';
 
@@ -43,13 +43,20 @@ const PAUSE_LABELS: Record<PauseItem, string> = {
   options: 'OPÇÕES',
   title: 'SAIR',
 };
-const PAUSE_PANEL = { w: 170, h: 140 };
+const PAUSE_PANEL = { w: 200, h: 148 };
 /** desfoque da luta atrás do menu, em pixels de jogo */
 const PAUSE_BLUR = 2.5;
-const PAUSE_ROW = 22;
+const PAUSE_ROW = 26;
+/** cor da etiqueta de quem pausou (1P vermelho, 2P azul, como na escolha de professores) */
+const PAUSE_COLORS = ['#ef4444', '#38bdf8'];
 
 /** Força do golpe de 0 (fraco) a 1 (forte), pelo dano, para o som acompanhar. */
 const power = (damage: number) => Math.max(0, Math.min(1, (damage - 4) / 10));
+
+/** Câmera lenta do nocaute: quadros de tela que dura, quanto fica no mais lento e a velocidade mínima. */
+const SLOWMO_FRAMES = 120;
+const SLOWMO_HOLD = 70;
+const SLOWMO_RATE = 0.25;
 
 // HUD
 const BAR_H = 12;
@@ -70,12 +77,29 @@ const METER_W = 104;
 const SIDE_COLORS = ['#ef4444', '#38bdf8'];
 const METER_COLORS = [['#60a5fa', '#2563eb'], ['#c084fc', '#7c3aed']];
 const COMBO_LIFE = 70;
+/** combo a partir do qual aparece "COMBO MONSTRO!" (e o locutor grita) */
+const MONSTER_COMBO = 5;
+/** gravações do locutor para o combo monstro (public/announcer/announcer.json) */
+const MONSTER_SHOUTS = ['eita', 'oloko'];
 const HIT_COLORS = ['#facc15', '#f97316', '#fff7d6'];
 const BLOCK_COLORS = ['#38bdf8', '#e0f2fe'];
 // poeira quente, puxando para a cor da madeira: some no chão em vez de parecer um defeito
 const DUST_COLORS = ['#d8b48a', '#b88c64', '#ecd2b0'];
 /** Rastro dos especiais: quantos fantasmas, e de quantos em quantos quadros para trás. */
 const GHOSTS = 3;
+/** Fim da luta: quanto a câmera aproxima do vencedor (1 = nada) e a velocidade com que chega lá. */
+const VICTORY_ZOOM = 1.4;
+const VICTORY_EASE = 0.05;
+/** Raios girando atrás do vencedor, na cor do especial dele. */
+const VICTORY_RAYS = 14;
+/** Fundo da vitória: quanto escurece, quanto pinta com a cor do vencedor, a ondulação (px) e o chuvisco. */
+const VICTORY_DARK = 0.55;
+const VICTORY_TINT = 0.6;
+const VICTORY_WOBBLE = 3;
+const VICTORY_STATIC = 0.14;
+/** Resolução do chuvisco (é ampliado sem suavizar, dá aquele grão de TV velha). */
+const STATIC_W = 160;
+const STATIC_H = 90;
 const GHOST_STEP = 3;
 /** Quadros que o cenário fica escuro quando sai um especial. */
 const SPECIAL_DIM = 26;
@@ -112,7 +136,20 @@ export class FightScene implements Scene {
   private announcedT = 0;
   /** a última frase que o locutor falou (para falar cada uma uma vez só) */
   private spoken = '';
+  /** último segundo do relógio que o locutor contou ("três, dois, um") */
+  private counted = 0;
   private t = 0;
+  /** quadros de câmera lenta que faltam (nocaute) */
+  private slowmo = 0;
+  /** 0 → 1: entrada do zoom e do fundo de vitória no fim da luta */
+  private victory = 0;
+  /** lado da tela em que o vencedor fica no fim da luta (-1 esquerda, 1 direita); o letreiro vai para o outro */
+  private victorySide = 0;
+  /** cópia da tela para a ondulação, e o chuvisco */
+  private wobbleBuf: HTMLCanvasElement | null = null;
+  private staticBuf: HTMLCanvasElement | null = null;
+  /** fração de quadro de luta acumulada na câmera lenta */
+  private slowAcc = 0;
   /** quanto a câmera andou para a direita, em pixels de jogo */
   private camX = 0;
   /** quanto a câmera subiu (pixels): no pulo alto, para a cabeça não sair da tela */
@@ -122,6 +159,8 @@ export class FightScene implements Scene {
   private pauseRow = 0;
   /** quadros desde que pausou (anima as setinhas do menu) */
   private pauseT = 0;
+  /** quem apertou START (0 = 1P, 1 = 2P); Esc conta como 1P */
+  private pausedBy: 0 | 1 = 0;
   /** já escolheu sair da luta (espera a transição) */
   private leaving = false;
   /** tela de opções aberta por cima da pausa */
@@ -139,6 +178,17 @@ export class FightScene implements Scene {
     this.camX = this.cameraTarget();
     this.shownHp = [defs[0].stats.hp, defs[1].stats.hp];
     playMusic(stage.musicAudio);
+  }
+
+  /** Pausado ou no fim da luta: o controle usa o layout de menu (A confirma, B volta). */
+  get inMenu(): boolean {
+    return this.paused || this.match.phase === 'end';
+  }
+
+  /** Vibra o controle de quem está neste lado (a CPU não tem controle). */
+  private rumble(side: 0 | 1, strength: number, ms: number): void {
+    if (side === 1 && this.cpu) return;
+    this.game.input.rumble(side, strength, ms);
   }
 
   private loaded(f: Fighter): LoadedFighter {
@@ -165,17 +215,37 @@ export class FightScene implements Scene {
     if (this.paused) return this.updatePause();
     const m = this.match;
     if (m.phase !== 'end' && !this.leaving && (this.game.input.anyPressed('start') || this.game.input.keyPressed('Escape'))) {
+      this.pausedBy = this.game.input.players[1].pressed('start') && !this.game.input.players[0].pressed('start') ? 1 : 0;
       return this.setPaused(true);
     }
     this.t++;
-    if (this.cpu) this.cpu.think(m.fighters[1], m.fighters[0], m);
-    for (const e of m.step()) this.onEvent(e);
-    this.fighterEffects();
+    // na câmera lenta a luta (e os efeitos dela) anda só uma fração de quadro por quadro de tela
+    let ticks = 1;
+    if (this.slowmo > 0) {
+      this.slowAcc += this.slowmoRate();
+      this.slowmo--;
+      ticks = Math.floor(this.slowAcc);
+      this.slowAcc -= ticks;
+    }
+    for (let i = 0; i < ticks; i++) {
+      // o letreiro e o locutor do K.O. esperam a câmera lenta (e o gemido do nocauteado) acabar
+      m.holdPhase = this.slowmo > 0;
+      this.tick();
+    }
     this.speak();
+    this.countdown();
     // segue com um pouco de atraso, para não dar tranco
     this.camX += (this.cameraTarget() - this.camX) * 0.15;
     if (Math.abs(this.cameraTarget() - this.camX) < 0.05) this.camX = this.cameraTarget();
     this.camY += (this.cameraTargetY() - this.camY) * 0.2;
+    if (m.phase === 'end' && m.matchWinner) {
+      // decide uma vez: o vencedor fica do lado em que já estava em relação ao outro
+      if (!this.victorySide) {
+        const other = m.fighters.find(f => f !== m.matchWinner);
+        this.victorySide = other && m.matchWinner.x > other.x ? 1 : -1;
+      }
+      this.victory += (1 - this.victory) * VICTORY_EASE;
+    }
 
     m.fighters.forEach((f, i) => {
       const diff = this.shownHp[i] - f.hp;
@@ -184,6 +254,30 @@ export class FightScene implements Scene {
       // o combo acaba quando quem apanhava se recupera
       if (f.state !== 'hit' && f.state !== 'knockdown') this.combo[1 - i] = 0;
     });
+    this.hudShake = this.hudShake.map(v => (v > 0.3 ? v * 0.85 : 0)) as [number, number];
+    for (const c of this.comboShow) if (c.life > 0) c.life--;
+
+    if (m.phase === 'end' && m.phaseT > 40 && this.game.input.anyPressed(...PUNCHES, 'start')) {
+      stopMusic();
+      silenceAnnouncer();
+      this.game.goSelect();
+    }
+  }
+
+  /** Velocidade da luta agora (1 = normal): segura no mais lento e depois volta aos poucos. */
+  private slowmoRate(): number {
+    const ramp = SLOWMO_FRAMES - SLOWMO_HOLD;
+    if (this.slowmo > ramp) return SLOWMO_RATE;
+    const k = 1 - this.slowmo / ramp;
+    return SLOWMO_RATE + (1 - SLOWMO_RATE) * k * k;
+  }
+
+  /** Um quadro de luta: lutadores, partículas, tremidas e clarões. */
+  private tick(): void {
+    const m = this.match;
+    if (this.cpu) this.cpu.think(m.fighters[1], m.fighters[0], m);
+    for (const e of m.step()) this.onEvent(e);
+    this.fighterEffects();
 
     for (const p of this.particles) {
       p.x += p.vx;
@@ -194,19 +288,11 @@ export class FightScene implements Scene {
       p.life--;
     }
     if (this.dim > 0) this.dim = Math.max(0, this.dim - 1 / SPECIAL_DIM);
-    this.hudShake = this.hudShake.map(v => (v > 0.3 ? v * 0.85 : 0)) as [number, number];
     this.particles = this.particles.filter(p => p.life > 0);
     for (const r of this.rings) r.life--;
     this.rings = this.rings.filter(r => r.life > 0);
-    for (const c of this.comboShow) if (c.life > 0) c.life--;
     if (this.flash > 0) this.flash = Math.max(0, this.flash - 0.08);
     this.shake = this.shake > 0.3 ? this.shake * 0.82 : 0;
-
-    if (m.phase === 'end' && m.phaseT > 40 && this.game.input.anyPressed(...PUNCHES, 'start')) {
-      stopMusic();
-      silenceAnnouncer();
-      this.game.goSelect();
-    }
   }
 
   private setPaused(paused: boolean): void {
@@ -281,18 +367,30 @@ export class FightScene implements Scene {
     ctx.fillStyle = 'rgba(4,3,8,0.5)';
     ctx.fillRect(0, 0, W, H);
     if (this.options) return this.options.draw(ctx);
+    // mesma cara do título e das opções: quadro inclinado, cartas e o tremor de TV de tubo
+    drawShakenScene(ctx, this.pauseT, 0, g => this.drawPauseUI(g));
+  }
+
+  private drawPauseUI(ctx: CanvasRenderingContext2D): void {
     const { w, h } = PAUSE_PANEL;
-    const x = (W - w) / 2;
-    const y = (H - h) / 2 + 10;
-    drawText(ctx, 'PAUSA', W / 2, y - 18, { size: 16, color: '#facc15' });
-    drawPanel(ctx, x, y, w, h, 0.9);
+    const box = { x: (W - w) / 2, y: (H - h) / 2 + 10, w, h };
+    drawMenuTitle(ctx, 'PAUSA', box.y - 30);
+    drawFrameBack(ctx, box);
+    drawFrameEdges(ctx, box);
+    const tag = `${this.pausedBy + 1}P`;
+    const color = PAUSE_COLORS[this.pausedBy];
+    const top = box.y + h / 2 - ((PAUSE_ITEMS.length - 1) * PAUSE_ROW) / 2;
     PAUSE_ITEMS.forEach((item, i) => {
-      drawButton(ctx, PAUSE_LABELS[item], W / 2, y + 22 + i * PAUSE_ROW, 120, 14, i === this.pauseRow, this.pauseT);
+      drawMenuCard(ctx, PAUSE_LABELS[item], W / 2 + 6, top + i * PAUSE_ROW, i === this.pauseRow, this.pauseT, {
+        w: 120, h: 18, tag, color, tagSide: 'left',
+      });
     });
     const help = this.game.touch
       ? '▲ ▼ escolhe · soco confirma · chute volta'
-      : '↑ ↓ escolhe · soco confirma · chute ou Esc volta';
-    drawText(ctx, help, W / 2, y + h + 14, { size: 6, font: 'body', color: '#a1a1aa', shadow: false });
+      : this.game.input.padCount
+        ? '↑ ↓ escolhe · A confirma · B volta'
+        : '↑ ↓ escolhe · soco confirma · chute ou Esc volta';
+    drawText(ctx, help, W / 2, H - 22, { size: 6, font: 'body', color: '#71717a', shadow: false });
   }
 
   private onEvent(e: MatchEvent): void {
@@ -328,6 +426,7 @@ export class FightScene implements Scene {
         if (e.damage >= 10) this.rings.push({ x: e.x, y, color: '#fff7d6', size: 30, life: 10, maxLife: 10, kind: 'star' });
         playSfx(this.loaded(e.target).audio, 'hit', () => punch(power(e.damage)));
         const heavy = e.damage >= 10;
+        this.rumble(e.target.side, heavy ? 0.7 : 0.35, heavy ? 160 : 90);
         this.burst(e.x, y, HIT_COLORS, heavy ? 16 : 10, heavy ? 3.2 : 2.4);
         this.ring(e.x, y, heavy ? '#fde68a' : '#ffffff', heavy ? 26 : 14);
         this.shake = Math.max(this.shake, heavy ? 6 : 3);
@@ -337,11 +436,14 @@ export class FightScene implements Scene {
         const n = this.combo[attacker];
         // contador de combo no canto de quem bate, como nos jogos de hoje
         if (n >= 2) this.comboShow[attacker] = { hits: n, life: COMBO_LIFE };
+        // COMBO MONSTRO!: o locutor se espanta (uma vez por combo)
+        if (n === MONSTER_COMBO) this.monsterShout();
         break;
       }
       case 'block':
         this.hudShake[e.target.side] = Math.max(this.hudShake[e.target.side], 1.2);
         guard();
+        this.rumble(e.target.side, 0.15, 60);
         this.burst(e.x, this.stage.floor - e.y, BLOCK_COLORS, 6, 1.6);
         this.ring(e.x, this.stage.floor - e.y, '#38bdf8', 12);
         break;
@@ -365,10 +467,14 @@ export class FightScene implements Scene {
         break;
       case 'ko':
         playSfx(this.loaded(e.target).audio, 'ko', knockout);
+        this.rumble(e.target.side, 1, 500);
+        this.rumble((1 - e.target.side) as 0 | 1, 0.5, 300);
         this.burst(e.target.x, this.floorY(e.target) - e.target.def.height / 2, ['#ef4444', '#facc15', '#ffffff'], 26, 4);
         this.ring(e.target.x, this.floorY(e.target) - e.target.def.height / 2, '#fff', 40);
         this.shake = 11;
         this.flash = 0.8;
+        this.slowmo = SLOWMO_FRAMES;
+        this.slowAcc = 0;
         break;
       case 'win':
         playSfx(this.loaded(e.fighter).audio, 'win');
@@ -481,11 +587,19 @@ export class FightScene implements Scene {
       ctx.fillRect(-20, -20, W + 40, camY + 21);
       ctx.translate(0, camY);
     }
+    // o que fica parado na tela (letreiro, raios da vitória) não entra no zoom
+    const screen = ctx.getTransform();
+    const zoom = this.victoryZoom(cam);
+    if (zoom) this.applyZoom(ctx, zoom);
     drawStage(ctx, this.stage, this.t, cam);
     if (this.dim > 0) {
       ctx.fillStyle = `rgba(6, 4, 16, ${0.5 * this.dim})`;
       ctx.fillRect(-20, -20, W + 40, H + 40);
     }
+    ctx.save();
+    ctx.setTransform(screen);
+    if (zoom) this.drawVictoryBackdrop(ctx, zoom);
+    ctx.restore();
     // daqui em diante, tudo em posições do cenário (a câmera desloca)
     ctx.save();
     ctx.translate(-cam, 0);
@@ -497,9 +611,21 @@ export class FightScene implements Scene {
       drawFighterShadow(ctx, def, f.pose, f.x, this.stage.floor + sole, this.shownFacing(f), { ...this.poseTiming(f), air: f.y });
     }
 
+    // quem foi nocauteado fica atrás do letreiro; quem está de pé, na frente
+    const down = (f: Fighter) => f.state === 'ko';
+    for (const f of m.fighters.filter(down)) this.drawFighter(ctx, f, pixelArt);
+
+    // os letreiros ficam no lugar de sempre na tela (só tremem junto)
+    ctx.save();
+    ctx.setTransform(screen);
+    this.tickAnnouncer();
+    ctx.translate(0, -camY);
+    this.drawAnnouncer(ctx);
+    ctx.restore();
+
     // quem está atacando fica na frente
     const front = (f: Fighter) => Number(f.state === 'attack' || f.state === 'throw');
-    const order = [...m.fighters].sort((a, b) => front(a) - front(b));
+    const order = m.fighters.filter(f => !down(f)).sort((a, b) => front(a) - front(b));
     for (const f of order) this.drawGhosts(ctx, f, pixelArt);
     for (const f of order) this.drawFighter(ctx, f, pixelArt);
 
@@ -543,16 +669,153 @@ export class FightScene implements Scene {
     const jumping = order.filter(f => f.airborne);
     if (jumping.length) {
       ctx.save();
-      ctx.translate(shakeX - cam, shakeY + camY);
+      ctx.translate(shakeX, shakeY + camY);
+      if (zoom) this.applyZoom(ctx, zoom);
+      ctx.translate(-cam, 0);
       for (const f of jumping) this.drawFighter(ctx, f, pixelArt);
       ctx.restore();
     }
     this.drawCombos(ctx);
-    this.drawAnnouncer(ctx);
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(255,255,255,${this.flash * 0.6})`;
       ctx.fillRect(0, 0, W, H);
     }
+  }
+
+  /**
+   * Zoom do fim da luta, centrado no vencedor: `f` é o ponto do vencedor na tela sem zoom,
+   * `a` onde ele vai parar (perto do meio, mas sem mostrar além das bordas do cenário).
+   */
+  private victoryZoom(cam: number): { k: number; z: number; fx: number; fy: number; ax: number; ay: number } | null {
+    const w = this.match.matchWinner;
+    const k = this.victory;
+    if (!w || k < 0.001) return null;
+    const z = 1 + (VICTORY_ZOOM - 1) * k;
+    const fx = w.x - cam;
+    const fy = this.floorY(w) - w.def.height * 0.55;
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    // a parte do cenário que aparece, [f - a/z, f + (tela - a)/z], tem de caber na tela original
+    // o vencedor vai para um lado da tela; o letreiro fica do outro
+    const tx = W / 2 + this.victorySide * W * 0.22;
+    const ax = clamp(fx + (tx - fx) * k, W - z * (W - fx), z * fx);
+    const ay = clamp(fy + (H * 0.5 - fy) * k, H - z * (H - fy), z * fy);
+    return { k, z, fx, fy, ax, ay };
+  }
+
+  private applyZoom(ctx: CanvasRenderingContext2D, zoom: { z: number; fx: number; fy: number; ax: number; ay: number }): void {
+    ctx.translate(zoom.ax, zoom.ay);
+    ctx.scale(zoom.z, zoom.z);
+    ctx.translate(-zoom.fx, -zoom.fy);
+  }
+
+  /** Fundo da vitória: cenário ondulando, pintado na cor do vencedor, raios girando, chuvisco e bordas escuras. */
+  private drawVictoryBackdrop(ctx: CanvasRenderingContext2D, zoom: { k: number; ax: number; ay: number }): void {
+    const w = this.match.matchWinner;
+    if (!w) return;
+    const { k, ax, ay } = zoom;
+    this.wobble(ctx, k);
+    ctx.save();
+    // pinta o cenário com a cor do especial do vencedor e escurece
+    ctx.globalCompositeOperation = 'color';
+    ctx.globalAlpha = VICTORY_TINT * k;
+    ctx.fillStyle = w.def.special.color;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgba(6, 4, 16, ${VICTORY_DARK * k})`;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+
+    const reach = Math.hypot(W, H);
+    const glow = ctx.createRadialGradient(ax, ay, 0, ax, ay, reach * 0.6);
+    glow.addColorStop(0, w.def.special.color);
+    glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(ax, ay);
+    ctx.rotate(this.t * 0.004);
+    ctx.globalAlpha = 0.35 * k;
+    const half = Math.PI / VICTORY_RAYS / 2;
+    for (let i = 0; i < VICTORY_RAYS; i++) {
+      const a = (i / VICTORY_RAYS) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, reach, a - half, a + half);
+      ctx.closePath();
+      ctx.save();
+      ctx.rotate(-this.t * 0.004);
+      ctx.translate(-ax, -ay);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // bordas escuras, puxando o olho para o vencedor
+    ctx.save();
+    const vignette = ctx.createRadialGradient(ax, ay, H * 0.35, ax, ay, reach * 0.65);
+    vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    vignette.addColorStop(1, `rgba(0,0,0,${0.6 * k})`);
+    ctx.fillStyle = vignette;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+    ctx.restore();
+    this.drawStatic(ctx, k);
+  }
+
+  /** O cenário já desenhado ondula de lado, faixa por faixa, como imagem de TV mal sintonizada. */
+  private wobble(ctx: CanvasRenderingContext2D, k: number): void {
+    const c = ctx.canvas;
+    if (!this.wobbleBuf || this.wobbleBuf.width !== c.width || this.wobbleBuf.height !== c.height) {
+      this.wobbleBuf = document.createElement('canvas');
+      this.wobbleBuf.width = c.width;
+      this.wobbleBuf.height = c.height;
+    }
+    const buf = this.wobbleBuf;
+    const bctx = buf.getContext('2d');
+    if (!bctx) return;
+    bctx.clearRect(0, 0, buf.width, buf.height);
+    bctx.drawImage(c, 0, 0);
+    const px = c.width / W;
+    const band = Math.max(1, Math.round(2 * px));
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (let y = 0; y < c.height; y += band) {
+      const v = y / c.height;
+      const dx = Math.sin(v * Math.PI * 5 + this.t * 0.1) * VICTORY_WOBBLE * px * k
+        + Math.sin(v * Math.PI * 17 - this.t * 0.23) * VICTORY_WOBBLE * 0.35 * px * k;
+      ctx.drawImage(buf, 0, y, c.width, band, Math.round(dx), y, c.width, band);
+    }
+    ctx.restore();
+  }
+
+  /** Chuvisco de TV por cima do fundo (renovado a cada 2 quadros), com linhas de varredura. */
+  private drawStatic(ctx: CanvasRenderingContext2D, k: number): void {
+    if (!this.staticBuf) {
+      this.staticBuf = document.createElement('canvas');
+      this.staticBuf.width = STATIC_W;
+      this.staticBuf.height = STATIC_H;
+    }
+    const sctx = this.staticBuf.getContext('2d');
+    if (!sctx) return;
+    if (this.t % 2 === 0) {
+      const img = sctx.createImageData(STATIC_W, STATIC_H);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = Math.random() * 255;
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+        img.data[i + 3] = 255;
+      }
+      sctx.putImageData(img, 0, 0);
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = VICTORY_STATIC * k;
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.drawImage(this.staticBuf, 0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+    // linhas de varredura descendo devagar
+    ctx.globalAlpha = 0.18 * k;
+    ctx.fillStyle = '#000';
+    const off = (this.t * 0.5) % 3;
+    for (let y = off; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+    ctx.restore();
   }
 
   /** Em que ponto da animação o lutador está (o mesmo para o sprite e a sombra). */
@@ -863,7 +1126,7 @@ export class FightScene implements Scene {
       ctx.restore();
       const digits = textWidth(ctx, String(c.hits), 18) + 4;
       drawText(ctx, 'HITS', left ? nx + digits : nx - digits, y + 3, { size: 8, color: '#fff', align: left ? 'left' : 'right' });
-      if (c.hits >= 5) drawText(ctx, 'COMBO MONSTRO!', nx, y + 13, { size: 7, color: '#facc15', align: left ? 'left' : 'right', font: 'body' });
+      if (c.hits >= MONSTER_COMBO) drawText(ctx, 'COMBO MONSTRO!', nx, y + 13, { size: 7, color: '#facc15', align: left ? 'left' : 'right', font: 'body' });
       ctx.restore();
     });
   }
@@ -876,78 +1139,127 @@ export class FightScene implements Scene {
       return { text: 'LUTEM!', kind: 'fight' };
     }
     if (m.phase === 'ko') {
-      if (m.phaseT < WIN_POSE_FRAME) return { text: m.roundEndReason === 'ko' ? 'K.O.' : 'TEMPO!', kind: 'ko' };
-      return { text: m.roundWinner ? `${m.roundWinner.def.name.toUpperCase()} VENCE!` : 'EMPATE!', kind: 'winner' };
+      if (this.slowmo > 0) return { text: '', kind: 'ko' };
+      const text = m.roundEndReason === 'ko' ? 'K.O.' : 'TEMPO!';
+      if (m.phaseT < WIN_POSE_FRAME) return { text, kind: 'ko' };
+      // na pose de vitória: "PERFEITO!" se o vencedor não levou nenhum golpe; senão o K.O./TEMPO! continua
+      const w = m.roundWinner;
+      return { text: w && w.hp >= w.maxHp ? 'PERFEITO!' : text, kind: 'winner' };
     }
     if (m.phase === 'end' && m.matchWinner) return { text: `${m.matchWinner.def.name.toUpperCase()} VENCEU!`, kind: 'end' };
     return { text: '', kind: 'round' };
   }
 
+  /** Últimos 3 segundos do relógio: o locutor conta "três, dois, um" (só com as gravações). */
+  private countdown(): void {
+    const m = this.match;
+    const sec = m.phase === 'fight' ? m.secondsLeft : 0;
+    if (sec === this.counted) return;
+    this.counted = sec;
+    const clip = sec >= 1 && sec <= 3 ? this.game.content.announcer[`contagem-${sec}`] : undefined;
+    if (clip) announce({ clip });
+  }
+
+  /** "Eita!" ou "Oloko!" (sorteado entre as gravações que existirem). */
+  private monsterShout(): void {
+    const clips = this.game.content.announcer;
+    const options = MONSTER_SHOUTS.map(k => clips[k]).filter(c => c !== undefined);
+    const clip = options[Math.floor(Math.random() * options.length)];
+    if (clip) announce({ clip });
+  }
+
   /** O locutor fala cada letreiro novo, no momento em que ele aparece. */
   private speak(): void {
     const { text, kind } = this.announcement();
-    if (text === this.spoken) return;
-    this.spoken = text;
+    // o K.O. e a pose de vitória mostram o mesmo texto: o que muda é a fala
+    const key = `${kind}:${text}`;
+    if (key === this.spoken) return;
+    this.spoken = key;
+    // letreiro sumiu (luta rolando, câmera lenta do K.O.): não há nada para falar
+    if (!text) return;
     const m = this.match;
+    const clips = this.game.content.announcer;
     const calls: Call[] = [];
     switch (kind) {
       case 'round': {
         // round final: os dois estão a uma vitória de levar a luta
         const final = m.fighters.every(f => f.roundsWon === m.roundsToWin - 1);
-        calls.push(roundCall(m.round, final));
+        calls.push(roundCall(m.round, final, clips));
         break;
       }
       case 'fight':
-        calls.push({ text: 'Lutem!', rate: 1.05, pitch: 0.5 });
+        calls.push({ clip: clips.lutem });
         break;
       case 'ko':
-        calls.push(m.roundEndReason === 'ko' ? { text: 'Nocaute!', rate: 0.8, pitch: 0.45 } : { text: 'Tempo!', rate: 0.9 });
+        calls.push(m.roundEndReason === 'ko'
+          ? { clip: clips.nocaute, big: true }
+          : { clip: clips.tempo });
         break;
       case 'winner': {
         const w = m.roundWinner;
         if (!w) {
-          calls.push({ text: 'Empate!' });
+          calls.push({ clip: clips.empate });
           break;
         }
-        calls.push({ text: `${w.def.name} vence!` });
         // venceu sem levar nenhum golpe
-        if (w.hp >= w.maxHp) calls.push({ text: 'Perfeito!', rate: 0.8, pitch: 0.5 });
+        if (w.hp >= w.maxHp) {
+          boom();
+          calls.push({ clip: clips.perfeito });
+        }
         break;
       }
-      case 'end':
-        // o "vence!" do último round já disse quem ganhou
-        return;
+      case 'end': {
+        // fim da luta: "Fulano venceu!" gravado
+        const clip = m.matchWinner ? clips[`venceu-${this.loaded(m.matchWinner).id}`] : undefined;
+        if (clip) calls.push({ clip });
+        break;
+      }
     }
     if (calls.length) announce(...calls);
   }
 
-  private drawAnnouncer(ctx: CanvasRenderingContext2D): void {
-    const { text, kind } = this.announcement();
-    const m = this.match;
+  /** Conta há quantos quadros o letreiro atual está na tela (uma vez por quadro). */
+  private tickAnnouncer(): void {
+    const { text } = this.announcement();
     if (text !== this.announced) {
       this.announced = text;
       this.announcedT = 0;
     }
     this.announcedT++;
+  }
+
+  /** Letreiro do meio da tela, atrás dos lutadores. */
+  private drawAnnouncer(ctx: CanvasRenderingContext2D): void {
+    const { text, kind: shown } = this.announcement();
+    const m = this.match;
     if (!text) return;
+    // na pose de vitória sem "PERFEITO!", o letreiro continua sendo o do K.O.
+    const kind = shown === 'winner' && text !== 'PERFEITO!' ? 'ko' : shown;
     const at = this.announcedT;
     const reveal = Math.min(1, at / 6);
     const cy = kind === 'end' ? H / 2 - 16 : H / 2 - 12;
+    // fim da luta: o letreiro vai para a metade da tela oposta à do vencedor, para não ficar atrás dele
+    const cx = kind === 'end' ? W / 2 - this.victorySide * W * 0.24 : W / 2;
+    const room = kind === 'end' ? W / 2 - 24 : W - 40;
 
     const lineColor = kind === 'ko' ? '#ef4444' : '#facc15';
     if (kind === 'end') drawBand(ctx, H / 2, 92, { color: lineColor, alpha: 0.8, reveal });
-    else drawBand(ctx, cy, kind === 'round' || kind === 'winner' ? 34 : 50, { color: lineColor, reveal });
+    else drawBand(ctx, cy, kind === 'round' ? 34 : 50, { color: lineColor, reveal });
 
     if (kind === 'end' && m.matchWinner) {
-      drawText(ctx, `"${m.matchWinner.def.quotes.win}"`, W / 2, H / 2 + 12, { size: 8, font: 'body' });
-      if (m.phaseT > 40 && Math.floor(m.phaseT / 24) % 2 === 0) drawText(ctx, 'SOCO PARA CONTINUAR', W / 2, H / 2 + 30, { size: 7, color: '#facc15' });
+      const quote = `"${m.matchWinner.def.quotes.win}"`;
+      const quoteSize = Math.min(8, (8 * room) / textWidth(ctx, quote, 8, 'body'));
+      drawText(ctx, quote, cx, H / 2 + 12, { size: quoteSize, font: 'body' });
+      const prompt = 'SOCO PARA CONTINUAR';
+      const promptSize = Math.min(7, (7 * room) / textWidth(ctx, prompt, 7));
+      if (m.phaseT > 40 && Math.floor(m.phaseT / 24) % 2 === 0) drawText(ctx, prompt, cx, H / 2 + 30, { size: promptSize, color: '#facc15' });
     }
 
     // entra grande e encolhe, como nos fliperamas
     const pop = Math.max(0, 1 - at / 8);
     const scale = 1 + pop * 0.9;
-    const base = kind === 'fight' ? 30 : kind === 'ko' ? 36 : kind === 'round' ? 18 : 16;
-    const size = Math.min(base, (W - 40) / text.length);
+    const base = kind === 'fight' || kind === 'winner' ? 30 : kind === 'ko' ? 36 : kind === 'round' ? 18 : 16;
+    const size = Math.min(base, room / text.length);
     const g = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
     if (kind === 'ko') {
       g.addColorStop(0, '#fecaca');
@@ -965,7 +1277,7 @@ export class FightScene implements Scene {
     const jitter = kind === 'ko' && at < 20 ? (Math.random() - 0.5) * 3 : 0;
     ctx.save();
     ctx.globalAlpha = 1 - pop * 0.7;
-    ctx.translate(W / 2 + jitter, cy + jitter);
+    ctx.translate(cx + jitter, cy + jitter);
     ctx.scale(scale, scale);
     drawText(ctx, text, 0, 0, { size, color: g, outline: '#111' });
     ctx.restore();
