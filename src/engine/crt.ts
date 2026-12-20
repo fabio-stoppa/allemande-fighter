@@ -164,7 +164,7 @@ export class Crt {
     };
   }
 
-  /** on/off (options screen or C key); remembered between visits */
+  /** on/off (options screen or F4); remembered between visits */
   get enabled(): boolean {
     return settings.crt;
   }

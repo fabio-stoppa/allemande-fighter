@@ -49,9 +49,12 @@ const refreshMeter = new FpsMeter();
 /** CPU time per drawn frame, in ms: game logic, drawing, and handing the frame to the screen (CRT upload) */
 const cpu = { logic: new WindowAverage(), draw: new WindowAverage(), screen: new WindowAverage() };
 
-// C toggles the filter (shortcut; also available on the options screen)
+// F4 toggles the filter (shortcut; also available on the options screen)
 addEventListener('keydown', e => {
-  if (e.code === 'KeyC' && !e.repeat) updateSettings({ crt: !settings.crt });
+  if (e.code === 'F4') {
+    e.preventDefault();
+    if (!e.repeat) updateSettings({ crt: !settings.crt });
+  }
   // F3: FPS counter (the browser's own F3 is "find next": not useful here)
   if (e.code === 'F3') {
     e.preventDefault();
