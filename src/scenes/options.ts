@@ -1,5 +1,5 @@
-// OPÇÕES screen (opened from the title screen): TV filter, resolution, full screen, FPS counter, volumes and
-// the controls.
+// OPÇÕES screen (opened from the title screen): TV filter, resolution, full screen, FPS counter, volumes,
+// DualSense rumble (where the browser supports WebHID) and the controls.
 // ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
@@ -19,9 +19,11 @@ import {
 } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-type Row = 'crt' | 'resolution' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'controls' | 'back';
+type Row = 'crt' | 'resolution' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'dualsense' | 'controls' | 'back';
 /** the full-screen row only shows where the browser allows it (not on iPhone Safari, nor inside some iframes) */
 const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
+/** the DualSense row only shows where the page can talk to the controller directly (Chrome or Edge, HTTPS) */
+const canHid = typeof navigator !== 'undefined' && 'hid' in navigator;
 const ROWS: Row[] = [
   'crt',
   'resolution',
@@ -29,6 +31,7 @@ const ROWS: Row[] = [
   'fps',
   'music',
   'sfx',
+  ...(canHid ? ['dualsense' as const] : []),
   'controls',
   'back',
 ];
@@ -39,12 +42,13 @@ const LABELS: Record<Row, string> = {
   fps: 'MOSTRAR FPS',
   music: 'MÚSICA',
   sfx: 'EFEITOS',
+  dualsense: 'VIBRAÇÃO DUALSENSE',
   controls: 'CONTROLES',
   back: 'VOLTAR',
 };
 
 /** rows get a little tighter once there are more than 7, so the panel still clears the help line */
-const PITCH = ROWS.length > 7 ? 20 : 22;
+const PITCH = ROWS.length > 8 ? 19 : ROWS.length > 7 ? 20 : 22;
 /** grows with the rows; each extra row also lifts the panel a little so it stays clear of the help line */
 const PANEL = { x: W / 2 - 150, y: 72 - (ROWS.length - 6) * 10, w: 300, h: 18 + ROWS.length * PITCH };
 /** VOLTAR is separated from the options by a trim line */
@@ -104,6 +108,7 @@ export class OptionsScene implements Scene {
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
       if (row === 'controls') return this.openControls();
+      if (row === 'dualsense') return this.allowDualSense();
       if (row === 'crt' || row === 'resolution' || row === 'fullscreen' || row === 'fps') this.change(row, 1, true);
     }
   }
@@ -111,6 +116,12 @@ export class OptionsScene implements Scene {
   private move(d: number): void {
     this.row = (this.row + d + ROWS.length) % ROWS.length;
     blip();
+  }
+
+  /** Asks the browser for the DualSense (once allowed, it's remembered on the next visits). */
+  private allowDualSense(): void {
+    confirmHit(0.3);
+    void this.game.input.dualsense.request();
   }
 
   private openControls(): void {
@@ -207,8 +218,13 @@ export class OptionsScene implements Scene {
       else if (row === 'resolution') this.drawPicker(ctx, y, selected);
       else if (row === 'fullscreen')
         this.drawSegments(ctx, y, ['NÃO', 'SIM'], document.fullscreenElement ? 1 : 0, selected);
-      else if (row === 'controls') this.drawOpen(ctx, y, selected);
-      else this.drawVolume(ctx, y, settings[row], selected);
+      else if (row === 'controls') this.drawOpen(ctx, y, 'VER', selected);
+      else if (row === 'dualsense') {
+        const status = this.game.input.dualsense.status;
+        // gamepad buttons can't open the browser's prompt: it waits for a key press or a click
+        const label = { off: 'ATIVAR', waiting: 'APERTE TECLA', on: 'ATIVA' }[status];
+        this.drawOpen(ctx, y, label, selected);
+      } else this.drawVolume(ctx, y, settings[row], selected);
     });
 
     const help = {
@@ -263,7 +279,7 @@ export class OptionsScene implements Scene {
   }
 
   /** "VER" button in the value column (opens a screen on top). */
-  private drawOpen(ctx: CanvasRenderingContext2D, y: number, selected: boolean): void {
+  private drawOpen(ctx: CanvasRenderingContext2D, y: number, label: string, selected: boolean): void {
     const h = 12;
     const x0 = VALUE_RIGHT - VALUE_W;
     ctx.fillStyle = '#000';
@@ -273,7 +289,7 @@ export class OptionsScene implements Scene {
     ctx.strokeStyle = selected ? '#facc15' : 'rgba(255,255,255,0.22)';
     ctx.lineWidth = 1;
     ctx.strokeRect(x0 + 0.5, y - h / 2 + 0.5, VALUE_W - 1, h - 1);
-    drawText(ctx, 'VER', x0 + VALUE_W / 2, y + 0.5, { size: 6, color: selected ? '#111' : '#a1a1aa', shadow: false });
+    drawText(ctx, label, x0 + VALUE_W / 2, y + 0.5, { size: 6, color: selected ? '#111' : '#a1a1aa', shadow: false });
   }
 
   /** Background: the school's video looping, darkened (without video, just black). */

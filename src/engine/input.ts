@@ -2,6 +2,7 @@
 import { Controls, stickDirections } from '../core/controls.ts';
 import { ATTACKS, type Button, type ButtonState } from '../core/types.ts';
 import { unlockAudio } from './audio.ts';
+import { DualSenseRumble, isDualSenseId } from './dualsense.ts';
 
 const BUTTONS: Button[] = ['left', 'right', 'up', 'down', ...ATTACKS, 'special', 'start'];
 
@@ -87,6 +88,8 @@ export class Input {
    * so the A that picked the fighter doesn't come out as a kick.
    */
   menu = true;
+  /** DualSense rumble over WebHID, for browsers that can't rumble it themselves (Chrome on Windows) */
+  readonly dualsense = new DualSenseRumble();
   /** gamepad connected/disconnected notice (main.ts draws it; life in frames) */
   notice: { text: string; life: number } | null = null;
   private keys = new Set<string>();
@@ -154,7 +157,13 @@ export class Input {
   rumble(player: number, strength: number, ms: number): void {
     const index = this.pads[player];
     if (index === undefined) return;
-    const gp = navigator.getGamepads?.()[index];
+    const all = navigator.getGamepads?.() ?? [];
+    const gp = all[index];
+    // a DualSense allowed over WebHID rumbles through it: the n-th DualSense pad is the n-th allowed one
+    if (gp && this.dualsense.count && isDualSenseId(gp.id)) {
+      const slot = this.pads.slice(0, player).filter(i => isDualSenseId(all[i]?.id ?? '')).length;
+      if (slot < this.dualsense.count) return this.dualsense.rumble(slot, strength, ms);
+    }
     const haptics = gp?.vibrationActuator;
     const k = Math.min(1, Math.max(0, strength));
     haptics
