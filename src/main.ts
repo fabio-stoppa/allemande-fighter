@@ -100,7 +100,7 @@ function resize(): void {
   const cssWidth = shown().getBoundingClientRect().width || W * 2;
   const real = Math.max(1, (cssWidth * (window.devicePixelRatio || 1)) / W);
   // below the screen's resolution, the WebGL filter (or, without it, the browser) scales the frame up
-  view.scale = renderScale(settings.resolution, real);
+  view.scale = renderScale(settings.resolution, real, !!crtFilter && settings.crt);
   canvas.width = Math.round(W * view.scale);
   canvas.height = Math.round(H * view.scale);
   if (screen !== canvas) {

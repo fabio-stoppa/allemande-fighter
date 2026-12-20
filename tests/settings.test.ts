@@ -64,6 +64,11 @@ describe('settings', () => {
     assert.equal(s.renderScale('2160p', 4), 4); // a 1080p screen caps it
     assert.equal(s.renderScale('max', 6), 6);
     assert.equal(s.renderScale('480p', 0.5), 1); // never below the game's own size
+    // with the CRT filter: at most 1080p, and lower choices stay as they are
+    assert.equal(s.renderScale('max', 8, true), s.CRT_MAX_LINES / 270);
+    assert.equal(s.renderScale('2160p', 8, true), 4);
+    assert.equal(s.renderScale('720p', 8, true), 720 / 270);
+    assert.equal(s.renderScale('16bit', 8, true), 1);
   });
 
   it('honors the old "crt" key from before the options screen', async () => {

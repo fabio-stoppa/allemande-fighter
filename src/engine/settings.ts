@@ -17,13 +17,17 @@ export const RESOLUTIONS = [
 export type Resolution = (typeof RESOLUTIONS)[number]['id'];
 const isResolution = (v: unknown): v is Resolution => RESOLUTIONS.some(r => r.id === v);
 
+/** with the tube-TV filter on, drawing stops at this many lines: the filter shows one scanline per
+ * game line (270), so finer detail doesn't show, and every extra pixel is drawn and uploaded each frame */
+export const CRT_MAX_LINES = 1080;
+
 /**
  * Canvas pixels per game pixel for a resolution, given how many the screen really has (`real`).
- * 16-bit is always 1; the rest are capped at the screen's own.
+ * 16-bit is always 1; the rest are capped at the screen's own, and at CRT_MAX_LINES when `crt`.
  */
-export function renderScale(res: Resolution, real: number): number {
+export function renderScale(res: Resolution, real: number, crt = false): number {
   if (res === '16bit') return 1;
-  const lines = RESOLUTIONS.find(r => r.id === res)!.lines;
+  const lines = Math.min(RESOLUTIONS.find(r => r.id === res)!.lines, crt ? CRT_MAX_LINES : Infinity);
   return Math.max(1, Math.min(real, lines / H));
 }
 
