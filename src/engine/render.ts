@@ -75,7 +75,7 @@ export interface SpriteOptions {
   pixelArt?: boolean;
   /** flashes white (just got hit) */
   flash?: boolean;
-  /** glow behind the fighter (color), e.g. during the special */
+  /** aura behind the fighter (color), e.g. during the special: their own silhouette, blurred, flaring up */
   glow?: string;
   /** brightens the colors (1 = unchanged), e.g. the special-move ghosts */
   brightness?: number;
@@ -149,6 +149,90 @@ function tintedCell(
   }
   cellCache.set(key, cell);
   return cell;
+}
+
+/** aura blur, in screen-canvas pixels */
+const AURA_PX = 4;
+
+/**
+ * The cell as a blurred silhouette in one color (the aura). Blurred first, then recolored with
+ * 'source-in', so the blur keeps its soft alpha. Built once per frame and color, like the tinted cells.
+ */
+function auraCell(
+  img: CanvasImageSource & { width: number; height: number },
+  sx: number,
+  sy: number,
+  cw: number,
+  ch: number,
+  s: number,
+  color: string,
+): TintedCell {
+  const r = Math.min(1, Math.ceil(s * 8) / 8);
+  let id = imageIds.get(img);
+  if (id === undefined) imageIds.set(img, (id = nextImageId++));
+  const key = `aura|${id}|${sx}|${sy}|${r}|${color}`;
+  let cell = cellCache.get(key);
+  if (cell) {
+    cellCache.delete(key);
+  } else {
+    const radius = (AURA_PX * r) / s;
+    const padPx = Math.ceil(radius * 3);
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(cw * r) + padPx * 2;
+    c.height = Math.ceil(ch * r) + padPx * 2;
+    const g = c.getContext('2d')!;
+    g.filter = `blur(${radius}px)`;
+    g.imageSmoothingEnabled = true;
+    g.drawImage(img, sx, sy, cw, ch, padPx, padPx, cw * r, ch * r);
+    // a second, sharper pass: a solid body under the blur, so it reads as energy and not as fog
+    g.filter = `blur(${radius * 0.35}px)`;
+    g.drawImage(img, sx, sy, cw, ch, padPx, padPx, cw * r, ch * r);
+    g.filter = 'none';
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    cell = { c, r, pad: padPx / r };
+    if (cellCache.size >= CELL_CACHE_MAX) cellCache.delete(cellCache.keys().next().value!);
+  }
+  cellCache.set(key, cell);
+  return cell;
+}
+
+/**
+ * Aura from the fighter's own silhouette, drawn behind them with the origin at the feet: a close
+ * glow hugging the outline, a bigger pulsing copy, a tall flickering one (the flame), and a ghost
+ * that keeps peeling off and rising away. Four drawImage calls of one cached canvas.
+ */
+function drawAura(ctx: Ctx, cell: TintedCell, k: number, left: number, top: number, t: number): void {
+  const { pad } = cell;
+  const w = cell.c.width * (k / cell.r);
+  const h = cell.c.height * (k / cell.r);
+  const x0 = left - pad * k;
+  const y0 = top - pad * k;
+  const pulse = Math.sin(t * 0.3);
+  const flick = 0.85 + Math.random() * 0.15;
+  // the ghost: rises and grows over 24 frames, fading out, then starts again
+  const g = (t % 24) / 24;
+  const layers: [number, number, number, number][] = [
+    // [scale x, scale y, lift (px), alpha]
+    [1.02, 1.02, 0, 0.9],
+    [1.1 + 0.03 * pulse, 1.12 + 0.04 * pulse, 0, 0.45 * flick],
+    [0.92, 1.3 + 0.08 * Math.sin(t * 0.55 + 1), 0, 0.3 * flick],
+    [1 + 0.25 * g, 1 + 0.25 * g, -14 * g, 0.5 * (1 - g)],
+  ];
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.imageSmoothingEnabled = true;
+  const base = ctx.globalAlpha;
+  for (const [ax, ay, lift, a] of layers) {
+    ctx.save();
+    ctx.translate(0, lift);
+    ctx.scale(ax, ay);
+    ctx.globalAlpha = base * a;
+    ctx.drawImage(cell.c, x0, y0, w, h);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 /** sizes of a shrunk sheet kept per image (fight, select screen, a resize) */
@@ -407,7 +491,8 @@ export function drawFighterSprite(
   ctx.translate(Math.round(x), Math.round(y));
   ctx.scale(scale, scale);
   if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
-  if (o.glow) drawGlow(ctx, o.glow, f.height, t);
+  // without a sprite sheet there's no silhouette to make the aura from: plain glow
+  if (o.glow && !(f.sheet && f.sheetImage)) drawGlow(ctx, o.glow, f.height, t);
   ctx.scale(facing, 1);
   ctx.imageSmoothingEnabled = !(o.pixelArt ?? true);
   const brightness = o.brightness ?? (o.flash ? FLASH_BRIGHTNESS : pose === 'block' ? BLOCK_BRIGHTNESS : 1);
@@ -432,6 +517,10 @@ export function drawFighterSprite(
     const sy = Math.floor(frame / sheet.cols) * ch;
     const left = (-cw * k) / 2;
     const top = -(ch - sheet.feet) * k;
+    if (o.glow) {
+      const m = ctx.getTransform();
+      drawAura(ctx, auraCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, o.glow), k, left, top, t);
+    }
     if (tinted) {
       // pre-filtered copy of this cell (no breathing: flash, block and ghosts are brief)
       poseMotion(ctx, general, t, still, missing);
