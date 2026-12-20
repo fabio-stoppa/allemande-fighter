@@ -75,6 +75,9 @@ function drawFps(): void {
   drawText(ctx, label, W - 7, 9, { size: 6, font: 'body', align: 'right', color, shadow: false });
 }
 
+/** set when the canvas was cleared (resize): the next animation frame draws even without a game step */
+let redraw = true;
+
 // The page canvas has the screen's real resolution (size on page x devicePixelRatio).
 // The game always thinks in W x H. In 16-bit it really draws at W x H and the image is scaled up
 // in blocks, like a console; the other resolutions draw at that many lines (OPÇÕES › RESOLUÇÃO).
@@ -97,6 +100,7 @@ function resize(): void {
   const stretch = real / view.scale;
   const blocky = settings.resolution === '16bit' || Math.abs(stretch - Math.round(stretch)) < 0.01;
   shown().style.imageRendering = blocky ? 'pixelated' : '';
+  redraw = true; // changing the canvas size wiped it
   crt = null;
 }
 
@@ -365,14 +369,19 @@ async function start(): Promise<void> {
       acc -= STEP;
       stepped = true;
     }
-    begin();
-    app.draw();
-    if (settings.fps) {
-      refreshMeter.tick(now);
-      if (stepped) fpsMeter.tick(now);
-      drawFps();
+    if (settings.fps) refreshMeter.tick(now);
+    // no game step since the last draw (a monitor faster than 60 Hz): the frame on screen is still
+    // right, so don't draw it again. A resize clears the canvas, so it forces one draw.
+    if (stepped || redraw) {
+      redraw = false;
+      begin();
+      app.draw();
+      if (settings.fps) {
+        if (stepped) fpsMeter.tick(now);
+        drawFps();
+      }
+      present(now);
     }
-    present(now);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
