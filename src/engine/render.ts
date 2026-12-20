@@ -202,12 +202,20 @@ const SHADOW_SKEW = 1.1;
 /** opacity of each part (0 to 255): the silhouette and the blob around the feet, and the core under them */
 const SHADOW_SOFT = 150;
 const SHADOW_CORE = 255;
-let shadowCanvas: HTMLCanvasElement | null = null;
+/** jump shrink is rounded to steps of 1/SHADOW_STEPS, so a jump reuses a few dozen shadows */
+const SHADOW_STEPS = 50;
+/** most shadows kept (each is a 240×44 canvas, ~42 KB); the least recently used go first */
+const SHADOW_CACHE_MAX = 400;
+let shadowScratch: CanvasRenderingContext2D | null = null;
+const shadowCache = new Map<string, HTMLCanvasElement>();
+const fighterIds = new WeakMap<LoadedFighter, number>();
+let nextFighterId = 0;
 
 /**
  * Floor shadow: the fighter's own frame laid down backward (follows kicks, cape, falls),
  * a blob around the feet and a darker core right under them. All with hard
  * edges, in game pixels. Shrinks and fades during a jump. (x, y) is the floor point under the soles.
+ * Each shadow is built once (frame, facing, jump size) and then drawn from the cache.
  */
 export function drawFighterShadow(
   ctx: Ctx,
@@ -219,29 +227,67 @@ export function drawFighterShadow(
   o: ShadowOptions = {},
 ): void {
   const air = Math.max(0, o.air ?? 0);
-  const shrink = Math.max(0.45, 1 - air / 130);
+  const shrink = Math.round(Math.max(0.45, 1 - air / 130) * SHADOW_STEPS) / SHADOW_STEPS;
   const fade = Math.max(0.35, 1 - air / 110);
-  if (!shadowCanvas) {
-    shadowCanvas = document.createElement('canvas');
-    shadowCanvas.width = SHADOW_W;
-    shadowCanvas.height = SHADOW_H;
+  const pick = f.sheet ? sheetFrame(f.sheet, pose, o.t ?? 0, o.progress ?? 1) : null;
+
+  let id = fighterIds.get(f);
+  if (id === undefined) fighterIds.set(f, (id = nextFighterId++));
+  const key = `${id}|${pick?.frame ?? -1}|${pick?.squash ? 1 : 0}|${facing}|${shrink}`;
+  let shadow = shadowCache.get(key);
+  if (shadow) {
+    shadowCache.delete(key); // move to the end: most recently used
+  } else {
+    shadow = buildShadow(f, pick, facing, shrink);
+    if (shadowCache.size >= SHADOW_CACHE_MAX) shadowCache.delete(shadowCache.keys().next().value!);
   }
-  const s = shadowCanvas.getContext('2d', { willReadFrequently: true })!;
+  shadowCache.set(key, shadow);
+
+  ctx.save();
+  ctx.globalAlpha *= 0.62 * fade;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(shadow, Math.round(x) - SHADOW_X, Math.round(y) - SHADOW_Y);
+  ctx.restore();
+}
+
+/** Renders one shadow (pixel by pixel, on the CPU) into a canvas of its own. */
+function buildShadow(
+  f: LoadedFighter,
+  pick: { frame: number; squash: boolean } | null,
+  facing: 1 | -1,
+  shrink: number,
+): HTMLCanvasElement {
+  if (!shadowScratch) {
+    const c = document.createElement('canvas');
+    c.width = SHADOW_W;
+    c.height = SHADOW_H;
+    shadowScratch = c.getContext('2d', { willReadFrequently: true })!;
+  }
+  const s = shadowScratch;
   s.setTransform(1, 0, 0, 1, 0, 0);
   s.clearRect(0, 0, SHADOW_W, SHADOW_H);
 
-  if (f.sheet && f.sheetImage) {
+  if (f.sheet && f.sheetImage && pick) {
     const { sheet, sheetImage: img } = f;
-    const { frame, squash } = sheetFrame(sheet, pose, o.t ?? 0, o.progress ?? 1);
     const cw = img.width / sheet.cols;
     const ch = img.height / sheet.rows;
     const k = (f.spriteHeight / ch) * shrink;
-    const kv = k * (squash ? CROUCH_SQUASH : 1);
+    const kv = k * (pick.squash ? CROUCH_SQUASH : 1);
     s.save();
     s.translate(SHADOW_X, SHADOW_Y);
     // height becomes distance on the floor: the head goes back (up on screen) and sideways
     s.transform(facing * k, 0, -SHADOW_SKEW * SHADOW_SQUASH * kv, SHADOW_SQUASH * kv, 0, 0);
-    s.drawImage(img, (frame % sheet.cols) * cw, Math.floor(frame / sheet.cols) * ch, cw, ch, -cw / 2, -ch, cw, ch);
+    s.drawImage(
+      img,
+      (pick.frame % sheet.cols) * cw,
+      Math.floor(pick.frame / sheet.cols) * ch,
+      cw,
+      ch,
+      -cw / 2,
+      -ch,
+      cw,
+      ch,
+    );
     s.restore();
   }
 
@@ -263,13 +309,12 @@ export function drawFighterShadow(
       px[n + 3] = a;
     }
   }
-  s.putImageData(data, 0, 0);
-
-  ctx.save();
-  ctx.globalAlpha *= 0.62 * fade;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(shadowCanvas, Math.round(x) - SHADOW_X, Math.round(y) - SHADOW_Y);
-  ctx.restore();
+  // the kept copy has no willReadFrequently, so the browser can keep it on the GPU
+  const out = document.createElement('canvas');
+  out.width = SHADOW_W;
+  out.height = SHADOW_H;
+  out.getContext('2d')!.putImageData(data, 0, 0);
+  return out;
 }
 
 /**
