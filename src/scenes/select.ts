@@ -43,6 +43,10 @@ const FLOW_SKEW = 14;
 const FLOW_BORDER = 3;
 /** how many covers show on each side (the strip is endless: after the last comes the first) */
 const FLOW_REACH = 3;
+/** most canvas pixels per game pixel for the backgrounds (see drawShakenScene): fighter select's is
+ * 86% veiled, stage select shows the stage (its videos are at most ~3.3 per game pixel) */
+const BG_SCALE_FIGHTERS = 2;
+const BG_SCALE_STAGE = 4;
 /** stage name, at the bottom */
 const STAGE_TITLE_Y = 212;
 const STAGE_TITLE_SIZE = 28;
@@ -304,26 +308,32 @@ export class SelectScene implements Scene {
 
     // background: the dark stage, the 1P side tinted red and the 2P side blue, split diagonally
     // (all shaking like a tube TV)
-    drawShakenScene(ctx, this.t, 0, g => {
-      drawStage(g, stages[0], this.t);
-      g.fillStyle = 'rgba(4,3,8,0.86)';
-      g.fillRect(0, 0, W, H);
-      for (const p of [0, 1] as const) {
-        const tint = g.createLinearGradient(p === 0 ? 0 : W, 0, W / 2, 0);
-        tint.addColorStop(0, TINTS[p]);
-        tint.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = tint;
-        this.halfPath(g, p);
-        g.fill();
-      }
-      // light beam in the middle, behind the grid
-      const beam = g.createLinearGradient(W / 2 - 46, 0, W / 2 + 46, 0);
-      beam.addColorStop(0, 'rgba(147,197,253,0)');
-      beam.addColorStop(0.5, 'rgba(191,219,254,0.09)');
-      beam.addColorStop(1, 'rgba(147,197,253,0)');
-      g.fillStyle = beam;
-      g.fillRect(W / 2 - 46, 0, 92, H);
-    });
+    drawShakenScene(
+      ctx,
+      this.t,
+      0,
+      g => {
+        drawStage(g, stages[0], this.t);
+        g.fillStyle = 'rgba(4,3,8,0.86)';
+        g.fillRect(0, 0, W, H);
+        for (const p of [0, 1] as const) {
+          const tint = g.createLinearGradient(p === 0 ? 0 : W, 0, W / 2, 0);
+          tint.addColorStop(0, TINTS[p]);
+          tint.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = tint;
+          this.halfPath(g, p);
+          g.fill();
+        }
+        // light beam in the middle, behind the grid
+        const beam = g.createLinearGradient(W / 2 - 46, 0, W / 2 + 46, 0);
+        beam.addColorStop(0, 'rgba(147,197,253,0)');
+        beam.addColorStop(0.5, 'rgba(191,219,254,0.09)');
+        beam.addColorStop(1, 'rgba(147,197,253,0)');
+        g.fillStyle = beam;
+        g.fillRect(W / 2 - 46, 0, 92, H);
+      },
+      BG_SCALE_FIGHTERS,
+    );
 
     // giant faded name behind each teacher, cut at their midpoint
     for (const p of [0, 1] as const) {
@@ -686,20 +696,26 @@ export class SelectScene implements Scene {
       this.lastShown = shown ?? -1;
       this.shownT = 0;
     }
-    drawShakenScene(ctx, this.t, 1, g => {
-      this.drawLiveStage(g, stage);
-      g.fillStyle = 'rgba(0,0,0,0.25)';
-      g.fillRect(0, 0, W, H);
-      const dark = g.createLinearGradient(0, 0, 0, H);
-      dark.addColorStop(0, 'rgba(0,0,0,0.8)');
-      dark.addColorStop(0.2, 'rgba(0,0,0,0.1)');
-      dark.addColorStop(0.5, 'rgba(0,0,0,0.45)');
-      dark.addColorStop(0.68, 'rgba(0,0,0,0.15)');
-      dark.addColorStop(0.8, 'rgba(0,0,0,0.75)');
-      dark.addColorStop(1, 'rgba(0,0,0,0.95)');
-      g.fillStyle = dark;
-      g.fillRect(0, 0, W, H);
-    });
+    drawShakenScene(
+      ctx,
+      this.t,
+      1,
+      g => {
+        this.drawLiveStage(g, stage);
+        g.fillStyle = 'rgba(0,0,0,0.25)';
+        g.fillRect(0, 0, W, H);
+        const dark = g.createLinearGradient(0, 0, 0, H);
+        dark.addColorStop(0, 'rgba(0,0,0,0.8)');
+        dark.addColorStop(0.2, 'rgba(0,0,0,0.1)');
+        dark.addColorStop(0.5, 'rgba(0,0,0,0.45)');
+        dark.addColorStop(0.68, 'rgba(0,0,0,0.15)');
+        dark.addColorStop(0.8, 'rgba(0,0,0,0.75)');
+        dark.addColorStop(1, 'rgba(0,0,0,0.95)');
+        g.fillStyle = dark;
+        g.fillRect(0, 0, W, H);
+      },
+      BG_SCALE_STAGE,
+    );
     // stage change: a quick flash with TV noise
     const blink = Math.max(0, 1 - this.stageT / 8);
     if (random && this.stageRoll < 0 && this.t % 40 < 6) this.drawStatic(ctx, 0.5 * (1 - (this.t % 40) / 6));

@@ -403,8 +403,10 @@ export function drawArt(
   const bw = Math.ceil(w + pad * 2);
   const bh = Math.ceil(h + pad * 2);
 
-  // draws on separate layers at real resolution, so the effects and gradient affect only the art
-  const k = ctx.getTransform().a;
+  // draws on separate layers, so the effects and gradient affect only the art. The layers are no
+  // sharper than the art itself (its own pixels per game pixel): past that, they'd only cost time
+  const full = ctx.getTransform().a;
+  const k = Math.min(full, Math.max(1, img.height / h));
   const cw = Math.ceil(bw * k);
   const ch = Math.ceil(bh * k);
   const place = (g: CanvasRenderingContext2D): void => {
@@ -464,7 +466,7 @@ export function drawArt(
   }
 
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = k < full;
   if (shake === undefined) ctx.drawImage(g.canvas, 0, 0, cw, ch, left, top, cw / k, ch / k);
   else drawShaken(ctx, g.canvas, cw, ch, left, top, k, shake, layer);
   ctx.restore();
@@ -519,15 +521,27 @@ const sceneLayers: HTMLCanvasElement[] = [];
  * Draws the whole screen (whatever `draw` paints) on a separate layer and pastes it with the tube-TV shake,
  * the same as the teachers' art. `seed` separates the rhythms of different layers.
  */
-export function drawShakenScene(ctx: Ctx, t: number, seed: number, draw: (g: CanvasRenderingContext2D) => void): void {
-  const k = ctx.getTransform().a;
+/**
+ * `maxScale`: most canvas pixels per game pixel for the layer. A background has no more detail than
+ * its picture (the stage videos are ~2-3.3 per game pixel), so drawing it at 4K only costs time;
+ * below the screen's scale, the layer is scaled up smoothly. Text and UI keep the default (full).
+ */
+export function drawShakenScene(
+  ctx: Ctx,
+  t: number,
+  seed: number,
+  draw: (g: CanvasRenderingContext2D) => void,
+  maxScale = Infinity,
+): void {
+  const full = ctx.getTransform().a;
+  const k = Math.min(full, maxScale);
   const cw = Math.ceil(W * k);
   const ch = Math.ceil(H * k);
   const g = layerCanvas(sceneLayers, seed, cw, ch);
   g.setTransform(k, 0, 0, k, 0, 0);
   draw(g);
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = k < full;
   drawShaken(ctx, g.canvas, cw, ch, 0, 0, k, t, seed + 2);
   ctx.restore();
 }
