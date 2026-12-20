@@ -13,7 +13,7 @@ import { Crt } from './engine/crt.ts';
 import { Input } from './engine/input.ts';
 import { loadFonts } from './engine/fonts.ts';
 import { drawText, textWidth } from './engine/render.ts';
-import { drawSlant } from './engine/ui.ts';
+import { drawSlant, preloadButtonIcons } from './engine/ui.ts';
 import { onSettingsChange, renderScale, settings, updateSettings } from './engine/settings.ts';
 import { view } from './engine/view.ts';
 import { FightScene } from './scenes/fight.ts';
@@ -383,6 +383,7 @@ async function start(): Promise<void> {
   message(['CARREGANDO...']);
   let content: Content;
   try {
+    preloadButtonIcons();
     [content] = await Promise.all([loadContent(), loadFonts()]);
   } catch (err) {
     console.error(err);

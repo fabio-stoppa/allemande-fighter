@@ -12,6 +12,7 @@ import {
   drawFrameBack,
   drawFrameEdges,
   drawMenuTitle,
+  drawRichText,
   drawMenuVideo,
   drawShakenScene,
   drawSlant,
@@ -223,12 +224,10 @@ export class OptionsScene implements Scene {
       else this.drawVolume(ctx, y, settings[row], selected);
     });
 
-    const help = {
-      touch: '▲ ▼ escolhe · ◀ ▶ muda · chute volta',
-      pad: '↑ ↓ escolhe · ← → muda · A confirma · B volta',
-      keys: '↑ ↓ escolhe · ← → muda · soco confirma · chute volta',
-    }[controlsKind(this.game)];
-    drawText(ctx, help, W / 2, H - 22, { size: 6, font: 'body', color: '#71717a', shadow: false });
+    const help = this.game.touch
+      ? '▲ ▼ escolhe · ◀ ▶ muda · {K} volta'
+      : '↑ ↓ escolhe · ← → muda · {P} confirma · {K} volta';
+    drawRichText(ctx, help, W / 2, H - 22, { size: 6, color: '#71717a', shadow: false });
   }
 
   /** The controls panel (the same one that used to be on the title screen), in place of the list. */
@@ -239,12 +238,7 @@ export class OptionsScene implements Scene {
     drawFrameBack(ctx, box);
     drawFrameEdges(ctx, box);
     drawControlsPanel(ctx, top, controlsKind(this.game), false);
-    drawText(ctx, this.game.input.padCount ? 'A ou B volta' : 'soco ou chute volta', W / 2, H - 22, {
-      size: 6,
-      font: 'body',
-      color: '#71717a',
-      shadow: false,
-    });
+    drawRichText(ctx, '{P} ou {K} volta', W / 2, H - 22, { size: 6, color: '#71717a', shadow: false });
   }
 
   /** ◀ value ▶ in the value column, for the resolution; the arrows dim at the ends of the list. */

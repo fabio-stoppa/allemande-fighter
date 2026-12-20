@@ -1,7 +1,7 @@
 // Controls panel (keyboard, gamepad or touch), shown on the opening screen while it waits for START.
 import { W } from '../core/config.ts';
 import { drawText, textWidth } from '../engine/render.ts';
-import { drawKey, drawPanel, drawSlant } from '../engine/ui.ts';
+import { drawKey, drawPanel, drawRichText, drawSlant } from '../engine/ui.ts';
 import type { Game } from './scene.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -21,13 +21,11 @@ export const CONTROLS_PANEL_H = 72;
 export function drawControlsPanel(ctx: Ctx, y: number, kind: ControlsKind, framed = true): void {
   if (framed) drawPanel(ctx, 40, y, W - 80, CONTROLS_PANEL_H, 0.82, 'CONTROLES');
   if (kind === 'touch') {
-    drawText(ctx, 'Botões na tela: 3 socos e 3 chutes (fraco, médio, forte)', W / 2, y + 16, {
-      size: 7,
+    drawRichText(ctx, 'Botões na tela: 3 {P} e 3 {K} (fraco, médio, forte)', W / 2, y + 16, {
       color: '#e5e5e5',
       shadow: false,
-      font: 'body',
     });
-    drawText(ctx, 'ESP: tiro · BAIXO+ESP: gancho · LADO+ESP: giro · barra cheia: ESP+SOCO = MAX', W / 2, y + 30, {
+    drawRichText(ctx, 'ESP: tiro · BAIXO+ESP: gancho · LADO+ESP: giro · barra cheia: ESP+{P} = MAX', W / 2, y + 30, {
       size: 7,
       color: '#e5e5e5',
       shadow: false,
@@ -36,27 +34,25 @@ export function drawControlsPanel(ctx: Ctx, y: number, kind: ControlsKind, frame
   } else if (kind === 'pad') {
     controlsRow(ctx, 52, y + 14, 'LUTA', '#ef4444', [
       ['Analógico', 'mover'],
-      ['X Y RB', 'socos'],
-      ['A B RT', 'chutes'],
+      ['X Y RB', '{P}'],
+      ['A B RT', '{K}'],
       ['START', 'pausa'],
     ]);
     controlsRow(ctx, 52, y + 28, 'MAIS', '#38bdf8', [
       ['LB', 'agarra'],
       ['LT', 'especial'],
-      ['A', 'confirma'],
-      ['B', 'volta'],
     ]);
   } else {
     controlsRow(ctx, 52, y + 14, '1P', '#ef4444', [
       ['WASD', 'mover'],
-      ['R T Y', 'socos'],
-      ['F G H', 'chutes'],
+      ['R T Y', '{P}'],
+      ['F G H', '{K}'],
       ['Enter', 'start'],
     ]);
     controlsRow(ctx, 52, y + 28, '2P', '#38bdf8', [
       ['Setas', 'mover'],
-      ['4 5 6', 'socos'],
-      ['1 2 3', 'chutes'],
+      ['4 5 6', '{P}'],
+      ['1 2 3', '{K}'],
       ['Backspace', 'entra'],
     ]);
   }
@@ -66,9 +62,9 @@ export function drawControlsPanel(ctx: Ctx, y: number, kind: ControlsKind, frame
   drawText(ctx, 'ESPECIAIS', 52, y + 49, { size: 6, color: '#facc15', align: 'left', shadow: false });
   let kx = 116;
   const motions: [string[], string][] = [
-    [['↓', '↘', '→'], '+ SOCO'],
-    [['→', '↓', '↘'], '+ SOCO'],
-    [['↓', '↙', '←'], '+ CHUTE'],
+    [['↓', '↘', '→'], '+ {P}'],
+    [['→', '↓', '↘'], '+ {P}'],
+    [['↓', '↙', '←'], '+ {K}'],
   ];
   for (const [keys, button] of motions) {
     for (const k of keys) kx += drawKey(ctx, k, kx, y + 49) + 2;
@@ -76,13 +72,12 @@ export function drawControlsPanel(ctx: Ctx, y: number, kind: ControlsKind, frame
   }
   // crouching changes the attack (sweep, anti-air); up close, light punch + kick throws
   // full meter: the command done twice (↓ ↘ → ↓ ↘ → + punch...) is the MAX version
-  small(ctx, 'TRÁS defende · BAIXO agacha · FRACOS juntos agarra · MAX: comando 2x', 52, y + 62, '#a1a1aa');
+  small(ctx, 'TRÁS defende · BAIXO agacha · {P}+{K} fracos agarra · MAX: comando 2x', 52, y + 62, '#a1a1aa');
 }
 
-/** Small left-aligned text; returns the width. */
+/** Small left-aligned text ({P} and {K} become the punch and kick icons); returns the width. */
 function small(ctx: Ctx, text: string, x: number, y: number, color: string): number {
-  drawText(ctx, text, x, y, { size: 7, color, align: 'left', shadow: false, font: 'body' });
-  return textWidth(ctx, text, 7, 'body');
+  return drawRichText(ctx, text, x, y, { size: 7, color, align: 'left', shadow: false });
 }
 
 function controlsRow(ctx: Ctx, x: number, y: number, player: string, color: string, items: [string, string][]): void {

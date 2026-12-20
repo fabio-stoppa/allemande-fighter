@@ -40,6 +40,7 @@ import {
   drawFrameEdges,
   drawMenuCard,
   drawMenuTitle,
+  drawRichText,
   drawShakenScene,
   drawSlant,
   drawSlantPortrait,
@@ -82,6 +83,8 @@ const PAUSE_BLUR = 2.5;
 const PAUSE_ROW = 26;
 /** tag color of whoever paused (1P red, 2P blue, as in fighter select) */
 const PAUSE_COLORS = ['#ef4444', '#38bdf8'];
+/** Button hints at the bottom of the menus (small gray text with the punch/kick icons). */
+const HINT = { size: 6, color: '#71717a', shadow: false } as const;
 
 /** Hit strength from 0 (light) to 1 (heavy), from the damage, so the sound matches. */
 const power = (damage: number) => Math.max(0, Math.min(1, (damage - 4) / 10));
@@ -463,12 +466,8 @@ export class FightScene implements Scene {
         tagSide: 'left',
       });
     });
-    const help = this.game.touch
-      ? '▲ ▼ escolhe · soco confirma · chute volta'
-      : this.game.input.padCount
-        ? '↑ ↓ escolhe · A confirma · B volta'
-        : '↑ ↓ escolhe · soco confirma · chute ou Esc volta';
-    drawText(ctx, help, W / 2, H - 22, { size: 6, font: 'body', color: '#71717a', shadow: false });
+    const arrows = this.game.touch ? '▲ ▼' : '↑ ↓';
+    drawRichText(ctx, `${arrows} escolhe · {P} confirma · {K} volta`, W / 2, H - 22, HINT);
   }
 
   private onEvent(e: MatchEvent): void {

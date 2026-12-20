@@ -2,7 +2,9 @@
 import { sheetFrame } from '../core/animation.ts';
 import { H, W } from '../core/config.ts';
 import type { LoadedFighter } from '../content/loader.ts';
-import { drawFighterSprite, drawText, litImage, textWidth, type TextFont } from './render.ts';
+import kickUrl from '../assets/kick.svg?url';
+import punchUrl from '../assets/punch.svg?url';
+import { drawFighterSprite, drawText, litImage, textWidth, type TextFont, type TextOptions } from './render.ts';
 import { keepPlaying, videoReady } from './video.ts';
 import { view } from './view.ts';
 
@@ -782,10 +784,121 @@ export function drawPanel(ctx: Ctx, x: number, y: number, w: number, h: number, 
   }
 }
 
+// ---------- punch and kick icons ----------
+
+/**
+ * The game talks about buttons with two pixel-art icons (a glove and a boot) instead of key or
+ * gamepad names: the same on keyboard, gamepad and touch.
+ */
+export type ButtonIcon = 'punch' | 'kick';
+const ICON_URLS: Record<ButtonIcon, string> = { punch: punchUrl, kick: kickUrl };
+const iconImages: Partial<Record<ButtonIcon, HTMLImageElement>> = {};
+
+/** The icon, loaded on first use (the screen redraws every frame, so it appears as soon as it arrives). */
+function iconImage(kind: ButtonIcon): HTMLImageElement | null {
+  let img = iconImages[kind];
+  if (!img) {
+    img = new Image();
+    img.src = ICON_URLS[kind];
+    iconImages[kind] = img;
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+/** Starts loading the icons (main.ts calls it at startup, so the first hint already has them). */
+export function preloadButtonIcons(): void {
+  iconImage('punch');
+  iconImage('kick');
+}
+
+/** The icon with its left edge at x, centered on y. Returns the width. */
+export function drawButtonIcon(ctx: Ctx, kind: ButtonIcon, x: number, y: number, size = 9): number {
+  const img = iconImage(kind);
+  if (img) ctx.drawImage(img, x, y - size / 2, size, size);
+  return size;
+}
+
+const ICON_TOKENS: Record<string, ButtonIcon> = { '{P}': 'punch', '{K}': 'kick' };
+/** Arrow characters, drawn as shapes (the pixel fonts don't have them): the angle of each, in eighths of a turn. */
+const ARROWS: Record<string, number> = { '→': 0, '↘': 1, '↓': 2, '↙': 3, '←': 4, '↖': 5, '↑': 6, '↗': 7 };
+const TRIANGLES: Record<string, number> = { '▶': 0, '▼': 2, '◀': 4, '▲': 6 };
+const TOKEN = /(\{[PK]\}|[→↘↓↙←↖↑↗▶▼◀▲])/;
+
+/** An arrow (or a triangle) pointing at `eighths` × 45°, centered at (x, y). */
+function drawArrow(ctx: Ctx, x: number, y: number, size: number, eighths: number, color: string, head: boolean): void {
+  const r = size / 2;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate((eighths * Math.PI) / 4);
+  ctx.beginPath();
+  if (head) {
+    // a plain triangle (◀ ▶ ▲ ▼)
+    ctx.moveTo(r * 0.8, 0);
+    ctx.lineTo(-r * 0.6, -r * 0.75);
+    ctx.lineTo(-r * 0.6, r * 0.75);
+  } else {
+    // shaft and head
+    const t = Math.max(0.9, size * 0.14);
+    ctx.moveTo(r, 0);
+    ctx.lineTo(r * 0.1, -r * 0.8);
+    ctx.lineTo(r * 0.1, -t);
+    ctx.lineTo(-r, -t);
+    ctx.lineTo(-r, t);
+    ctx.lineTo(r * 0.1, t);
+    ctx.lineTo(r * 0.1, r * 0.8);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** The pieces of a drawRichText line (text, icons, arrows) and the width of each. */
+function richParts(ctx: Ctx, text: string, size: number, font: TextFont): { p: string; w: number }[] {
+  const icon = Math.round(size * 1.45);
+  const arrow = Math.round(size * 1.15);
+  return text
+    .split(TOKEN)
+    .filter(Boolean)
+    .map(p => ({
+      p,
+      w: ICON_TOKENS[p] ? icon : p in ARROWS || p in TRIANGLES ? arrow : textWidth(ctx, p, size, font),
+    }));
+}
+
+/** The width drawRichText would take. */
+export function richTextWidth(ctx: Ctx, text: string, size = 7, font: TextFont = 'body'): number {
+  return richParts(ctx, text, size, font).reduce((sum, p) => sum + p.w, 0);
+}
+
+/**
+ * A line of text with button icons and arrows in it: "{P}" is the punch icon, "{K}" the kick one,
+ * and the arrows (← ↘ ▲ ◀...) are drawn as shapes, e.g. "↑ ↓ escolhe · {P} confirma · {K} volta".
+ * Defaults to the small body font. Returns the width.
+ */
+export function drawRichText(ctx: Ctx, text: string, x: number, y: number, o: TextOptions = {}): number {
+  const size = o.size ?? 7;
+  const font = o.font ?? 'body';
+  const icon = Math.round(size * 1.45);
+  const arrow = Math.round(size * 1.15);
+  const color = typeof o.color === 'string' ? o.color : '#fff';
+  const parts = richParts(ctx, text, size, font);
+  const total = parts.reduce((sum, p) => sum + p.w, 0);
+  let cx = o.align === 'left' ? x : o.align === 'right' ? x - total : x - total / 2;
+  for (const { p, w } of parts) {
+    if (ICON_TOKENS[p]) drawButtonIcon(ctx, ICON_TOKENS[p], cx, y, icon);
+    else if (p in ARROWS) drawArrow(ctx, cx + w / 2, y, arrow * 0.85, ARROWS[p], color, false);
+    else if (p in TRIANGLES) drawArrow(ctx, cx + w / 2, y, arrow * 0.7, TRIANGLES[p], color, true);
+    else drawText(ctx, p, cx, y, { ...o, size, font, align: 'left' });
+    cx += w;
+  }
+  return total;
+}
+
 /** Key (e.g. [WASD]). Returns the width, to place the text beside it. */
 export function drawKey(ctx: Ctx, label: string, x: number, y: number, font: TextFont = 'body'): number {
   const size = font === 'body' ? 7 : 5;
-  const w = Math.max(9, textWidth(ctx, label, size, font) + 6);
+  const w = Math.max(9, richTextWidth(ctx, label, size, font) + 6);
   ctx.save();
   ctx.fillStyle = '#0a0a0a';
   ctx.beginPath();
@@ -798,7 +911,7 @@ export function drawKey(ctx: Ctx, label: string, x: number, y: number, font: Tex
   ctx.fillStyle = 'rgba(255,255,255,0.12)';
   ctx.fillRect(x + 1.5, y - 4.5, w - 3, 1);
   ctx.restore();
-  drawText(ctx, label, x + w / 2, y - 0.5, { size, color: '#fafafa', shadow: false, font });
+  drawRichText(ctx, label, x + w / 2, y - 0.5, { size, color: '#fafafa', shadow: false, font });
   return w;
 }
 
