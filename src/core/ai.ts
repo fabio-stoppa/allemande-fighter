@@ -1,6 +1,7 @@
 // Simple CPU: walks, attacks when close, sometimes blocks (crouching against low attacks),
 // knocks jumpers down with the crouching heavy punch, sweeps, throws and fires specials from afar.
 import { Controls } from './controls.ts';
+import { CHARGE } from './motion.ts';
 import type { Fighter } from './fighter.ts';
 import type { Match } from './match.ts';
 import type { AttackName, ButtonState } from './types.ts';
@@ -18,6 +19,7 @@ type Plan =
   | 'maxSpecial'
   | 'maxRising'
   | 'maxRush'
+  | 'charge'
   | 'throw'
   | AttackName
   | `c${AttackName}`;
@@ -94,9 +96,11 @@ export class CpuControls extends Controls {
       // sometimes the rising uppercut (if not on cooldown), otherwise the crouching heavy punch
       // 2 frames: the countdown below takes one this same frame, and the tap must still go out
       // with the meter full, sometimes the MAX uppercut (invincible all the way up)
+      // a charge teacher only has the uppercut if down was held long enough
+      const upReady = me.def.inputs !== 'charge' || me.motion.downCharged;
       if (this.random() < this.level * 0.7) {
-        if (me.meterFull && this.random() < 0.5) this.setPlan('maxRising', 2);
-        else this.setPlan(me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 2);
+        if (upReady && me.meterFull && this.random() < 0.5) this.setPlan('maxRising', 2);
+        else this.setPlan(upReady && me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 2);
       }
     }
     if (!opponent.airborne) this.antiAired = false;
@@ -121,8 +125,13 @@ export class CpuControls extends Controls {
     const a = me.def.attacks;
     const close = Math.max(a.lp.reach, a.lk.reach) + 14;
     const far = Math.max(a.hp.reach, a.hk.reach) + 10;
+    // a charge teacher fires the shot and the spin only after holding back (it charges crouching: ↙)
+    const charge = me.def.inputs === 'charge';
+    const sideReady = !charge || me.motion.backCharged;
+    // just finished charging: more eager to use it before it runs out
+    const eager = charge && sideReady ? 0.35 : 0;
     // meter full: spends it on a MAX special now and then (from afar the shot, at mid range the spin)
-    if (me.meterFull && r < 0.12 + this.level * 0.15) {
+    if (sideReady && me.meterFull && r < 0.12 + this.level * 0.15 + eager) {
       if (dist > 140) return this.setPlan('maxSpecial', 1);
       if (dist > close && dist < 130) return this.setPlan('maxRush', 1);
     }
@@ -141,11 +150,14 @@ export class CpuControls extends Controls {
       // at heavy-attack range (sometimes a sweep)
       const r2 = this.random();
       this.setPlan(r2 < 0.45 ? 'hk' : r2 < 0.75 ? 'hp' : 'chk', 1);
-    } else if (dist > 140 && me.cooldown === 0 && r < 0.3) {
+    } else if (sideReady && dist > 140 && me.cooldown === 0 && r < 0.3 + eager) {
       this.setPlan('special', 1);
-    } else if (dist > far && dist < 130 && me.cooldowns.rush === 0 && r < 0.42) {
+    } else if (sideReady && dist > far && dist < 130 && me.cooldowns.rush === 0 && r < 0.42 + eager) {
       // at mid range, comes in spinning
       this.setPlan('rush', 1);
+    } else if (!sideReady && dist > far && r < 0.4) {
+      // charge teacher: crouches holding back (also blocks low) to have the specials ready
+      this.setPlan('charge', CHARGE.frames + 2 + Math.floor(this.random() * 20));
     } else if (r < 0.78) {
       this.setPlan('approach', 18 + Math.floor(this.random() * 24));
     } else if (r < 0.86) {
@@ -165,6 +177,7 @@ export class CpuControls extends Controls {
       case 'block':
         return { [back]: true };
       case 'lowBlock':
+      case 'charge':
         return { [back]: true, down: true };
       case 'throw':
         return { lp: true, lk: true };

@@ -95,7 +95,7 @@ export interface AttackData {
  *   rising     = → ↓ ↘ + punch  (rises with an uppercut; invincible at the start; knocks down jumpers)
  *   rush       = ↓ ↙ ← + kick   (advances spinning and hits several times)
  * The effects (the shot, the trail, the whirlwind) are drawn by the game, not by the sprite.
- * With the meter full, the same command + punch AND kick together does the much stronger MAX version
+ * With the meter full, the double command (e.g. ↓ ↘ → ↓ ↘ → + punch) does the much stronger MAX version
  * (see MAX in config.ts); "maxName" names it (default: the name + " MAX").
  */
 export type SpecialKind = 'projectile' | 'rising' | 'rush';
@@ -184,6 +184,8 @@ export interface SheetData {
 }
 
 export type Build = 'slim' | 'normal' | 'big';
+export type InputStyle = 'motion' | 'charge';
+export const INPUT_STYLES: readonly InputStyle[] = ['motion', 'charge'];
 
 export interface FighterData {
   name: string;
@@ -198,6 +200,11 @@ export interface FighterData {
   /** optional: uses sheet.png instead of one image per pose */
   sheet?: SheetData;
   instrument: string;
+  /**
+   * how the specials come out: "motion" (↓ ↘ → + punch...) or "charge" (hold ← then → + punch,
+   * as Street Fighter's Guile). Default: "motion".
+   */
+  inputs: InputStyle;
   /** optional: short sobriquet shown under the name on the select screen */
   nickname?: string;
   height: number;

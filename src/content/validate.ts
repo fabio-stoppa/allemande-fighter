@@ -1,6 +1,6 @@
 // Checks the teacher and stage JSON files and returns a list of problems (in Portuguese, for the content authors).
 // Used by the tests (npm test) to catch errors before publishing.
-import { HIT_LEVELS, MOVES } from '../core/types.ts';
+import { HIT_LEVELS, INPUT_STYLES, MOVES } from '../core/types.ts';
 import { BUILD_WIDTH, EXTRA_IMAGES, HEIGHT_CM_RANGE, POSES, SHEET_FILE, STAGE_W_RANGE } from '../core/config.ts';
 
 const SOUND_KEYS = ['attack', 'special', 'hit', 'ko', 'win', 'select'];
@@ -48,6 +48,11 @@ export function validateFighter(data: unknown): string[] {
       `"build" precisa ser ${Object.keys(BUILD_WIDTH)
         .map(b => `"${b}"`)
         .join(', ')} (está: ${JSON.stringify(data.build)})`,
+    );
+  }
+  if (data.inputs !== undefined && !(INPUT_STYLES as readonly unknown[]).includes(data.inputs)) {
+    errors.push(
+      `"inputs" precisa ser ${INPUT_STYLES.map(i => `"${i}"`).join(' ou ')}: "motion" = meia-lua (↓ ↘ → + soco), "charge" = segurar (← segurado, depois → + soco) (está: ${JSON.stringify(data.inputs)})`,
     );
   }
   if (data.attacks !== undefined) {

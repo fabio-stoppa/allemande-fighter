@@ -95,8 +95,6 @@ export class Fighter {
   specialPower = 1;
   /** the current special is the MAX version (spent the full meter) */
   maxSpecial = false;
-  /** the current special came from the ESP button (then any attack button makes it MAX) */
-  private specialByButton = false;
   /** special meter, 0 to METER.max; carries over between rounds */
   meter = 0;
   /** how many times the spinning rush has already hit */
@@ -363,7 +361,6 @@ export class Fighter {
   private beginSpecial(kind: SpecialKind, power: number, max: boolean, arena?: Arena): void {
     this.specialKind = kind;
     this.specialPower = power;
-    this.specialByButton = this.controls.pressed('special');
     this.maxSpecial = max;
     this.attackHit = false;
     this.vx = 0;
@@ -374,22 +371,6 @@ export class Fighter {
       this.meter = 0;
       arena?.superStarted(this, this.specialName);
     }
-  }
-
-  /**
-   * Right after a special comes out, pressing the other button (kick after punch, punch after kick;
-   * any attack after ESP) with the meter full turns it into the MAX version: punch and kick rarely
-   * land on the exact same frame.
-   */
-  private upgradeToMax(arena: Arena): boolean {
-    if (this.maxSpecial || !this.meterFull || this.t > METER.window) return false;
-    const c = this.controls;
-    const other = this.specialByButton ? ATTACKS : this.specialKind === 'rush' ? PUNCHES : KICKS;
-    if (!c.pressedAny(other)) return false;
-    if (this.specialKind === 'projectile') this.startSpecial(this.specialSpeed, arena, true);
-    else if (this.specialKind === 'rising') this.startRising(this.specialPower, arena, true);
-    else this.startRush(this.specialPower, arena, true);
-    return true;
   }
 
   update(opponent: Fighter, arena: Arena): void {
@@ -460,7 +441,6 @@ export class Fighter {
   }
 
   private updateSpecial(opponent: Fighter, arena: Arena): void {
-    if (this.upgradeToMax(arena)) return;
     switch (this.specialKind) {
       case 'projectile': {
         const sp = this.def.special;
@@ -511,8 +491,9 @@ export class Fighter {
       return;
     }
 
-    // crouching to jump: still on the ground, can't do anything else
+    // crouching to jump: still on the ground, can only do a special (so [↓] ↑ + kick doesn't jump)
     if (this.state === 'jump' && !this.airborne) {
+      if (this.trySpecials(arena)) return;
       this.vx = 0;
       if (this.t >= JUMP_SQUAT) this.launch();
       return;
@@ -524,35 +505,7 @@ export class Fighter {
       return;
     }
 
-    // the specials; the button strength changes each one (speed, height, distance)
-    const punch = [...PUNCHES].reverse().find(b => c.pressed(b));
-    const kick = [...KICKS].reverse().find(b => c.pressed(b));
-    if (!this.airborne) {
-      const { rising, rush } = this.cooldowns;
-      // meter full + punch AND kick together: the MAX version (no cooldown: the meter pays for it)
-      if (this.meterFull && this.pressedPunchAndKick()) {
-        const p = punch ?? this.strongestHeld(PUNCHES);
-        const k = kick ?? this.strongestHeld(KICKS);
-        if (this.motion.dragonPunch()) return this.startRising(RISING_POWER[p], arena, true);
-        if (this.motion.quarterCircleForward()) return this.startSpecial(SPECIAL_SPEED[p], arena, true);
-        if (this.motion.quarterCircleBack()) return this.startRush(RUSH_LENGTH[k], arena, true);
-      }
-      // → ↓ ↘ before ↓ ↘ →: both end similarly
-      if (punch && rising === 0 && this.motion.dragonPunch()) return this.startRising(RISING_POWER[punch], arena);
-      if (punch && this.cooldown === 0 && this.motion.quarterCircleForward())
-        return this.startSpecial(SPECIAL_SPEED[punch]);
-      if (kick && rush === 0 && this.motion.quarterCircleBack()) return this.startRush(RUSH_LENGTH[kick], arena);
-      // ESP button (touch and CPU): alone = projectile, with ↓ = uppercut, with ← or → = spinning rush
-      // ESP + any attack button, with the meter full: the MAX version
-      if (c.pressed('special')) {
-        const max = this.meterFull && ATTACKS.some(b => c.held[b]);
-        if (c.held.down) {
-          if (max || rising === 0) return this.startRising(1, arena, max);
-        } else if (c.held.left || c.held.right) {
-          if (max || rush === 0) return this.startRush(1, arena, max);
-        } else if (max || this.cooldown === 0) return this.startSpecial(1, arena, max);
-      }
-    }
+    if (!this.airborne && this.trySpecials(arena)) return;
     // throw: light punch + light kick together, standing on the ground
     const lightPair = (c.pressed('lp') && c.held.lk) || (c.pressed('lk') && c.held.lp);
     if (lightPair && !this.airborne && !c.held.down) return this.startThrow();
@@ -585,15 +538,62 @@ export class Fighter {
     if (this.state !== next) this.setState(next);
   }
 
-  /** A punch and a kick together: one pressed now and the other pressed now or already held. */
-  private pressedPunchAndKick(): boolean {
-    const c = this.controls;
-    const held = (group: readonly AttackName[]) => group.some(b => c.held[b]);
-    return (c.pressedAny(PUNCHES) && held(KICKS)) || (c.pressedAny(KICKS) && held(PUNCHES));
+  /**
+   * The specials, on the ground. The button's strength changes each one (speed, height, distance).
+   * With the meter full, the double command does the MAX version (no cooldown: the meter pays):
+   *   motion: ↓ ↘ → ↓ ↘ → + punch (shot), + kick (uppercut); ↓ ↙ ← ↓ ↙ ← + kick (spin)
+   *   charge: [←] → ← → + punch (shot), + kick (spin); [↙] ↘ ↙ ↗ + kick (uppercut)
+   * The ESP button (touch and CPU): alone = shot, with ↓ = uppercut, with ← or → = spin;
+   * with an attack button held and the meter full, the MAX one. A charge teacher must charge for it too.
+   */
+  private trySpecials(arena: Arena): boolean {
+    const pick = this.pickSpecial();
+    if (!pick) return false;
+    const { kind, power, max } = pick;
+    if (kind === 'projectile') this.startSpecial(power, arena, max);
+    else if (kind === 'rising') this.startRising(power, arena, max);
+    else this.startRush(power, arena, max);
+    return true;
   }
 
-  private strongestHeld<B extends AttackName>(group: readonly B[]): B {
-    return [...group].reverse().find(b => this.controls.held[b]) ?? group[1];
+  /** Which special the buttons ask for now (null: none), with its strength. */
+  private pickSpecial(): { kind: SpecialKind; power: number; max: boolean } | null {
+    const c = this.controls;
+    const m = this.motion;
+    const punch = [...PUNCHES].reverse().find(b => c.pressed(b));
+    const kick = [...KICKS].reverse().find(b => c.pressed(b));
+    const full = this.meterFull;
+    const { rising, rush } = this.cooldowns;
+    const shot = this.cooldown === 0;
+    const charge = this.def.inputs === 'charge';
+    const projectile = (power: number, max = false) => ({ kind: 'projectile' as const, power, max });
+    const up = (power: number, max = false) => ({ kind: 'rising' as const, power, max });
+    const spin = (power: number, max = false) => ({ kind: 'rush' as const, power, max });
+    // the uppercut done with a kick: same strength as the matching punch
+    const kickPower = (k: (typeof KICKS)[number]) => RISING_POWER[PUNCHES[KICKS.indexOf(k)]];
+
+    if (charge) {
+      if (full && kick && m.chargeDownSuper()) return up(kickPower(kick), true);
+      if (full && punch && m.chargeBackSuper()) return projectile(SPECIAL_SPEED[punch], true);
+      if (full && kick && m.chargeBackSuper()) return spin(RUSH_LENGTH[kick], true);
+      if (kick && rising === 0 && m.chargeDownUp()) return up(kickPower(kick));
+      if (punch && shot && m.chargeBackForward()) return projectile(SPECIAL_SPEED[punch]);
+      if (kick && rush === 0 && m.chargeBackForward()) return spin(RUSH_LENGTH[kick]);
+    } else {
+      if (full && punch && m.doubleQuarterCircleForward()) return projectile(SPECIAL_SPEED[punch], true);
+      if (full && kick && m.doubleQuarterCircleForward()) return up(kickPower(kick), true);
+      if (full && kick && m.doubleQuarterCircleBack()) return spin(RUSH_LENGTH[kick], true);
+      // → ↓ ↘ before ↓ ↘ →: both end similarly
+      if (punch && rising === 0 && m.dragonPunch()) return up(RISING_POWER[punch]);
+      if (punch && shot && m.quarterCircleForward()) return projectile(SPECIAL_SPEED[punch]);
+      if (kick && rush === 0 && m.quarterCircleBack()) return spin(RUSH_LENGTH[kick]);
+    }
+
+    if (!c.pressed('special')) return null;
+    const max = full && ATTACKS.some(b => c.held[b]);
+    if (c.held.down) return (max || rising === 0) && (!charge || m.downCharged) ? up(1, max) : null;
+    if (c.held.left || c.held.right) return (max || rush === 0) && (!charge || m.backCharged) ? spin(1, max) : null;
+    return (max || shot) && (!charge || m.backCharged) ? projectile(1, max) : null;
   }
 
   /** Leaves the ground: the jump arc stays fixed until landing, as in Street Fighter. */

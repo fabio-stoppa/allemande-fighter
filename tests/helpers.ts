@@ -46,3 +46,12 @@ export function placeClose(match: Match, distance = 36): void {
 }
 
 export const types = (events: MatchEvent[]) => events.map(e => e.type);
+
+/** P1 (facing right) goes through `steps` (one frame each), then presses `press` on top of the last one. */
+export function motion(match: Match, steps: ButtonState[], press: ButtonState): MatchEvent[] {
+  for (const s of steps) run(match, 1, s);
+  return run(match, 1, { ...steps[steps.length - 1], ...press });
+}
+
+export const QCF: ButtonState[] = [{ down: true }, { down: true }, { down: true, right: true }, { right: true }];
+export const QCB: ButtonState[] = [{ down: true }, { down: true }, { down: true, left: true }, { left: true }];

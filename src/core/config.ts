@@ -143,6 +143,7 @@ export const DEFAULT_SHEET: SheetData = { cols: 4, rows: 4, fps: 8, feet: 0, fra
 export const DEFAULT_FIGHTER: FighterData = {
   name: '???',
   instrument: '',
+  inputs: 'motion',
   height: 80,
   width: 28,
   spriteHeight: 110,
@@ -246,13 +247,12 @@ export const RISING_POWER: Record<'lp' | 'mp' | 'hp', number> = { lp: 0.8, mp: 1
 export const RUSH_LENGTH: Record<'lk' | 'mk' | 'hk', number> = { lk: 0.7, mk: 1, hk: 1.3 };
 
 /**
- * Special meter: fills by fighting and, when full, the special command + punch AND kick together
- * spends it all on the MAX version. It carries over between rounds (as in Street Fighter).
+ * Special meter: fills by fighting and, when full, the double command (↓ ↘ → ↓ ↘ →, [←] → ← →...)
+ * spends it all on the MAX version (see trySpecials in fighter.ts). It carries over between rounds (as in Street Fighter).
  *   hit / block     meter per point of damage dealt: on a hit, on a blocked attack
  *   taken / guarded meter per point of damage taken or blocked (whoever is losing fills faster)
- *   window          frames to press the other button after a special came out, to make it MAX
  */
-export const METER = { max: 100, hit: 0.9, block: 0.45, taken: 0.6, guarded: 0.35, window: 3 } as const;
+export const METER = { max: 100, hit: 0.9, block: 0.45, taken: 0.6, guarded: 0.35 } as const;
 
 /**
  * How much stronger the MAX versions are. The fight freezes for "freeze" frames when one comes out.

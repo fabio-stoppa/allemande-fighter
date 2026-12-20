@@ -7,17 +7,10 @@ import { Controls } from '../src/core/controls.ts';
 import { INTRO_FRAMES, Match } from '../src/core/match.ts';
 import type { ButtonState } from '../src/core/types.ts';
 import { validateFighter } from '../src/content/validate.ts';
-import { fighter, fightingMatch, placeClose, run, tap, types } from './helpers.ts';
+import { fighter, fightingMatch, motion, placeClose, QCB, QCF, run, tap, types } from './helpers.ts';
 
-/** P1 (facing right) does a motion, then presses `press` (holding `hold` on that frame too). */
-function motion(match: Match, steps: ButtonState[], press: ButtonState) {
-  for (const s of steps) run(match, 1, s);
-  const last = steps[steps.length - 1];
-  return run(match, 1, { ...last, ...press });
-}
-const QCF = [{ down: true }, { down: true }, { down: true, right: true }, { right: true }];
-const DP = [{ right: true }, { right: true }, { down: true }, { down: true }, { down: true, right: true }];
-const QCB = [{ down: true }, { down: true }, { down: true, left: true }, { left: true }];
+const QCF2 = [...QCF, ...QCF];
+const QCB2 = [...QCB, ...QCB];
 
 /** Waits out the freeze of a MAX special. */
 const unfreeze = (match: Match) => run(match, MAX.freeze);
@@ -61,10 +54,10 @@ describe('special meter', () => {
 });
 
 describe('MAX projectile', () => {
-  it('↓ ↘ → + punch and kick, meter full: MAX version, spends the meter and freezes the fight', () => {
+  it('↓ ↘ → ↓ ↘ → + punch, meter full: MAX version, spends the meter and freezes the fight', () => {
     const { match, a } = fightingMatch();
     a.meter = METER.max;
-    const events = motion(match, QCF, { mp: true, mk: true });
+    const events = motion(match, QCF2, { mp: true });
     assert.equal(a.specialKind, 'projectile');
     assert.ok(a.maxSpecial);
     assert.equal(a.meter, 0);
@@ -76,7 +69,7 @@ describe('MAX projectile', () => {
   it('without a full meter, the same command is the normal projectile', () => {
     const { match, a } = fightingMatch();
     a.meter = METER.max - 1;
-    const events = motion(match, QCF, { mp: true, mk: true });
+    const events = motion(match, QCF2, { mp: true });
     assert.equal(a.specialKind, 'projectile');
     assert.ok(!a.maxSpecial);
     assert.ok(!types(events).includes('super'));
@@ -86,7 +79,7 @@ describe('MAX projectile', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match, 100);
     a.meter = METER.max;
-    motion(match, QCF, { hp: true, hk: true });
+    motion(match, QCF2, { hp: true });
     unfreeze(match);
     const events = run(match, 90);
     const hits = events.filter(e => e.type === 'hit');
@@ -101,7 +94,7 @@ describe('MAX projectile', () => {
   it('beats a normal projectile and keeps going', () => {
     const { match, a, b } = fightingMatch();
     a.meter = METER.max;
-    motion(match, QCF, { mp: true, mk: true });
+    motion(match, QCF2, { mp: true });
     unfreeze(match);
     run(match, 1, {}, { special: true });
     let clashed = false;
@@ -113,44 +106,25 @@ describe('MAX projectile', () => {
     assert.ok(b.hp === 100);
   });
 
-  it('pressing the kick right after the punch still makes it MAX', () => {
-    const { match, a } = fightingMatch();
-    a.meter = METER.max;
-    motion(match, QCF, { mp: true });
-    assert.ok(!a.maxSpecial);
-    const events = run(match, 1, { mp: true, mk: true });
-    assert.ok(a.maxSpecial);
-    assert.ok(types(events).includes('super'));
-  });
-
-  it('too late, it stays normal', () => {
-    const { match, a } = fightingMatch();
-    a.meter = METER.max;
-    motion(match, QCF, { mp: true });
-    run(match, METER.window, { mp: true });
-    run(match, 1, { mp: true, mk: true });
-    assert.ok(!a.maxSpecial);
-    assert.equal(a.meter, METER.max);
-  });
-
   it('ignores the cooldown (the meter pays for it)', () => {
     const { match, a } = fightingMatch();
     a.meter = METER.max;
     run(match, 1, { special: true });
-    run(match, 40);
-    assert.ok(a.cooldown > 0);
+    // the first shot has already hit (its hitstop would swallow the inputs)
+    run(match, 60);
+    assert.ok(a.cooldown > 0 && match.projectiles.length === 0);
     a.meter = METER.max;
-    motion(match, QCF, { mp: true, mk: true });
+    motion(match, QCF2, { mp: true });
     assert.ok(a.maxSpecial);
   });
 });
 
 describe('MAX uppercut and spin', () => {
-  it('the MAX uppercut deals much more and is invincible all the way up', () => {
+  it('↓ ↘ → ↓ ↘ → + kick: the MAX uppercut deals much more and is invincible all the way up', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match);
     a.meter = METER.max;
-    motion(match, DP, { mp: true, mk: true });
+    motion(match, QCF2, { mk: true });
     assert.equal(a.specialKind, 'rising');
     assert.ok(a.maxSpecial);
     unfreeze(match);
@@ -160,34 +134,17 @@ describe('MAX uppercut and spin', () => {
     assert.equal(b.hp, 100 - Math.round(a.def.rising.damage * MAX.rising.damage));
   });
 
-  it('the MAX spin hits more times', () => {
+  it('↓ ↙ ← ↓ ↙ ← + kick: the MAX spin hits more times', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match, 40);
     a.meter = METER.max;
-    motion(match, QCB, { mk: true, mp: true });
+    motion(match, QCB2, { mk: true });
     assert.equal(a.specialKind, 'rush');
     assert.ok(a.maxSpecial);
     unfreeze(match);
     const hits = run(match, 120).filter(e => e.type === 'hit').length;
     assert.equal(hits, a.def.rush.hits * MAX.rush.hits);
     assert.equal(b.hp, 100 - hits * Math.round(a.def.rush.damage * MAX.rush.damage));
-  });
-
-  it('the spin becomes MAX when the punch comes right after the kick', () => {
-    const { match, a } = fightingMatch();
-    a.meter = METER.max;
-    motion(match, QCB, { mk: true });
-    run(match, 1, { mk: true, lp: true });
-    assert.ok(a.maxSpecial);
-  });
-
-  it('the uppercut also accepts the kick right after', () => {
-    const { match, a } = fightingMatch();
-    a.meter = METER.max;
-    motion(match, DP, { hp: true });
-    run(match, 1, { hp: true, lk: true });
-    assert.ok(a.maxSpecial);
-    assert.equal(a.specialKind, 'rising');
   });
 });
 
@@ -202,14 +159,6 @@ describe('ESP button + attack (touch and CPU)', () => {
     assert.deepEqual(one({}), ['projectile', true]);
     assert.deepEqual(one({ down: true }), ['rising', true]);
     assert.deepEqual(one({ right: true }), ['rush', true]);
-  });
-
-  it('an attack button right after ESP also makes it MAX', () => {
-    const { match, a } = fightingMatch();
-    a.meter = METER.max;
-    tap(match, 0, 'special');
-    run(match, 1, { lk: true });
-    assert.ok(a.maxSpecial);
   });
 });
 
