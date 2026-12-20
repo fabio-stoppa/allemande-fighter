@@ -5,7 +5,7 @@ import '@fontsource/alfa-slab-one/400.css';
 import '@fontsource/anton/400.css';
 import pkg from '../package.json';
 import { H, W } from './core/config.ts';
-import { FpsMeter } from './core/fps.ts';
+import { FpsMeter, WindowAverage } from './core/fps.ts';
 import { loadContent, type Content } from './content/loader.ts';
 import { initAudio, playMusic } from './engine/audio.ts';
 import { onMenuSound } from './engine/sfx.ts';
@@ -45,6 +45,8 @@ function shown(): HTMLCanvasElement {
 const fpsMeter = new FpsMeter();
 /** how often the browser draws: the monitor's refresh rate, or less when drawing can't keep up */
 const refreshMeter = new FpsMeter();
+/** CPU time per drawn frame, in ms: game logic, drawing, and handing the frame to the screen (CRT upload) */
+const cpu = { logic: new WindowAverage(), draw: new WindowAverage(), screen: new WindowAverage() };
 
 // C toggles the filter (shortcut; also available on the options screen)
 addEventListener('keydown', e => {
@@ -55,6 +57,7 @@ addEventListener('keydown', e => {
     if (e.repeat) return;
     fpsMeter.reset();
     refreshMeter.reset();
+    for (const a of Object.values(cpu)) a.reset();
     updateSettings({ fps: !settings.fps });
   }
 });
@@ -69,10 +72,17 @@ function drawFps(): void {
   const color = fps >= 58 ? '#86efac' : fps >= 45 ? '#fde047' : '#fca5a5';
   const hz = refreshMeter.fps ? ` · ${Math.round(refreshMeter.fps)} Hz` : '';
   const label = fps ? `${Math.round(fps)} FPS · ${Math.round(worstMs)} ms${hz}` : '-- FPS';
-  const w = textWidth(ctx, label, 6, 'body') + 8;
+  // second line: where the CPU time goes, and the size actually drawn. If these add up to far less
+  // than a frame (16.7 ms) and the FPS is still low, the GPU is the one that can't keep up
+  const ms = (v: number) => v.toFixed(1);
+  const detail =
+    `lógica ${ms(cpu.logic.value)} · desenho ${ms(cpu.draw.value)} · tela ${ms(cpu.screen.value)} ms` +
+    ` · ${canvas.width}×${canvas.height}`;
+  const w = Math.max(textWidth(ctx, label, 6, 'body'), textWidth(ctx, detail, 6, 'body')) + 8;
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillRect(W - w - 3, 3, w, 11);
+  ctx.fillRect(W - w - 3, 3, w, 20);
   drawText(ctx, label, W - 7, 9, { size: 6, font: 'body', align: 'right', color, shadow: false });
+  drawText(ctx, detail, W - 7, 18, { size: 6, font: 'body', align: 'right', color: '#d4d4d8', shadow: false });
 }
 
 /** set when the canvas was cleared (resize): the next animation frame draws even without a game step */
@@ -362,6 +372,7 @@ async function start(): Promise<void> {
     acc += Math.min(now - last, 250);
     last = now;
     let stepped = false;
+    const t0 = performance.now();
     while (acc >= STEP) {
       input.menu = app.inMenu;
       input.update();
@@ -374,13 +385,21 @@ async function start(): Promise<void> {
     // right, so don't draw it again. A resize clears the canvas, so it forces one draw.
     if (stepped || redraw) {
       redraw = false;
+      const t1 = performance.now();
       begin();
       app.draw();
+      const t2 = performance.now();
       if (settings.fps) {
         if (stepped) fpsMeter.tick(now);
         drawFps();
       }
+      const t3 = performance.now();
       present(now);
+      if (settings.fps) {
+        cpu.logic.add(now, t1 - t0);
+        cpu.draw.add(now, t2 - t1);
+        cpu.screen.add(now, performance.now() - t3);
+      }
     }
     requestAnimationFrame(frame);
   };

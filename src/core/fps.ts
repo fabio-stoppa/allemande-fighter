@@ -39,3 +39,27 @@ export class FpsMeter {
     this.fps = this.worstMs = 0;
   }
 }
+
+/** Average of the values added over each FPS_WINDOW (e.g. ms spent drawing per frame). */
+export class WindowAverage {
+  /** average of the last finished window (0 until the first one ends) */
+  value = 0;
+  private start: number | null = null;
+  private sum = 0;
+  private count = 0;
+
+  add(now: number, v: number): void {
+    this.start ??= now;
+    this.sum += v;
+    this.count++;
+    if (now - this.start < FPS_WINDOW) return;
+    this.value = this.sum / this.count;
+    this.start = now;
+    this.sum = this.count = 0;
+  }
+
+  reset(): void {
+    this.start = null;
+    this.sum = this.count = this.value = 0;
+  }
+}

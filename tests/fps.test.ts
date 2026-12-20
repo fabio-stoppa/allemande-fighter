@@ -1,7 +1,7 @@
 // FPS counter: average over a window, worst frame gap, and reset.
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { FPS_WINDOW, FpsMeter } from '../src/core/fps.ts';
+import { FPS_WINDOW, FpsMeter, WindowAverage } from '../src/core/fps.ts';
 
 /** Feeds frames spaced by `gap` ms, starting at `from`; returns the last timestamp. */
 function feed(m: FpsMeter, count: number, gap: number, from = 0): number {
@@ -42,5 +42,20 @@ describe('FpsMeter', () => {
     m.tick(t + 5000); // a long pause while hidden must not count as a gap
     feed(m, 40, 16, t + 5000);
     assert.equal(m.worstMs, 16);
+  });
+});
+
+describe('WindowAverage', () => {
+  it('averages each window and keeps the last one', () => {
+    const a = new WindowAverage();
+    a.add(0, 2);
+    a.add(100, 4);
+    assert.equal(a.value, 0);
+    a.add(FPS_WINDOW, 6);
+    assert.equal(a.value, 4);
+    a.add(FPS_WINDOW + 10, 1);
+    assert.equal(a.value, 4);
+    a.reset();
+    assert.equal(a.value, 0);
   });
 });
