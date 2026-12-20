@@ -12,6 +12,8 @@ export interface GameInfo {
   pixelArt: boolean;
   /** música das telas de menu (título e seleção), relativa a public/ */
   music: string;
+  /** vídeo em loop no fundo do título e das opções, relativo a public/ (sem som), ex.: menu/background.mp4 */
+  menuVideo: string;
 }
 
 export interface LoadedFighter extends FighterData {
@@ -28,12 +30,15 @@ export interface LoadedFighter extends FighterData {
 export interface LoadedStage extends StageData {
   id: string;
   background: HTMLImageElement | null;
+  /** background.mp4: fundo animado (em loop, sem som); a imagem fica de reserva até o vídeo carregar */
+  backgroundVideo: HTMLVideoElement | null;
   musicAudio: HTMLAudioElement | null;
 }
 
 export interface Content {
   game: GameInfo;
   menuMusic: HTMLAudioElement | null;
+  menuVideo: HTMLVideoElement | null;
   fighters: LoadedFighter[];
   stages: LoadedStage[];
   /** falas gravadas do locutor (public/announcer/announcer.json) */
@@ -63,6 +68,27 @@ function loadAudio(src: string): HTMLAudioElement {
   const audio = new Audio(src);
   audio.preload = 'auto';
   return audio;
+}
+
+function loadVideo(src: string): HTMLVideoElement {
+  const video = document.createElement('video');
+  video.src = src;
+  video.muted = true; // sem som, o navegador deixa tocar sozinho
+  video.loop = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  return video;
+}
+
+/** Como loadVideo, mas espera saber se o arquivo existe: null se não existir ou não abrir. */
+function probeVideo(src: string): Promise<HTMLVideoElement | null> {
+  return new Promise(resolve => {
+    const video = loadVideo(src);
+    video.addEventListener('loadedmetadata', () => resolve(video), { once: true });
+    video.addEventListener('error', () => resolve(null), { once: true });
+    // navegador que não responde (economia de dados etc.): segue sem o vídeo, não trava o carregamento
+    setTimeout(() => resolve(null), 8000);
+  });
 }
 
 function check(errors: string[], file: string): void {
@@ -142,6 +168,7 @@ async function loadStage(id: string): Promise<LoadedStage> {
     ...def,
     id,
     background: (await loadImage(base + 'background.png')) ?? (await loadImage(base + 'background.jpg')),
+    backgroundVideo: await probeVideo(base + 'background.mp4'),
     musicAudio: def.music ? loadAudio(base + def.music) : null,
   };
 }
@@ -177,10 +204,11 @@ export async function loadContent(): Promise<Content> {
   const announcer = await loadAnnouncer();
   if (!fighters.length) throw new Error('fighters/index.json está vazio');
   if (!stages.length) throw new Error('stages/index.json está vazio');
-  const info = withDefaults(game, { title: 'ALLEMANDE FIGHTER', subtitle: '', pixelArt: true, music: '' });
+  const info = withDefaults(game, { title: 'ALLEMANDE FIGHTER', subtitle: '', pixelArt: true, music: '', menuVideo: '' });
   return {
     game: info,
     menuMusic: info.music ? loadAudio(info.music) : null,
+    menuVideo: info.menuVideo ? loadVideo(info.menuVideo) : null,
     fighters,
     stages,
     announcer,

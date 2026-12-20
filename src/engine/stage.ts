@@ -1,10 +1,11 @@
 // Cenário. É mais largo que a tela: a câmera segue os lutadores e o fundo rola para os lados.
-// Com background.png/.jpg, usa a imagem. Sem ela, desenha uma sala de ensaio
+// Com background.mp4, usa o vídeo (em loop); senão background.png/.jpg. Sem nenhum dos dois, desenha uma sala de ensaio
 // com as cores do stage.json: parede de tijolo, espuma acústica, letreiro neon,
 // amplificadores, bateria, chão de tábuas e holofotes coloridos.
 import { H, W } from '../core/config.ts';
 import { view } from './view.ts';
 import type { LoadedStage } from '../content/loader.ts';
+import { keepPlaying, videoReady } from './video.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -32,6 +33,57 @@ function lightsX(stage: LoadedStage): number[] {
   return Array.from({ length: n }, (_, i) => Math.round(((i + 0.5) * w) / n));
 }
 
+/** quanto a cor dominante do fundo cobre a imagem (0 = nada, 1 = cor chapada) */
+const BG_TINT = 0.35;
+
+type RGB = [number, number, number];
+const tints = new WeakMap<object, RGB>();
+let probe: CanvasRenderingContext2D | null = null;
+
+/**
+ * A cor que mais aparece na imagem: reduz para 32×18, agrupa as cores parecidas e tira a média
+ * do grupo mais pesado (cores vivas pesam mais que cinzas, para não dar um marrom apagado).
+ */
+function dominantColor(img: CanvasImageSource): RGB {
+  if (!probe) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 18;
+    probe = c.getContext('2d', { willReadFrequently: true })!;
+  }
+  probe.drawImage(img, 0, 0, 32, 18);
+  const d = probe.getImageData(0, 0, 32, 18).data;
+  const groups = new Map<number, { w: number; r: number; g: number; b: number }>();
+  let best = { w: 0, r: 0, g: 0, b: 0 };
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const max = Math.max(r, g, b);
+    const sat = max ? (max - Math.min(r, g, b)) / max : 0;
+    const w = 0.2 + sat * (max / 255);
+    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+    const grp = groups.get(key) ?? { w: 0, r: 0, g: 0, b: 0 };
+    grp.w += w;
+    grp.r += r * w;
+    grp.g += g * w;
+    grp.b += b * w;
+    groups.set(key, grp);
+    if (grp.w > best.w) best = grp;
+  }
+  return best.w ? [best.r / best.w, best.g / best.w, best.b / best.w] : [0, 0, 0];
+}
+
+/** Cobre o fundo com a cor dominante dele, medida uma vez só (num vídeo, no primeiro quadro). */
+function drawTint(ctx: Ctx, img: CanvasImageSource): void {
+  let t = tints.get(img);
+  if (!t) {
+    t = dominantColor(img);
+    tints.set(img, t);
+  }
+  const [r, g, b] = t.map(Math.round);
+  ctx.fillStyle = `rgba(${r},${g},${b},${BG_TINT})`;
+  ctx.fillRect(0, 0, W, H);
+}
+
 /**
  * @param camX quanto a câmera andou para a direita (0 até stage.width - 480).
  *             Sem ela, mostra o meio do cenário.
@@ -39,32 +91,29 @@ function lightsX(stage: LoadedStage): number[] {
 export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = cameraRange(stage) / 2): void {
   const range = cameraRange(stage);
   const along = range > 0 ? Math.min(1, Math.max(0, camX / range)) : 0.5;
-  const img = stage.background;
-  if (img) {
-    // altura da imagem = altura da tela; a sobra na largura é o quanto ela rola
-    let s = H / img.height;
-    if (img.width * s < W) s = W / img.width;
-    const w = img.width * s;
-    const h = img.height * s;
+  const video = stage.backgroundVideo;
+  if (video) keepPlaying(video);
+  // o vídeo, quando já tem imagem; até lá (ou sem vídeo), a imagem parada
+  const src = video && videoReady(video) ? { img: video, iw: video.videoWidth, ih: video.videoHeight } : stage.background ? { img: stage.background, iw: stage.background.width, ih: stage.background.height } : null;
+  if (src) {
+    // altura da imagem = altura da tela; a sobra na largura é o quanto ela rola. Se for estreita
+    // demais para o cenário inteiro (vídeo 16:9), aumenta até cobrir a largura e corta em cima
+    // (o chão fica rente à borda de baixo)
+    const s = Math.max(H / src.ih, Math.max(W, stage.width) / src.iw);
+    const w = src.iw * s;
+    const h = src.ih * s;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, -(w - W) * along, (H - h) / 2, w, h);
+    const x = -(w - W) * along;
+    ctx.drawImage(src.img, x, H - h, w, h);
+    // fundo tingido com a própria cor dominante: fica mais uniforme e os lutadores se destacam
+    drawTint(ctx, src.img);
     ctx.imageSmoothingEnabled = false;
-    // fundo mais escuro e cantos apagados: os lutadores ficam em destaque
-    ctx.fillStyle = 'rgba(6,3,14,0.42)';
-    ctx.fillRect(0, 0, W, H);
-    const v = ctx.createRadialGradient(W / 2, stage.floor - 50, 40, W / 2, stage.floor - 50, W * 0.7);
-    v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(1, 'rgba(0,0,0,0.45)');
-    ctx.fillStyle = v;
-    ctx.fillRect(0, 0, W, H);
   } else {
     const wallX = -(wallWidth(stage) - W) * along;
     ctx.drawImage(wallLayer(stage), wallX, 0, wallWidth(stage), H);
+    drawTint(ctx, wallLayer(stage));
     ctx.drawImage(floorLayer(stage), -camX, 0, stage.width, H);
-    // fundo mais escuro: os lutadores ficam em destaque
-    ctx.fillStyle = 'rgba(8,4,18,0.34)';
-    ctx.fillRect(0, 0, W, horizon(stage) + 14);
     ctx.save();
     ctx.translate(wallX, 0);
     drawNeon(ctx, stage, t, wallWidth(stage) / 2);

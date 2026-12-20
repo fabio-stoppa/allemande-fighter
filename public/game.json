@@ -2,5 +2,6 @@
   "title": "ALLEMANDE FIGHTER",
   "subtitle": "O torneio dos professores",
   "pixelArt": true,
-  "music": "menu-music.mp3"
+  "music": "menu/music.mp3",
+  "menuVideo": "menu/background.mp4"
 }

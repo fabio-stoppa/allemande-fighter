@@ -116,7 +116,8 @@ Os efeitos ficam **fora** dos sprites: o jogo anima cada um à parte (o tiro voa
 - **Pés encostados na borda de baixo**, centralizado na horizontal.
 - A altura na tela é controlada por `spriteHeight` no JSON.
 - Se as imagens forem pixel art, deixe `"pixelArt": true` em `public/game.json`. Se forem desenhos lisos, use `false`.
-- A música do menu (título e seleção) é o `"music"` de `public/game.json`, com o caminho a partir de `public/` (ex.: `"menu-music.mp3"`).
+- A música do menu (título e seleção) é o `"music"` de `public/game.json`, com o caminho a partir de `public/` (ex.: `"menu/music.mp3"`).
+- O vídeo de fundo da tela de título e das opções é o `"menuVideo"` (ex.: `"menu/background.mp4"`). Ele toca em loop, sem som; deixe `""` para fundo preto.
 
 **Dica para gerar com IA:** gere primeiro a `idle.png` a partir da foto. Depois, para cada pose, use essa imagem como referência e peça a mesma pessoa, com a mesma roupa e o mesmo estilo, só trocando a pose. Exemplo de pedido: *"pixel art estilo jogo de luta 16-bit, corpo inteiro, virado para a direita, fundo transparente, dando um soco"*. Gere tudo no mesmo tamanho.
 
@@ -336,6 +337,14 @@ Como nos jogos de luta de fliperama, o cenário é **mais largo que a tela**. A 
 - **Chão**: a linha onde os pés pisam fica em `floor` (240 no 1×, 480 no 2×). Do horizonte (uns 30 px acima disso) até embaixo, deixe o chão livre, sem objetos na frente.
 - Sem personagens e sem texto pequeno (fica ilegível na tela).
 - Cores um pouco mais escuras e menos saturadas que os lutadores, para eles se destacarem.
+
+### Fundo animado (`background.mp4`, opcional)
+
+Coloque um `background.mp4` na pasta do cenário e ele toca em loop no lugar da imagem (exemplo: `public/stages/taverna/`). Deixe o `background.png` junto: ele aparece até o vídeo carregar e serve de reserva se o vídeo falhar.
+
+- Vídeo 16:9 (ex.: 1600×900), **sem som** e com a **câmera parada**. Ele é ampliado até cobrir a largura do cenário (`width`) e encostado na borda de baixo, então um pedaço de cima é cortado.
+- Para o loop não dar pulo, deixe o vídeo ir e voltar (de trás para frente) com o ffmpeg:
+  `ffmpeg -i original.mp4 -filter_complex "[0:v]scale=1600:900,split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[out]" -map "[out]" -an -crf 23 -pix_fmt yuv420p -movflags +faststart background.mp4`
 
 Pedido de exemplo para gerar com IA: *"cenário de jogo de luta 16-bit pixel art, palco de uma escola de música, amplificadores, bateria, luzes coloridas, chão de madeira, sem personagens, vista lateral, panorama largo 1280×540, parte de cima escura"*.
 
