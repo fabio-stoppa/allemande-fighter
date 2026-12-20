@@ -170,6 +170,10 @@ export class Crt {
     const out = gl.canvas as HTMLCanvasElement;
     gl.viewport(0, 0, out.width, out.height);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    // blocky (nearest) for 16-bit and exact multiples; smooth when HD is stretched by an odd amount
+    const ratio = out.width / source.width;
+    const blocky = settings.pixels || Math.abs(ratio - Math.round(ratio)) < 0.01;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, blocky ? gl.NEAREST : gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
     gl.uniform2f(this.u.out, out.width, out.height);
     gl.uniform2f(this.u.game, W, H);

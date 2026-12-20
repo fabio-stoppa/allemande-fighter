@@ -23,12 +23,22 @@ import { IntroScene } from './scenes/intro.ts';
 import { SplashScene } from './scenes/splash.ts';
 import { StartScene } from './scenes/start.ts';
 
-// The page canvas shows the game through the tube-TV filter (crt.ts, WebGL).
-// The game itself draws on a hidden canvas, with plain 2D. Without WebGL, it draws directly on the page.
+// With the tube-TV filter on, the page shows a WebGL canvas (crt.ts) that runs the game's frame
+// through the filter. The game itself always draws on a 2D canvas; with the filter off, that canvas
+// is the one on the page, so nothing is copied to WebGL. Without WebGL, it's the only canvas.
 const screen = document.querySelector<HTMLCanvasElement>('#game')!;
 const crtFilter = Crt.create(screen);
 const canvas = crtFilter ? document.createElement('canvas') : screen;
+if (canvas !== screen) {
+  canvas.id = 'game-2d';
+  screen.after(canvas);
+}
 const ctx = canvas.getContext('2d')!;
+
+/** The canvas the page shows: the WebGL one only while the filter is on. */
+function shown(): HTMLCanvasElement {
+  return crtFilter && settings.crt ? screen : canvas;
+}
 
 // C toggles the filter (shortcut; also available on the options screen)
 addEventListener('keydown', e => {
@@ -37,24 +47,37 @@ addEventListener('keydown', e => {
 
 // The page canvas has the screen's real resolution (size on page x devicePixelRatio).
 // The game always thinks in W x H. In 16-bit it really draws at W x H and the image is scaled up
-// in blocks, like a console; in HD it draws directly at screen resolution.
+// in blocks, like a console; in HD it draws at screen resolution, up to MAX_HD_SCALE.
+/** HD draws at most 4 canvas pixels per game pixel (1920×1080): Canvas 2D at 4K can't keep 60 fps */
+const MAX_HD_SCALE = 4;
 function resize(): void {
-  const cssWidth = screen.getBoundingClientRect().width || W * 2;
+  if (canvas !== screen) {
+    screen.style.display = shown() === screen ? '' : 'none';
+    canvas.style.display = shown() === canvas ? '' : 'none';
+  }
+  const cssWidth = shown().getBoundingClientRect().width || W * 2;
   const real = Math.max(1, (cssWidth * (window.devicePixelRatio || 1)) / W);
-  view.scale = settings.pixels ? 1 : real;
+  // past the cap, the WebGL filter (or, without it, the browser) scales the frame up to the screen
+  view.scale = settings.pixels ? 1 : Math.min(real, MAX_HD_SCALE);
   canvas.width = Math.round(W * view.scale);
   canvas.height = Math.round(H * view.scale);
   if (screen !== canvas) {
     screen.width = Math.round(W * real);
     screen.height = Math.round(H * real);
   }
-  screen.style.imageRendering = settings.pixels ? 'pixelated' : '';
+  // blocky for 16-bit and for exact multiples (HD capped on a 4K screen: exactly 2×); smooth otherwise
+  const stretch = real / view.scale;
+  const blocky = settings.pixels || Math.abs(stretch - Math.round(stretch)) < 0.01;
+  shown().style.imageRendering = blocky ? 'pixelated' : '';
   crt = null;
 }
 
 /** Shows the drawn frame: through the WebGL filter or, without it, with simple scanlines on top. */
 function present(now: number): void {
-  if (crtFilter) return crtFilter.render(canvas, now);
+  if (crtFilter) {
+    if (settings.crt) crtFilter.render(canvas, now);
+    return; // filter off: the 2D canvas is already on the page
+  }
   if (!settings.crt) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(crtOverlay(), 0, 0);
@@ -86,7 +109,9 @@ function crtOverlay(): HTMLCanvasElement {
   return crt;
 }
 resize();
-new ResizeObserver(resize).observe(screen);
+const observer = new ResizeObserver(resize);
+observer.observe(screen);
+if (canvas !== screen) observer.observe(canvas);
 window.addEventListener('resize', resize); // browser zoom / monitor change
 onSettingsChange(resize);
 
