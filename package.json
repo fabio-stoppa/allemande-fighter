@@ -1,7 +1,7 @@
 {
   "name": "allemande-fighter",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.5.0",
   "type": "module",
   "description": "Jogo de luta retrô com os professores da escola de música",
   "engines": {
