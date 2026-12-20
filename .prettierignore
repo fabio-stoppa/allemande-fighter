@@ -1,0 +1,8 @@
+dist/
+coverage/
+node_modules/
+package-lock.json
+# content files are hand-formatted by the content authors (compact frame tables)
+public/
+# not part of this project
+.github/modernize/

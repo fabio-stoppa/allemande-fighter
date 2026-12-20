@@ -47,14 +47,31 @@ function faceRegion(f: LoadedFighter): Region | null {
     c.drawImage(r.img, r.sx, r.sy, r.sw, r.sh, 0, 0, w, h);
     const data = c.getImageData(0, 0, w, h).data;
     const solid = (x: number, y: number) => data[(y * w + x) * 4 + 3] > 40;
-    let top = -1, bottom = -1;
-    for (let y = 0; y < h && top < 0; y++) for (let x = 0; x < w; x++) if (solid(x, y)) { top = y; break; }
-    for (let y = h - 1; y >= 0 && bottom < 0; y--) for (let x = 0; x < w; x++) if (solid(x, y)) { bottom = y; break; }
+    let top = -1,
+      bottom = -1;
+    for (let y = 0; y < h && top < 0; y++)
+      for (let x = 0; x < w; x++)
+        if (solid(x, y)) {
+          top = y;
+          break;
+        }
+    for (let y = h - 1; y >= 0 && bottom < 0; y--)
+      for (let x = 0; x < w; x++)
+        if (solid(x, y)) {
+          bottom = y;
+          break;
+        }
     if (top >= 0) {
       const side = (bottom - top) * 0.3;
       // o centro da cabeça: média das colunas com pixels na faixa de cima
-      let sum = 0, count = 0;
-      for (let y = top; y < top + side * 0.6; y++) for (let x = 0; x < w; x++) if (solid(x, y)) { sum += x; count++; }
+      let sum = 0,
+        count = 0;
+      for (let y = top; y < top + side * 0.6; y++)
+        for (let x = 0; x < w; x++)
+          if (solid(x, y)) {
+            sum += x;
+            count++;
+          }
       const cx = count ? sum / count : w / 2;
       face = { img: r.img, sx: r.sx + cx - side / 2, sy: r.sy + top - side * 0.08, sw: side, sh: side };
     }
@@ -75,7 +92,15 @@ export interface PortraitOptions {
 }
 
 /** Retrato: a arte de corpo inteiro (art.png) recortada no hudFace; sem ela, o rosto recortado da pose parada; sem imagens, o boneco provisório. */
-export function drawPortrait(ctx: Ctx, f: LoadedFighter, x: number, y: number, w: number, h: number, o: PortraitOptions = {}): void {
+export function drawPortrait(
+  ctx: Ctx,
+  f: LoadedFighter,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  o: PortraitOptions = {},
+): void {
   const { mirror = false, pixelArt = true, border = 2, borderColor = '#facc15', imageOnly = false } = o;
   ctx.save();
   if (!imageOnly) {
@@ -170,7 +195,20 @@ export function drawSlant(ctx: Ctx, x: number, y: number, w: number, h: number, 
  * image: onde desenhar o retrato, se não for na própria caixa (maior, para a cabeça sair da tela
  * e o corte do arquivo ficar fora dela).
  */
-export function drawSlantPortrait(ctx: Ctx, f: LoadedFighter, x: number, y: number, w: number, h: number, skew: number, o: PortraitOptions & { stroke?: string; popOut?: number; image?: { x: number; y: number; w: number; h: number } } = {}): void {
+export function drawSlantPortrait(
+  ctx: Ctx,
+  f: LoadedFighter,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  skew: number,
+  o: PortraitOptions & {
+    stroke?: string;
+    popOut?: number;
+    image?: { x: number; y: number; w: number; h: number };
+  } = {},
+): void {
   const pop = o.popOut ?? 0;
   const img = o.image ?? { x, y, w, h };
   const lw = o.border ?? 1.5;
@@ -241,7 +279,7 @@ const silhouettes = new WeakMap<CanvasImageSource, Map<string, HTMLCanvasElement
 /** A arte pintada numa cor só (para a sombra colorida e o clarão). Guardada por imagem e cor. */
 function silhouette(img: HTMLImageElement, color: string): HTMLCanvasElement {
   let byColor = silhouettes.get(img);
-  if (!byColor) silhouettes.set(img, (byColor = new Map()));
+  if (!byColor) silhouettes.set(img, (byColor = new Map<string, HTMLCanvasElement>()));
   let c = byColor.get(color);
   if (!c) {
     c = document.createElement('canvas');
@@ -262,7 +300,7 @@ const glows = new WeakMap<CanvasImageSource, Map<string, { c: HTMLCanvasElement;
 /** A silhueta borrada (brilho em volta da figura), pronta uma vez por imagem e cor. */
 function glowOf(img: HTMLImageElement, color: string): { c: HTMLCanvasElement; pad: number } {
   let byColor = glows.get(img);
-  if (!byColor) glows.set(img, (byColor = new Map()));
+  if (!byColor) glows.set(img, (byColor = new Map<string, { c: HTMLCanvasElement; pad: number }>()));
   let out = byColor.get(color);
   if (!out) {
     const pad = Math.round(img.height * 0.05);
@@ -332,10 +370,28 @@ export interface ArtOptions {
  * A figura fica parada; o movimento fica na sombra colorida atrás dela.
  * Com `shake`, treme como imagem de TV de tubo. Devolve false se o professor não tem arte.
  */
-export function drawArt(ctx: Ctx, f: LoadedFighter, cx: number, bottom: number, height: number, o: ArtOptions = {}): boolean {
+export function drawArt(
+  ctx: Ctx,
+  f: LoadedFighter,
+  cx: number,
+  bottom: number,
+  height: number,
+  o: ArtOptions = {},
+): boolean {
   const img = f.images.art;
   if (!img) return false;
-  const { mirror = false, alpha = 1, echo, echoOffset = 6, glow = 0, sweep = -1, flash = 0, fadeFrom, shake, layer = 0 } = o;
+  const {
+    mirror = false,
+    alpha = 1,
+    echo,
+    echoOffset = 6,
+    glow = 0,
+    sweep = -1,
+    flash = 0,
+    fadeFrom,
+    shake,
+    layer = 0,
+  } = o;
   const h = height;
   const s = h / img.height;
   const w = img.width * s;
@@ -425,7 +481,17 @@ function hash(n: number): number {
  * para os lados, sem parar; de tempos em tempos vem um "solavanco" de sincronismo, que dá um
  * tranco na imagem inteira e arrasta uma faixa de linhas para o lado.
  */
-function drawShaken(ctx: Ctx, src: HTMLCanvasElement, cw: number, ch: number, left: number, top: number, k: number, t: number, seed: number): void {
+function drawShaken(
+  ctx: Ctx,
+  src: HTMLCanvasElement,
+  cw: number,
+  ch: number,
+  left: number,
+  top: number,
+  k: number,
+  t: number,
+  seed: number,
+): void {
   const PERIOD = 260; // ~4 s entre solavancos
   const local = t + seed * 130; // os dois lados não tremem juntos
   const cycle = Math.floor(local / PERIOD);
@@ -466,7 +532,12 @@ export function drawShakenScene(ctx: Ctx, t: number, seed: number, draw: (g: Can
 }
 
 /** Faixa horizontal de lado a lado com filetes coloridos em cima e embaixo (letreiros do locutor). */
-export function drawBand(ctx: Ctx, y: number, h: number, o: { color?: string; alpha?: number; reveal?: number } = {}): void {
+export function drawBand(
+  ctx: Ctx,
+  y: number,
+  h: number,
+  o: { color?: string; alpha?: number; reveal?: number } = {},
+): void {
   const { color = '#facc15', alpha = 0.72, reveal = 1 } = o;
   const hh = (h / 2) * reveal;
   ctx.save();
@@ -494,7 +565,11 @@ export function drawBand(ctx: Ctx, y: number, h: number, o: { color?: string; al
  * Toca enquanto alguma tela o desenha; quando ninguém desenha por um instante (a luta), pausa sozinho.
  * t: relógio em quadros, para os efeitos andarem.
  */
-export function drawMenuVideo(ctx: Ctx, video: HTMLVideoElement | null, o: { alpha?: number; veil?: number; t?: number } = {}): void {
+export function drawMenuVideo(
+  ctx: Ctx,
+  video: HTMLVideoElement | null,
+  o: { alpha?: number; veil?: number; t?: number } = {},
+): void {
   if (!video) return;
   const { alpha = 1, veil = 0.5, t = 0 } = o;
   keepPlaying(video);
@@ -647,7 +722,15 @@ export interface MenuCardOptions {
  * Item de menu no estilo das cartas da escolha de professores: carta inclinada escura; a escolhida
  * fica acesa, com a moldura pulsando e a etiqueta do jogador flutuando.
  */
-export function drawMenuCard(ctx: Ctx, label: string, cx: number, cy: number, selected: boolean, t: number, o: MenuCardOptions = {}): void {
+export function drawMenuCard(
+  ctx: Ctx,
+  label: string,
+  cx: number,
+  cy: number,
+  selected: boolean,
+  t: number,
+  o: MenuCardOptions = {},
+): void {
   const { w = 92, h = 20, tag = '1P', color = '#ef4444', tagSide = 'top' } = o;
   const skew = 8;
   const x = cx - w / 2;

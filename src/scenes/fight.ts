@@ -8,16 +8,41 @@ import { pauseMusic, playMusic, playSfx, stopMusic } from '../engine/audio.ts';
 import { announce, roundCall, silenceAnnouncer, type Call } from '../engine/announcer.ts';
 import { blip, boom, clang, confirmHit, energy, fightHit, guard, knockout, punch, swing } from '../engine/sfx.ts';
 import { hasSpinFrames } from '../core/animation.ts';
-import { drawFighterShadow, drawFighterSprite, drawProjectile, drawSpecialFx, drawText, textWidth, type SpecialFx } from '../engine/render.ts';
+import {
+  drawFighterShadow,
+  drawFighterSprite,
+  drawProjectile,
+  drawSpecialFx,
+  drawText,
+  textWidth,
+  type SpecialFx,
+} from '../engine/render.ts';
 import { cameraFor, drawStage } from '../engine/stage.ts';
 import { SLAB } from '../engine/fonts.ts';
 import { PALETTE } from '../engine/logo.ts';
-import { drawBand, drawFrameBack, drawFrameEdges, drawMenuCard, drawMenuTitle, drawShakenScene, drawSlant, drawSlantPortrait, slantPath } from '../engine/ui.ts';
+import {
+  drawBand,
+  drawFrameBack,
+  drawFrameEdges,
+  drawMenuCard,
+  drawMenuTitle,
+  drawShakenScene,
+  drawSlant,
+  drawSlantPortrait,
+  slantPath,
+} from '../engine/ui.ts';
 import { OptionsScene } from './options.ts';
 import type { Game, Scene } from './scene.ts';
 
 interface Particle {
-  x: number; y: number; vx: number; vy: number; size: number; color: string; life: number; maxLife: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
   /** queda por quadro (padrão 0,18; a poeira quase não cai) */
   gravity?: number;
   /** freio na horizontal (1 = sem freio) */
@@ -27,10 +52,28 @@ interface Particle {
   /** opacidade máxima */
   alpha?: number;
 }
-interface Ring { x: number; y: number; color: string; life: number; maxLife: number; size: number; kind?: 'ring' | 'star' }
+interface Ring {
+  x: number;
+  y: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  size: number;
+  kind?: 'ring' | 'star';
+}
 /** Uma posição antiga do lutador, para os rastros (imagens fantasma) dos especiais. */
-interface Ghost { x: number; y: number; pose: Pose; t: number; progress: number; facing: 1 | -1 }
-interface ComboShow { hits: number; life: number }
+interface Ghost {
+  x: number;
+  y: number;
+  pose: Pose;
+  t: number;
+  progress: number;
+  facing: 1 | -1;
+}
+interface ComboShow {
+  hits: number;
+  life: number;
+}
 type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
 
 // Menu de pausa (START ou Esc durante a luta)
@@ -75,7 +118,10 @@ const BAR_X = 6 + PORTRAIT_W + 4 - (9 - 6) * SLOPE - BAR_SKEW;
 const BAR_W = 216 - BAR_X;
 const METER_W = 104;
 const SIDE_COLORS = ['#ef4444', '#38bdf8'];
-const METER_COLORS = [['#60a5fa', '#2563eb'], ['#c084fc', '#7c3aed']];
+const METER_COLORS = [
+  ['#60a5fa', '#2563eb'],
+  ['#c084fc', '#7c3aed'],
+];
 const COMBO_LIFE = 70;
 /** combo a partir do qual aparece "COMBO MONSTRO!" (e o locutor grita) */
 const MONSTER_COMBO = 5;
@@ -117,7 +163,10 @@ export class FightScene implements Scene {
   private readonly cpu: CpuControls | null;
   private particles: Particle[] = [];
   private rings: Ring[] = [];
-  private comboShow: [ComboShow, ComboShow] = [{ hits: 0, life: 0 }, { hits: 0, life: 0 }];
+  private comboShow: [ComboShow, ComboShow] = [
+    { hits: 0, life: 0 },
+    { hits: 0, life: 0 },
+  ];
   /** clarão branco na tela toda (LUTEM!, K.O.) */
   private flash = 0;
   /** golpes seguidos de cada lado (sem o outro se recuperar) */
@@ -214,8 +263,13 @@ export class FightScene implements Scene {
   update(): void {
     if (this.paused) return this.updatePause();
     const m = this.match;
-    if (m.phase !== 'end' && !this.leaving && (this.game.input.anyPressed('start') || this.game.input.keyPressed('Escape'))) {
-      this.pausedBy = this.game.input.players[1].pressed('start') && !this.game.input.players[0].pressed('start') ? 1 : 0;
+    if (
+      m.phase !== 'end' &&
+      !this.leaving &&
+      (this.game.input.anyPressed('start') || this.game.input.keyPressed('Escape'))
+    ) {
+      this.pausedBy =
+        this.game.input.players[1].pressed('start') && !this.game.input.players[0].pressed('start') ? 1 : 0;
       return this.setPaused(true);
     }
     this.t++;
@@ -382,7 +436,11 @@ export class FightScene implements Scene {
     const top = box.y + h / 2 - ((PAUSE_ITEMS.length - 1) * PAUSE_ROW) / 2;
     PAUSE_ITEMS.forEach((item, i) => {
       drawMenuCard(ctx, PAUSE_LABELS[item], W / 2 + 6, top + i * PAUSE_ROW, i === this.pauseRow, this.pauseT, {
-        w: 120, h: 18, tag, color, tagSide: 'left',
+        w: 120,
+        h: 18,
+        tag,
+        color,
+        tagSide: 'left',
       });
     });
     const help = this.game.touch
@@ -398,7 +456,10 @@ export class FightScene implements Scene {
       case 'round':
         this.shownHp = [this.defs[0].stats.hp, this.defs[1].stats.hp];
         this.combo = [0, 0];
-        this.comboShow = [{ hits: 0, life: 0 }, { hits: 0, life: 0 }];
+        this.comboShow = [
+          { hits: 0, life: 0 },
+          { hits: 0, life: 0 },
+        ];
         this.camX = this.cameraTarget();
         break;
       case 'fight':
@@ -423,7 +484,8 @@ export class FightScene implements Scene {
         // a barra de vida de quem apanhou treme (golpe forte, mais)
         this.hudShake[e.target.side] = Math.max(this.hudShake[e.target.side], Math.min(7, 2 + e.damage * 0.35));
         // golpe forte: estrela de riscos, como nos fliperamas
-        if (e.damage >= 10) this.rings.push({ x: e.x, y, color: '#fff7d6', size: 30, life: 10, maxLife: 10, kind: 'star' });
+        if (e.damage >= 10)
+          this.rings.push({ x: e.x, y, color: '#fff7d6', size: 30, life: 10, maxLife: 10, kind: 'star' });
         playSfx(this.loaded(e.target).audio, 'hit', () => punch(power(e.damage)));
         const heavy = e.damage >= 10;
         this.rumble(e.target.side, heavy ? 0.7 : 0.35, heavy ? 160 : 90);
@@ -432,7 +494,8 @@ export class FightScene implements Scene {
         this.shake = Math.max(this.shake, heavy ? 6 : 3);
         // já estava apanhando: é combo
         const attacker = (1 - e.target.side) as 0 | 1;
-        this.combo[attacker] = this.combo[attacker] > 0 && ['hit', 'knockdown'].includes(e.target.state) ? this.combo[attacker] + 1 : 1;
+        this.combo[attacker] =
+          this.combo[attacker] > 0 && ['hit', 'knockdown'].includes(e.target.state) ? this.combo[attacker] + 1 : 1;
         const n = this.combo[attacker];
         // contador de combo no canto de quem bate, como nos jogos de hoje
         if (n >= 2) this.comboShow[attacker] = { hits: n, life: COMBO_LIFE };
@@ -469,7 +532,13 @@ export class FightScene implements Scene {
         playSfx(this.loaded(e.target).audio, 'ko', knockout);
         this.rumble(e.target.side, 1, 500);
         this.rumble((1 - e.target.side) as 0 | 1, 0.5, 300);
-        this.burst(e.target.x, this.floorY(e.target) - e.target.def.height / 2, ['#ef4444', '#facc15', '#ffffff'], 26, 4);
+        this.burst(
+          e.target.x,
+          this.floorY(e.target) - e.target.def.height / 2,
+          ['#ef4444', '#facc15', '#ffffff'],
+          26,
+          4,
+        );
         this.ring(e.target.x, this.floorY(e.target) - e.target.def.height / 2, '#fff', 40);
         this.shake = 11;
         this.flash = 0.8;
@@ -491,7 +560,8 @@ export class FightScene implements Scene {
       const s = speed * (0.4 + Math.random() * 0.8);
       const life = 14 + Math.random() * 14;
       this.particles.push({
-        x, y,
+        x,
+        y,
         vx: Math.cos(a) * s,
         vy: Math.sin(a) * s - 0.8,
         size: 1.5 + Math.random() * 2.5,
@@ -518,8 +588,12 @@ export class FightScene implements Scene {
         vy: -(0.15 + Math.random() * 0.5) * power,
         size: 1 + Math.random() * 2 * power,
         color: DUST_COLORS[i % DUST_COLORS.length],
-        life, maxLife: life,
-        gravity: 0.005, drag: 0.92, grow: 0.07, alpha: 0.4,
+        life,
+        maxLife: life,
+        gravity: 0.005,
+        drag: 0.92,
+        grow: 0.07,
+        alpha: 0.4,
       });
     }
   }
@@ -536,7 +610,7 @@ export class FightScene implements Scene {
       }
       if (f.state === 'getup' && was.state !== 'getup') this.dust(f.x, 6, 0, 0.7);
       // o giro levanta poeira atrás; a rasteira, onde o pé raspa o chão
-      if (f.rushing && this.t % 4 === 0) this.dust(f.x - f.facing * 10, 2, (-f.facing) as -1 | 1, 0.9);
+      if (f.rushing && this.t % 4 === 0) this.dust(f.x - f.facing * 10, 2, -f.facing as -1 | 1, 0.9);
       if (f.state === 'attack' && f.attackName === 'chk' && f.attack && f.t === f.attack.startup + 1) {
         this.dust(f.x + f.facing * f.attack.reach * 0.8, 10, f.facing, 1.2);
       }
@@ -557,7 +631,6 @@ export class FightScene implements Scene {
   private ring(x: number, y: number, color: string, size: number): void {
     this.rings.push({ x, y, color, size, life: 12, maxLife: 12 });
   }
-
 
   // ---------- desenho ----------
 
@@ -607,8 +680,14 @@ export class FightScene implements Scene {
     // sombras (diminuem quando o lutador pula), na linha das solas
     for (const f of m.fighters) {
       const def = this.loaded(f);
-      const sole = def.sheet && def.sheetImage ? def.sheet.feet * (def.spriteHeight / (def.sheetImage.height / def.sheet.rows)) : 0;
-      drawFighterShadow(ctx, def, f.pose, f.x, this.stage.floor + sole, this.shownFacing(f), { ...this.poseTiming(f), air: f.y });
+      const sole =
+        def.sheet && def.sheetImage
+          ? def.sheet.feet * (def.spriteHeight / (def.sheetImage.height / def.sheet.rows))
+          : 0;
+      drawFighterShadow(ctx, def, f.pose, f.x, this.stage.floor + sole, this.shownFacing(f), {
+        ...this.poseTiming(f),
+        air: f.y,
+      });
     }
 
     // quem foi nocauteado fica atrás do letreiro; quem está de pé, na frente
@@ -702,7 +781,10 @@ export class FightScene implements Scene {
     return { k, z, fx, fy, ax, ay };
   }
 
-  private applyZoom(ctx: CanvasRenderingContext2D, zoom: { z: number; fx: number; fy: number; ax: number; ay: number }): void {
+  private applyZoom(
+    ctx: CanvasRenderingContext2D,
+    zoom: { z: number; fx: number; fy: number; ax: number; ay: number },
+  ): void {
     ctx.translate(zoom.ax, zoom.ay);
     ctx.scale(zoom.z, zoom.z);
     ctx.translate(-zoom.fx, -zoom.fy);
@@ -779,8 +861,9 @@ export class FightScene implements Scene {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (let y = 0; y < c.height; y += band) {
       const v = y / c.height;
-      const dx = Math.sin(v * Math.PI * 5 + this.t * 0.1) * VICTORY_WOBBLE * px * k
-        + Math.sin(v * Math.PI * 17 - this.t * 0.23) * VICTORY_WOBBLE * 0.35 * px * k;
+      const dx =
+        Math.sin(v * Math.PI * 5 + this.t * 0.1) * VICTORY_WOBBLE * px * k +
+        Math.sin(v * Math.PI * 17 - this.t * 0.23) * VICTORY_WOBBLE * 0.35 * px * k;
       ctx.drawImage(buf, 0, y, c.width, band, Math.round(dx), y, c.width, band);
     }
     ctx.restore();
@@ -832,7 +915,9 @@ export class FightScene implements Scene {
       const g = trail[k * GHOST_STEP];
       if (!g) continue;
       drawFighterSprite(ctx, this.loaded(f), g.pose, g.x, g.y, g.facing, {
-        t: g.t, progress: g.progress, pixelArt,
+        t: g.t,
+        progress: g.progress,
+        pixelArt,
         alpha: 0.42 * (1 - (k - 1) / GHOSTS),
         filter: `brightness(1.4) drop-shadow(0 0 3px ${color})`,
       });
@@ -891,14 +976,24 @@ export class FightScene implements Scene {
       // tremida de quem apanhou: retrato, barra, nome e rounds (a carga do especial fica parada)
       const shake = this.hudShake[i];
       ctx.save();
-      if (shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * shake));
+      if (shake > 0)
+        ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * shake));
 
       // retrato inclinado (o da direita olha para o centro)
       // a moldura começa PORTRAIT_POP mais abaixo e a cabeça sai por cima dela
       const panelH = PORTRAIT + 6 - PORTRAIT_POP;
-      softShadow(ctx, () => drawSlant(ctx, X(2, PORTRAIT_W + 8), 3 + PORTRAIT_POP, PORTRAIT_W + 8, panelH, { skew: sk(panelH * SLOPE), fill: 'rgba(0,0,0,0.65)' }));
+      softShadow(ctx, () =>
+        drawSlant(ctx, X(2, PORTRAIT_W + 8), 3 + PORTRAIT_POP, PORTRAIT_W + 8, panelH, {
+          skew: sk(panelH * SLOPE),
+          fill: 'rgba(0,0,0,0.65)',
+        }),
+      );
       drawSlantPortrait(ctx, def, X(6, PORTRAIT_W), 6, PORTRAIT_W, PORTRAIT, sk(PORTRAIT_SKEW), {
-        mirror: !left, pixelArt, stroke: '#facc15', border: 1.5, popOut: PORTRAIT_POP,
+        mirror: !left,
+        pixelArt,
+        stroke: '#facc15',
+        border: 1.5,
+        popOut: PORTRAIT_POP,
         // mesmo tamanho da moldura, deslocado PORTRAIT_SHIFT para o centro da tela
         image: { x: X(6 + PORTRAIT_SHIFT, PORTRAIT_W), y: 6, w: PORTRAIT_W, h: PORTRAIT },
       });
@@ -919,7 +1014,10 @@ export class FightScene implements Scene {
       const tagX = left ? tx + 3 : tx + tabW - 3 - tagW;
       drawSlant(ctx, tagX, by + BAR_H + 4, tagW, 7, { skew: sk(-2), fill: SIDE_COLORS[i] });
       drawText(ctx, tag, tagX + tagW / 2, by + BAR_H + 7.5, { size: 5, shadow: false });
-      drawText(ctx, name, left ? tagX + tagW + 5 : tagX - 5, by + BAR_H + 7.5, { size: 7, align: left ? 'left' : 'right' });
+      drawText(ctx, name, left ? tagX + tagW + 5 : tagX - 5, by + BAR_H + 7.5, {
+        size: 7,
+        align: left ? 'left' : 'right',
+      });
 
       // rounds ganhos: losangos do lado do relógio
       for (let r = 0; r < m.roundsToWin; r++) {
@@ -949,11 +1047,15 @@ export class FightScene implements Scene {
       ctx.closePath();
     };
     ctx.save();
-    softShadow(ctx, () => {
-      shield(0);
-      ctx.fillStyle = PALETTE.wine;
-      ctx.fill();
-    }, 4);
+    softShadow(
+      ctx,
+      () => {
+        shield(0);
+        ctx.fillStyle = PALETTE.wine;
+        ctx.fill();
+      },
+      4,
+    );
     shield(1.5);
     const g = ctx.createLinearGradient(0, 5, 0, 36);
     g.addColorStop(0, blink ? '#f87171' : '#e0303f');
@@ -991,11 +1093,15 @@ export class FightScene implements Scene {
     const danger = f.hp / f.maxHp <= 0.25;
 
     // placa escura atrás (como a dos retratos), com sombra macia e larga
-    softShadow(ctx, () => {
-      slantPath(ctx, x - 5, y - 4, BAR_W + 10, BAR_H + 8, skew * (BAR_H + 8) / BAR_H);
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.fill();
-    }, 5);
+    softShadow(
+      ctx,
+      () => {
+        slantPath(ctx, x - 5, y - 4, BAR_W + 10, BAR_H + 8, (skew * (BAR_H + 8)) / BAR_H);
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fill();
+      },
+      5,
+    );
     // moldura escura por fora
     slantPath(ctx, x - 2, y - 2, BAR_W + 4, BAR_H + 4, skew);
     ctx.fillStyle = '#000';
@@ -1011,7 +1117,7 @@ export class FightScene implements Scene {
     ctx.fillRect(x - 10, y, BAR_W + 20, BAR_H);
     // dano recente (vai sumindo devagar); a barra é mais larga que a caixa por causa da inclinação
     const over = BAR_SKEW;
-    const fill = (w: number) => (left ? [x + BAR_W - w, w + over] : [x - over, w + over]) as [number, number];
+    const fill = (w: number) => (left ? [x + BAR_W - w, w + over] : [x - over, w + over]);
     if (shown > real) {
       const [sx, sw] = fill(shown);
       ctx.fillStyle = f.flash > 0 ? '#fff' : '#ef4444';
@@ -1069,7 +1175,7 @@ export class FightScene implements Scene {
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
       const dir = left ? 1 : -1;
       for (let k = -1; k < METER_W / 10 + 1; k++) {
-        const ax = x + ((k * 10 + dir * this.t * 0.6) % (METER_W + 10) + METER_W + 10) % (METER_W + 10) - 5;
+        const ax = x + ((((k * 10 + dir * this.t * 0.6) % (METER_W + 10)) + METER_W + 10) % (METER_W + 10)) - 5;
         ctx.beginPath();
         ctx.moveTo(ax, y);
         ctx.lineTo(ax + 3 * dir, y + h / 2);
@@ -1125,8 +1231,18 @@ export class FightScene implements Scene {
       drawText(ctx, String(c.hits), 0, 0, { size: 18, color: num, outline: '#111', align: left ? 'left' : 'right' });
       ctx.restore();
       const digits = textWidth(ctx, String(c.hits), 18) + 4;
-      drawText(ctx, 'HITS', left ? nx + digits : nx - digits, y + 3, { size: 8, color: '#fff', align: left ? 'left' : 'right' });
-      if (c.hits >= MONSTER_COMBO) drawText(ctx, 'COMBO MONSTRO!', nx, y + 13, { size: 7, color: '#facc15', align: left ? 'left' : 'right', font: 'body' });
+      drawText(ctx, 'HITS', left ? nx + digits : nx - digits, y + 3, {
+        size: 8,
+        color: '#fff',
+        align: left ? 'left' : 'right',
+      });
+      if (c.hits >= MONSTER_COMBO)
+        drawText(ctx, 'COMBO MONSTRO!', nx, y + 13, {
+          size: 7,
+          color: '#facc15',
+          align: left ? 'left' : 'right',
+          font: 'body',
+        });
       ctx.restore();
     });
   }
@@ -1146,7 +1262,8 @@ export class FightScene implements Scene {
       const w = m.roundWinner;
       return { text: w && w.hp >= w.maxHp ? 'PERFEITO!' : text, kind: 'winner' };
     }
-    if (m.phase === 'end' && m.matchWinner) return { text: `${m.matchWinner.def.name.toUpperCase()} VENCEU!`, kind: 'end' };
+    if (m.phase === 'end' && m.matchWinner)
+      return { text: `${m.matchWinner.def.name.toUpperCase()} VENCEU!`, kind: 'end' };
     return { text: '', kind: 'round' };
   }
 
@@ -1191,9 +1308,7 @@ export class FightScene implements Scene {
         calls.push({ clip: clips.lutem });
         break;
       case 'ko':
-        calls.push(m.roundEndReason === 'ko'
-          ? { clip: clips.nocaute, big: true }
-          : { clip: clips.tempo });
+        calls.push(m.roundEndReason === 'ko' ? { clip: clips.nocaute, big: true } : { clip: clips.tempo });
         break;
       case 'winner': {
         const w = m.roundWinner;
@@ -1252,7 +1367,8 @@ export class FightScene implements Scene {
       drawText(ctx, quote, cx, H / 2 + 12, { size: quoteSize, font: 'body' });
       const prompt = 'SOCO PARA CONTINUAR';
       const promptSize = Math.min(7, (7 * room) / textWidth(ctx, prompt, 7));
-      if (m.phaseT > 40 && Math.floor(m.phaseT / 24) % 2 === 0) drawText(ctx, prompt, cx, H / 2 + 30, { size: promptSize, color: '#facc15' });
+      if (m.phaseT > 40 && Math.floor(m.phaseT / 24) % 2 === 0)
+        drawText(ctx, prompt, cx, H / 2 + 30, { size: promptSize, color: '#facc15' });
     }
 
     // entra grande e encolhe, como nos fliperamas

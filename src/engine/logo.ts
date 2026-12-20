@@ -203,7 +203,11 @@ const CLEF_BALL = { x: -4.8, y: 40, r: 4.6 };
 const CLEF_SCALE = 1.3;
 const CLEF_Y = -4;
 
-interface StrokePoint { x: number; y: number; w: number }
+interface StrokePoint {
+  x: number;
+  y: number;
+  w: number;
+}
 
 let clefPoints: StrokePoint[] | null = null;
 function clefStroke(): StrokePoint[] {
@@ -218,7 +222,11 @@ function clefStroke(): StrokePoint[] {
       const x = v * v * v * x0 + 3 * v * v * u * x1 + 3 * v * u * u * x2 + u * u * u * x3;
       const y = v * v * v * y0 + 3 * v * v * u * y1 + 3 * v * u * u * y2 + u * u * u * y3;
       const e = u * u * (3 - 2 * u);
-      pts.push({ x: x * CLEF_SCALE, y: y * CLEF_SCALE + CLEF_Y, w: (seg.w[0] + (seg.w[1] - seg.w[0]) * e) * CLEF_SCALE });
+      pts.push({
+        x: x * CLEF_SCALE,
+        y: y * CLEF_SCALE + CLEF_Y,
+        w: (seg.w[0] + (seg.w[1] - seg.w[0]) * e) * CLEF_SCALE,
+      });
     }
   }
   clefPoints = pts;
@@ -405,7 +413,11 @@ function drawFighter(ctx: Ctx, p: number, t: number): void {
   // riscos de velocidade atrás das letras
   const w = ctx.measureText(text).width;
   ctx.fillStyle = PALETTE.red;
-  for (const [dy, len, off] of [[-12, 0.5, -0.62], [8, 0.42, 0.64], [16, 0.3, -0.58]] as const) {
+  for (const [dy, len, off] of [
+    [-12, 0.5, -0.62],
+    [8, 0.42, 0.64],
+    [16, 0.3, -0.58],
+  ] as const) {
     const lw = w * len;
     const x0 = off < 0 ? -w / 2 - 8 - lw * 0.4 : w / 2 + 8 - lw * 0.6;
     ctx.fillRect(x0, dy, lw, 2.2);

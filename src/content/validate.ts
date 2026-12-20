@@ -21,24 +21,32 @@ function checkNumbers(obj: unknown, fields: string[], where: string, errors: str
   for (const f of fields) {
     const v = obj[f];
     if (v === undefined) continue;
-    if (!isNum(v) || v < 0 || (!allowZero && v === 0)) errors.push(`${where}.${f} precisa ser um número maior que zero (está: ${JSON.stringify(v)})`);
+    if (!isNum(v) || v < 0 || (!allowZero && v === 0))
+      errors.push(`${where}.${f} precisa ser um número maior que zero (está: ${JSON.stringify(v)})`);
   }
 }
 
 export function validateFighter(data: unknown): string[] {
   const errors: string[] = [];
   if (!isObj(data)) return ['fighter.json precisa ser um objeto { ... }'];
-  if (typeof data.name !== 'string' || !data.name.trim()) errors.push('"name" é obrigatório (o nome que aparece no jogo)');
+  if (typeof data.name !== 'string' || !data.name.trim())
+    errors.push('"name" é obrigatório (o nome que aparece no jogo)');
   checkNumbers(data, ['height', 'width', 'spriteHeight'], 'fighter', errors);
   checkNumbers(data.stats, ['hp', 'speed', 'jump'], 'stats', errors);
   if (data.heightCm !== undefined) {
     const [min, max] = HEIGHT_CM_RANGE;
     if (!isNum(data.heightCm) || data.heightCm < min || data.heightCm > max) {
-      errors.push(`"heightCm" é a altura em centímetros, entre ${min} e ${max} (está: ${JSON.stringify(data.heightCm)})`);
+      errors.push(
+        `"heightCm" é a altura em centímetros, entre ${min} e ${max} (está: ${JSON.stringify(data.heightCm)})`,
+      );
     }
   }
   if (data.build !== undefined && !Object.keys(BUILD_WIDTH).includes(data.build as string)) {
-    errors.push(`"build" precisa ser ${Object.keys(BUILD_WIDTH).map(b => `"${b}"`).join(', ')} (está: ${JSON.stringify(data.build)})`);
+    errors.push(
+      `"build" precisa ser ${Object.keys(BUILD_WIDTH)
+        .map(b => `"${b}"`)
+        .join(', ')} (está: ${JSON.stringify(data.build)})`,
+    );
   }
   if (data.attacks !== undefined) {
     if (!isObj(data.attacks)) errors.push('"attacks" precisa ser um objeto');
@@ -50,10 +58,17 @@ export function validateFighter(data: unknown): string[] {
           continue;
         }
         // "y" pode ser negativo (golpes no ar acertam abaixo dos pés)
-        checkNumbers(data.attacks[name], ATTACK_FIELDS.filter(f => f !== 'y'), `attacks.${name}`, errors);
+        checkNumbers(
+          data.attacks[name],
+          ATTACK_FIELDS.filter(f => f !== 'y'),
+          `attacks.${name}`,
+          errors,
+        );
         const a = data.attacks[name];
         if (isObj(a) && a.level !== undefined && !(HIT_LEVELS as readonly unknown[]).includes(a.level)) {
-          errors.push(`attacks.${name}.level precisa ser ${HIT_LEVELS.map(l => `"${l}"`).join(', ')} (está: ${JSON.stringify(a.level)})`);
+          errors.push(
+            `attacks.${name}.level precisa ser ${HIT_LEVELS.map(l => `"${l}"`).join(', ')} (está: ${JSON.stringify(a.level)})`,
+          );
         }
         if (isObj(a) && a.knockdown !== undefined && typeof a.knockdown !== 'boolean') {
           errors.push(`attacks.${name}.knockdown precisa ser true ou false`);
@@ -84,7 +99,9 @@ export function validateFighter(data: unknown): string[] {
   if (data.hudFace !== undefined) {
     const f = data.hudFace;
     if (!isObj(f) || !isNum(f.x) || !isNum(f.y) || !isNum(f.size) || f.size <= 0) {
-      errors.push('"hudFace" precisa ser { "x": número, "y": número, "size": número maior que zero } (o quadrado do rosto no art.png, em pixels)');
+      errors.push(
+        '"hudFace" precisa ser { "x": número, "y": número, "size": número maior que zero } (o quadrado do rosto no art.png, em pixels)',
+      );
     }
   }
   if (data.sounds !== undefined) {
@@ -108,7 +125,8 @@ function checkSheet(sheet: unknown, errors: string[]): void {
   }
   for (const f of ['cols', 'rows'] as const) {
     const v = sheet[f];
-    if (v !== undefined && (!isFrame(v) || v === 0)) errors.push(`sheet.${f} precisa ser um número inteiro maior que zero (está: ${JSON.stringify(v)})`);
+    if (v !== undefined && (!isFrame(v) || v === 0))
+      errors.push(`sheet.${f} precisa ser um número inteiro maior que zero (está: ${JSON.stringify(v)})`);
   }
   checkNumbers(sheet, ['fps'], 'sheet', errors);
   checkNumbers(sheet, ['feet'], 'sheet', errors, true);
@@ -132,7 +150,9 @@ function checkSheet(sheet: unknown, errors: string[]): void {
     if (!list.length || !list.every(isFrame)) {
       errors.push(`sheet.frames.${pose} precisa ser o número de um quadro (0, 1, 2...) ou uma lista deles`);
     } else if (list.some(n => n >= total)) {
-      errors.push(`sheet.frames.${pose} usa o quadro ${Math.max(...list)}, mas a grade ${cols}×${rows} só vai até ${total - 1}`);
+      errors.push(
+        `sheet.frames.${pose} usa o quadro ${Math.max(...list)}, mas a grade ${cols}×${rows} só vai até ${total - 1}`,
+      );
     }
   }
 }
@@ -148,7 +168,8 @@ export function validateStage(data: unknown): string[] {
   if (data.width !== undefined && (!isNum(data.width) || data.width < minW || data.width > maxW)) {
     errors.push(`"width" precisa ser um número entre ${minW} e ${maxW} (largura do cenário)`);
   }
-  if (data.music !== undefined && typeof data.music !== 'string') errors.push('"music" precisa ser o nome de um arquivo');
+  if (data.music !== undefined && typeof data.music !== 'string')
+    errors.push('"music" precisa ser o nome de um arquivo');
   if (data.lore !== undefined && typeof data.lore !== 'string') errors.push('"lore" precisa ser um texto');
   return errors;
 }
@@ -167,7 +188,8 @@ export function validateIndex(data: unknown, what: string): string[] {
   const errors: string[] = [];
   const seen = new Set<string>();
   for (const id of data) {
-    if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) errors.push(`"${id}" não é um nome de pasta válido (use letras minúsculas, números e hífen)`);
+    if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id))
+      errors.push(`"${id}" não é um nome de pasta válido (use letras minúsculas, números e hífen)`);
     else if (seen.has(id)) errors.push(`"${id}" aparece duas vezes`);
     seen.add(String(id));
   }

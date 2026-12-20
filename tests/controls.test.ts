@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stickDirections } from '../src/core/controls.ts';
 
-const dirs = (x: number, y: number) => Object.entries(stickDirections(x, y)).filter(([, v]) => v).map(([k]) => k).sort();
+const dirs = (x: number, y: number) =>
+  Object.entries(stickDirections(x, y))
+    .filter(([, v]) => v)
+    .map(([k]) => k)
+    .sort();
 
 test('analógico solto (dentro da zona morta) não aperta nada', () => {
   assert.deepEqual(dirs(0, 0), []);

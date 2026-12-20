@@ -6,12 +6,28 @@ import { drawText } from '../engine/render.ts';
 import { settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
 import { blip, confirmHit, punch } from '../engine/sfx.ts';
 import { CONTROLS_PANEL_H, controlsKind, drawControlsPanel } from './help.ts';
-import { drawFrameBack, drawFrameEdges, drawMenuTitle, drawMenuVideo, drawShakenScene, drawSlant, FRAME_SKEW as SKEW, slantPath } from '../engine/ui.ts';
+import {
+  drawFrameBack,
+  drawFrameEdges,
+  drawMenuTitle,
+  drawMenuVideo,
+  drawShakenScene,
+  drawSlant,
+  FRAME_SKEW as SKEW,
+  slantPath,
+} from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
 type Row = 'crt' | 'pixels' | 'music' | 'sfx' | 'controls' | 'back';
 const ROWS: Row[] = ['crt', 'pixels', 'music', 'sfx', 'controls', 'back'];
-const LABELS: Record<Row, string> = { crt: 'FILTRO DE TV', pixels: 'GRÁFICOS', music: 'MÚSICA', sfx: 'EFEITOS', controls: 'CONTROLES', back: 'VOLTAR' };
+const LABELS: Record<Row, string> = {
+  crt: 'FILTRO DE TV',
+  pixels: 'GRÁFICOS',
+  music: 'MÚSICA',
+  sfx: 'EFEITOS',
+  controls: 'CONTROLES',
+  back: 'VOLTAR',
+};
 
 const PANEL = { x: W / 2 - 150, y: 72, w: 300, h: 150 };
 const PITCH = 22;
@@ -181,7 +197,12 @@ export class OptionsScene implements Scene {
     drawFrameBack(ctx, box);
     drawFrameEdges(ctx, box);
     drawControlsPanel(ctx, top, controlsKind(this.game), false);
-    drawText(ctx, this.game.input.padCount ? 'A ou B volta' : 'soco ou chute volta', W / 2, H - 22, { size: 6, font: 'body', color: '#71717a', shadow: false });
+    drawText(ctx, this.game.input.padCount ? 'A ou B volta' : 'soco ou chute volta', W / 2, H - 22, {
+      size: 6,
+      font: 'body',
+      color: '#71717a',
+      shadow: false,
+    });
   }
 
   /** Botão "VER" na coluna dos valores (abre uma tela por cima). */
@@ -206,7 +227,13 @@ export class OptionsScene implements Scene {
   }
 
   /** Seletor de duas (ou mais) opções lado a lado na coluna dos valores; a ativa fica acesa. */
-  private drawSegments(ctx: CanvasRenderingContext2D, y: number, labels: string[], active: number, selected: boolean): void {
+  private drawSegments(
+    ctx: CanvasRenderingContext2D,
+    y: number,
+    labels: string[],
+    active: number,
+    selected: boolean,
+  ): void {
     const h = 12;
     const x0 = VALUE_RIGHT - VALUE_W;
     const sw = VALUE_W / labels.length;
@@ -243,7 +270,10 @@ export class OptionsScene implements Scene {
       ctx.fillRect(x0 + i * (bw + gap), y - h / 2, bw, h);
     }
     drawText(ctx, value === 0 ? 'MUDO' : String(value), VALUE_RIGHT, y + 0.5, {
-      size: 6, align: 'right', color: value === 0 ? '#f87171' : selected ? '#facc15' : '#e4e4e7', shadow: false,
+      size: 6,
+      align: 'right',
+      color: value === 0 ? '#f87171' : selected ? '#facc15' : '#e4e4e7',
+      shadow: false,
     });
   }
 }

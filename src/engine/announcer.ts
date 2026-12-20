@@ -208,7 +208,10 @@ function playClip(ac: AudioContext, clip: AudioBuffer, delay: number, big = fals
   const c = chain(ac);
   src.connect(c.input);
   if (big) {
-    for (const [to, amount] of [[c.echoIn, BIG_ECHO], [c.reverbIn, BIG_REVERB]] as const) {
+    for (const [to, amount] of [
+      [c.echoIn, BIG_ECHO],
+      [c.reverbIn, BIG_REVERB],
+    ] as const) {
       const g = ac.createGain();
       g.gain.value = amount;
       src.connect(g).connect(to);

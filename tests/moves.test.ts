@@ -3,7 +3,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sheetFrame } from '../src/core/animation.ts';
-import { CROUCH_HEIGHT, DEFAULT_SHEET, GETUP_FRAMES, KNOCKDOWN_FRAMES, THROW, withDefaults } from '../src/core/config.ts';
+import {
+  CROUCH_HEIGHT,
+  DEFAULT_SHEET,
+  GETUP_FRAMES,
+  KNOCKDOWN_FRAMES,
+  THROW,
+  withDefaults,
+} from '../src/core/config.ts';
 import { validateFighter } from '../src/content/validate.ts';
 import { fighter, fightingMatch, placeClose, run, tap, types } from './helpers.ts';
 
@@ -231,7 +238,13 @@ describe('poses que faltam na folha', () => {
 
 describe('fighter.json com os golpes novos', () => {
   it('aceita golpes agachados e no ar, com altura e derrubada', () => {
-    assert.deepEqual(validateFighter({ name: 'X', attacks: { chk: { damage: 12, knockdown: true }, jhp: { y: -20, level: 'overhead' } } }), []);
+    assert.deepEqual(
+      validateFighter({
+        name: 'X',
+        attacks: { chk: { damage: 12, knockdown: true }, jhp: { y: -20, level: 'overhead' } },
+      }),
+      [],
+    );
   });
 
   it('acusa altura que não existe', () => {

@@ -8,35 +8,76 @@ const BUTTONS: Button[] = ['left', 'right', 'up', 'down', ...ATTACKS, 'special',
 // Seis botões em duas fileiras, socos em cima e chutes embaixo (fraco, médio, forte da esquerda para a direita).
 // Sem tecla de especial no teclado: ele sai com ↓ ↘ → + soco (no controle, o LT solta direto).
 export const KEYS: [Record<Button, string[]>, Record<Button, string[]>] = [
-  { // Jogador 1: WASD + R T Y / F G H
-    left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'],
-    lp: ['KeyR'], mp: ['KeyT'], hp: ['KeyY'],
-    lk: ['KeyF'], mk: ['KeyG'], hk: ['KeyH'],
-    special: [], start: ['Enter', 'Space'],
+  {
+    // Jogador 1: WASD + R T Y / F G H
+    left: ['KeyA'],
+    right: ['KeyD'],
+    up: ['KeyW'],
+    down: ['KeyS'],
+    lp: ['KeyR'],
+    mp: ['KeyT'],
+    hp: ['KeyY'],
+    lk: ['KeyF'],
+    mk: ['KeyG'],
+    hk: ['KeyH'],
+    special: [],
+    start: ['Enter', 'Space'],
   },
-  { // Jogador 2: setas + teclado numérico 4 5 6 / 1 2 3 (ou I O P / K L Ç)
-    left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
-    lp: ['Numpad4', 'KeyI'], mp: ['Numpad5', 'KeyO'], hp: ['Numpad6', 'KeyP'],
-    lk: ['Numpad1', 'KeyK'], mk: ['Numpad2', 'KeyL'], hk: ['Numpad3', 'Semicolon'],
-    special: [], start: ['NumpadEnter', 'Backspace'],
+  {
+    // Jogador 2: setas + teclado numérico 4 5 6 / 1 2 3 (ou I O P / K L Ç)
+    left: ['ArrowLeft'],
+    right: ['ArrowRight'],
+    up: ['ArrowUp'],
+    down: ['ArrowDown'],
+    lp: ['Numpad4', 'KeyI'],
+    mp: ['Numpad5', 'KeyO'],
+    hp: ['Numpad6', 'KeyP'],
+    lk: ['Numpad1', 'KeyK'],
+    mk: ['Numpad2', 'KeyL'],
+    hk: ['Numpad3', 'Semicolon'],
+    special: [],
+    start: ['NumpadEnter', 'Backspace'],
   },
 ];
 
 /** Botões do layout padrão (navigator.getGamepads, mapping 'standard'). */
-const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
+const PAD = {
+  a: 0,
+  b: 1,
+  x: 2,
+  y: 3,
+  lb: 4,
+  rb: 5,
+  lt: 6,
+  rt: 7,
+  back: 8,
+  start: 9,
+  up: 12,
+  down: 13,
+  left: 14,
+  right: 15,
+} as const;
 
 /** Na luta: X Y RB = socos, A B RT = chutes, LB = agarrão (soco + chute fracos), LT = especial. */
 const FIGHT_PAD: [number, Button[]][] = [
-  [PAD.x, ['lp']], [PAD.y, ['mp']], [PAD.rb, ['hp']],
-  [PAD.a, ['lk']], [PAD.b, ['mk']], [PAD.rt, ['hk']],
-  [PAD.lb, ['lp', 'lk']], [PAD.lt, ['special']], [PAD.start, ['start']],
+  [PAD.x, ['lp']],
+  [PAD.y, ['mp']],
+  [PAD.rb, ['hp']],
+  [PAD.a, ['lk']],
+  [PAD.b, ['mk']],
+  [PAD.rt, ['hk']],
+  [PAD.lb, ['lp', 'lk']],
+  [PAD.lt, ['special']],
+  [PAD.start, ['start']],
 ];
 /** Nos menus as telas confirmam com soco e voltam com chute: no controle, A confirma e B (ou BACK) volta. */
 const MENU_PAD: [number, Button[]][] = [
-  [PAD.a, ['lp']], [PAD.x, ['lp']], [PAD.b, ['lk']], [PAD.back, ['lk']], [PAD.start, ['start']],
+  [PAD.a, ['lp']],
+  [PAD.x, ['lp']],
+  [PAD.b, ['lk']],
+  [PAD.back, ['lk']],
+  [PAD.start, ['start']],
 ];
-interface Rumble { duration: number; strongMagnitude: number; weakMagnitude: number }
-type Haptics = { playEffect?: (type: 'dual-rumble', params: Rumble) => Promise<unknown> };
 
 export class Input {
   readonly players: [Controls, Controls] = [new Controls(), new Controls()];
@@ -78,14 +119,14 @@ export class Input {
     });
     addEventListener('pointerdown', unlockAudio);
     addEventListener('gamepadconnected', e => {
-      const { index } = (e as GamepadEvent).gamepad;
+      const { index } = e.gamepad;
       if (!this.pads.includes(index)) this.pads.push(index);
       // o botão que acordou o controle não vale como aperto
       this.padMenu.delete(index);
       this.say(`CONTROLE ${this.pads.indexOf(index) + 1}P CONECTADO`);
     });
     addEventListener('gamepaddisconnected', e => {
-      const { index } = (e as GamepadEvent).gamepad;
+      const { index } = e.gamepad;
       const slot = this.pads.indexOf(index);
       if (slot < 0) return;
       this.pads.splice(slot, 1);
@@ -114,9 +155,11 @@ export class Input {
     const index = this.pads[player];
     if (index === undefined) return;
     const gp = navigator.getGamepads?.()[index];
-    const haptics = (gp as (Gamepad & { vibrationActuator?: Haptics }) | null)?.vibrationActuator;
+    const haptics = gp?.vibrationActuator;
     const k = Math.min(1, Math.max(0, strength));
-    haptics?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: Math.min(1, k * 1.3) })?.catch(() => {});
+    haptics
+      ?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: Math.min(1, k * 1.3) })
+      ?.catch(() => {});
   }
 
   /**

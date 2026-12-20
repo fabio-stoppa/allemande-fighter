@@ -6,7 +6,15 @@ import { announce } from '../engine/announcer.ts';
 import { blip, confirmHit, crash, hit, menuFeedback, slash, stab } from '../engine/sfx.ts';
 import { drawFighterSprite, drawText, textWidth } from '../engine/render.ts';
 import { cameraRange, drawStage } from '../engine/stage.ts';
-import { drawArt, drawBand, drawMenuTitle, drawShakenScene, drawSlant, drawSlantPortrait, slantPath } from '../engine/ui.ts';
+import {
+  drawArt,
+  drawBand,
+  drawMenuTitle,
+  drawShakenScene,
+  drawSlant,
+  drawSlantPortrait,
+  slantPath,
+} from '../engine/ui.ts';
 import type { LoadedStage } from '../content/loader.ts';
 import type { Game, Scene } from './scene.ts';
 
@@ -281,7 +289,12 @@ export class SelectScene implements Scene {
     const slide = Math.max(0, 1 - age / 10) * W;
     const flash = Math.floor(age / 4) % 2 === 0 ? '#fde047' : '#fb923c';
     drawText(ctx, 'NOVO DESAFIANTE!', W / 2 + slide, 106, { size: 16, color: flash, outline: '#111' });
-    drawText(ctx, 'o jogador 2 entrou na luta', W / 2 - slide, 123, { size: 7, font: 'body', color: '#e5e5e5', shadow: false });
+    drawText(ctx, 'o jogador 2 entrou na luta', W / 2 - slide, 123, {
+      size: 7,
+      font: 'body',
+      color: '#e5e5e5',
+      shadow: false,
+    });
   }
 
   private drawFighters(ctx: CanvasRenderingContext2D): void {
@@ -318,7 +331,16 @@ export class SelectScene implements Scene {
       this.halfPath(ctx, p);
       ctx.clip();
       ctx.globalAlpha = 0.16;
-      this.drawName(ctx, f.name.toUpperCase(), p === 0 ? W * 0.27 : W * 0.73, 100, 'center', p, 72, this.locked[p] ? '#facc15' : COLORS[p]);
+      this.drawName(
+        ctx,
+        f.name.toUpperCase(),
+        p === 0 ? W * 0.27 : W * 0.73,
+        100,
+        'center',
+        p,
+        72,
+        this.locked[p] ? '#facc15' : COLORS[p],
+      );
       ctx.restore();
     }
 
@@ -351,7 +373,11 @@ export class SelectScene implements Scene {
         ctx.beginPath();
         ctx.ellipse(x, 236, (f.width * 1.8) / FIGHTER_SCALE, 8, 0, 0, Math.PI * 2);
         ctx.fill();
-        drawFighterSprite(ctx, f, this.locked[p] ? 'win' : 'idle', x, 236, p === 0 ? 1 : -1, { t: this.t, scale: 1.6 / FIGHTER_SCALE, pixelArt: info.pixelArt });
+        drawFighterSprite(ctx, f, this.locked[p] ? 'win' : 'idle', x, 236, p === 0 ? 1 : -1, {
+          t: this.t,
+          scale: 1.6 / FIGHTER_SCALE,
+          pixelArt: info.pixelArt,
+        });
       }
     }
 
@@ -410,14 +436,22 @@ export class SelectScene implements Scene {
       this.drawName(ctx, 'VS', 0, 0, 'center', 0, 34);
       ctx.restore();
     }
-
   }
 
   /** Metade da tela de cada jogador, cortada na diagonal. */
   private halfPath(ctx: CanvasRenderingContext2D, p: 0 | 1): void {
     ctx.beginPath();
-    if (p === 0) { ctx.moveTo(0, 0); ctx.lineTo(W / 2 + 30, 0); ctx.lineTo(W / 2 - 30, H); ctx.lineTo(0, H); }
-    else { ctx.moveTo(W, 0); ctx.lineTo(W / 2 + 30, 0); ctx.lineTo(W / 2 - 30, H); ctx.lineTo(W, H); }
+    if (p === 0) {
+      ctx.moveTo(0, 0);
+      ctx.lineTo(W / 2 + 30, 0);
+      ctx.lineTo(W / 2 - 30, H);
+      ctx.lineTo(0, H);
+    } else {
+      ctx.moveTo(W, 0);
+      ctx.lineTo(W / 2 + 30, 0);
+      ctx.lineTo(W / 2 - 30, H);
+      ctx.lineTo(W, H);
+    }
   }
 
   /** Nome e ficha do professor na borda de fora: etiquetas coloridas com o valor embaixo. */
@@ -439,7 +473,12 @@ export class SelectScene implements Scene {
     const label = (text: string): void => {
       const w = textWidth(ctx, text, 6, 'body') + 10;
       drawSlant(ctx, at(w), y, w, 8, { skew: 2, fill: color });
-      drawText(ctx, text, at(w) + w / 2, y + 4, { size: 6, font: 'body', color: this.locked[p] ? '#111' : '#fff', shadow: false });
+      drawText(ctx, text, at(w) + w / 2, y + 4, {
+        size: 6,
+        font: 'body',
+        color: this.locked[p] ? '#111' : '#fff',
+        shadow: false,
+      });
     };
     const row = (name: string, value: string): void => {
       label(name);
@@ -467,7 +506,16 @@ export class SelectScene implements Scene {
   }
 
   /** Nome no estilo do FIGHTER do logotipo: itálico, contornos em camadas e recheio de metal com brilho. */
-  private drawName(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: 'left' | 'right' | 'center', p: 0 | 1, size: number, flat?: string): void {
+  private drawName(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    align: 'left' | 'right' | 'center',
+    p: 0 | 1,
+    size: number,
+    flat?: string,
+  ): void {
     const k = size / 28;
     const dev = ctx.getTransform().a; // pixels reais por pixel de jogo (o desfoque do canvas conta em pixels reais)
     ctx.save();
@@ -486,7 +534,7 @@ export class SelectScene implements Scene {
       const settle = 1 - (1 - Math.min(1, this.artT[p] / 14)) ** 3;
       const pulse = (Math.sin(this.t * 0.06 + p * 2) + 1) / 2;
       const glow = this.locked[p] ? 0.6 + Math.max(0, 1 - this.lockT[p] / 20) * 0.4 : 0.25 + pulse * 0.25;
-      const back = (p === 0 ? -1 : 1) * (5 + (1 - settle) * 22) / k;
+      const back = ((p === 0 ? -1 : 1) * (5 + (1 - settle) * 22)) / k;
       ctx.save();
       ctx.shadowColor = flat;
       ctx.shadowBlur = 14 * glow * dev;
@@ -522,9 +570,10 @@ export class SelectScene implements Scene {
     ctx.lineWidth = 1.4;
     ctx.strokeText(text, 0, 0);
     const fill = ctx.createLinearGradient(0, -14, 0, 14);
-    const stops = p === 0 || this.locked[p]
-      ? ['#fff7d6', '#facc15', '#f97316', '#dc2626', '#7f1d1d']
-      : ['#f0f9ff', '#bae6fd', '#38bdf8', '#2563eb', '#1e3a8a'];
+    const stops =
+      p === 0 || this.locked[p]
+        ? ['#fff7d6', '#facc15', '#f97316', '#dc2626', '#7f1d1d']
+        : ['#f0f9ff', '#bae6fd', '#38bdf8', '#2563eb', '#1e3a8a'];
     if (this.locked[p]) stops.splice(3, 2, '#ea580c', '#9a3412');
     [0, 0.3, 0.5, 0.52, 1].forEach((at, i) => fill.addColorStop(at, stops[i]));
     ctx.fillStyle = fill;
@@ -554,7 +603,10 @@ export class SelectScene implements Scene {
     const x0 = (W - gw) / 2;
     const y0 = GRID_CY - gh / 2;
     const offset = n < COLS ? Math.floor((COLS - n) / 2) : 0;
-    const slotXY = (s: number): [number, number] => [x0 + (s % COLS) * (CARD + GAP), y0 + Math.floor(s / COLS) * (CARD + GAP)];
+    const slotXY = (s: number): [number, number] => [
+      x0 + (s % COLS) * (CARD + GAP),
+      y0 + Math.floor(s / COLS) * (CARD + GAP),
+    ];
     const cardXY = (i: number): [number, number] => slotXY(i + offset);
 
     drawSlant(ctx, x0 - 12, y0 - 6, gw + 24, gh + 12, { skew: 10, fill: 'rgba(0,0,0,0.55)' });
@@ -576,7 +628,9 @@ export class SelectScene implements Scene {
       const [x, y] = cardXY(i);
       const picked = this.cursor[0] === i || this.cursor[1] === i;
       drawSlantPortrait(ctx, f, x, y, CARD, CARD, 8, {
-        pixelArt: info.pixelArt, border: 1, stroke: picked ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.2)',
+        pixelArt: info.pixelArt,
+        border: 1,
+        stroke: picked ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.2)',
       });
       if (!picked) {
         slantPath(ctx, x, y, CARD, CARD, 8);
@@ -590,7 +644,14 @@ export class SelectScene implements Scene {
       const pulse = this.locked[p] ? 0 : (Math.sin(this.t * 0.25) + 1) * 0.8;
       const inset = this.cursor[0] === this.cursor[1] ? p * 3 : 0;
       ctx.save();
-      slantPath(ctx, x - 2 - pulse + inset, y - 2 - pulse + inset, CARD + 4 + pulse * 2 - inset * 2, CARD + 4 + pulse * 2 - inset * 2, 8);
+      slantPath(
+        ctx,
+        x - 2 - pulse + inset,
+        y - 2 - pulse + inset,
+        CARD + 4 + pulse * 2 - inset * 2,
+        CARD + 4 + pulse * 2 - inset * 2,
+        8,
+      );
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -634,7 +695,8 @@ export class SelectScene implements Scene {
     // troca de cenário: um clarão rápido com chiado de TV
     const blink = Math.max(0, 1 - this.stageT / 8);
     if (random && this.stageRoll < 0 && this.t % 40 < 6) this.drawStatic(ctx, 0.5 * (1 - (this.t % 40) / 6));
-    if (this.stageRoll >= 0 && !landed && this.rollIndex(this.stageRoll) !== this.rollIndex(this.stageRoll - 1)) this.drawStatic(ctx, 0.45);
+    if (this.stageRoll >= 0 && !landed && this.rollIndex(this.stageRoll) !== this.rollIndex(this.stageRoll - 1))
+      this.drawStatic(ctx, 0.45);
     if (blink > 0) {
       ctx.fillStyle = `rgba(255,255,255,${blink * (landed ? 0.6 : 0.25)})`;
       ctx.fillRect(0, 0, W, H);
@@ -653,9 +715,15 @@ export class SelectScene implements Scene {
       // o texto chega um pouco depois do nome
       const late = 1 - (1 - Math.max(0, Math.min(1, (this.stageT - 4) / 10))) ** 3;
       ctx.globalAlpha = late;
-      wrapText(ctx, lore, LORE_W, LORE_SIZE).slice(0, LORE_LINES).forEach((line, n) => {
-        drawText(ctx, line, W / 2 - (1 - late) * 10, LORE_Y + n * LORE_LEAD, { size: LORE_SIZE, font: 'body', color: '#d6d3e0' });
-      });
+      wrapText(ctx, lore, LORE_W, LORE_SIZE)
+        .slice(0, LORE_LINES)
+        .forEach((line, n) => {
+          drawText(ctx, line, W / 2 - (1 - late) * 10, LORE_Y + n * LORE_LEAD, {
+            size: LORE_SIZE,
+            font: 'body',
+            color: '#d6d3e0',
+          });
+        });
     }
     ctx.restore();
 
@@ -707,7 +775,10 @@ export class SelectScene implements Scene {
     }
     g.save();
     g.globalCompositeOperation = 'screen';
-    for (const [n, color] of [[50, 'rgba(255,40,80,0.22)'], [60, 'rgba(40,220,255,0.22)']] as const) {
+    for (const [n, color] of [
+      [50, 'rgba(255,40,80,0.22)'],
+      [60, 'rgba(40,220,255,0.22)'],
+    ] as const) {
       g.fillStyle = color;
       g.fillRect(0, rnd(n) * H, W, 2 + rnd(n + 1) * 10);
     }
@@ -788,7 +859,10 @@ export class SelectScene implements Scene {
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.shadowColor = 'rgba(0,0,0,0.8)';
     ctx.shadowBlur = 4 * dev;
-    for (const [ax, dir] of [[12 - bob, -1], [W - 12 + bob, 1]] as const) {
+    for (const [ax, dir] of [
+      [12 - bob, -1],
+      [W - 12 + bob, 1],
+    ] as const) {
       ctx.beginPath();
       ctx.moveTo(ax + dir * 4, FLOW_CY);
       ctx.lineTo(ax - dir * 2, FLOW_CY - 6);
@@ -797,7 +871,6 @@ export class SelectScene implements Scene {
       ctx.fill();
     }
     ctx.restore();
-
   }
 
   /** telas das capas, reaproveitadas de quadro em quadro */
@@ -883,7 +956,13 @@ export class SelectScene implements Scene {
    * Uma capa a `d` posições do cursor: desliza para o lado e vai para o fundo (fica menor),
    * sempre de frente, sem girar.
    */
-  private drawFlowCard(ctx: CanvasRenderingContext2D, face: HTMLCanvasElement, d: number, ease: number, fx: FlowFx | null): void {
+  private drawFlowCard(
+    ctx: CanvasRenderingContext2D,
+    face: HTMLCanvasElement,
+    d: number,
+    ease: number,
+    fx: FlowFx | null,
+  ): void {
     const side = Math.sign(d);
     const off = Math.abs(d) <= 1 ? d * FLOW_SIDE : side * (FLOW_SIDE + (Math.abs(d) - 1) * FLOW_STEP);
     // cada fileira para fora vai mais para o fundo, então fica menor que a de dentro

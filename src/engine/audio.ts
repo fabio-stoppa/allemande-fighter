@@ -43,7 +43,11 @@ export function unlockAudio(): void {
 }
 
 /** Toca o som `key` do professor; se ele não tiver esse som, toca o som sintetizado `fallback`. */
-export function playSfx(sounds: Partial<Record<SoundKey, HTMLAudioElement>>, key: SoundKey, fallback?: () => void): void {
+export function playSfx(
+  sounds: Partial<Record<SoundKey, HTMLAudioElement>>,
+  key: SoundKey,
+  fallback?: () => void,
+): void {
   const audio = sounds[key];
   if (audio) {
     const copy = audio.cloneNode() as HTMLAudioElement;

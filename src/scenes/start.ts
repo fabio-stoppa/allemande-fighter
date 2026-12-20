@@ -42,10 +42,16 @@ export class StartScene implements Scene {
     ctx.fillRect(0, 0, W, H);
     const leaving = this.leaving >= 0;
     // depois do aperto o texto pisca rápido e some
-    const on = leaving ? this.leaving < 20 && Math.floor(this.leaving / 3) % 2 === 0 : Math.floor(this.t / 32) % 2 === 0;
+    const on = leaving
+      ? this.leaving < 20 && Math.floor(this.leaving / 3) % 2 === 0
+      : Math.floor(this.t / 32) % 2 === 0;
     if (on) drawText(ctx, 'INSIRA UMA FICHA', W / 2, H / 2 - 6, { size: 10, color: '#facc15' });
     if (!leaving) {
-      const hint = this.game.touch ? 'toque na tela' : this.game.input.padCount ? 'aperte qualquer botão' : 'aperte qualquer tecla';
+      const hint = this.game.touch
+        ? 'toque na tela'
+        : this.game.input.padCount
+          ? 'aperte qualquer botão'
+          : 'aperte qualquer tecla';
       drawText(ctx, hint, W / 2, H / 2 + 12, { size: 7, font: 'body', color: '#71717a', shadow: false });
     }
   }

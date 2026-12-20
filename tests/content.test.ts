@@ -37,15 +37,20 @@ describe('conteúdo dos professores (public/fighters)', () => {
       const data = readJSON(json) as { sheet?: { cols?: number; rows?: number } };
       const file = join(dir, 'sheet.png');
       if (!data.sheet) {
-        assert.ok(!existsSync(file), 'tem sheet.png na pasta, mas o fighter.json não tem "sheet" (o jogo vai ignorar a imagem)');
+        assert.ok(
+          !existsSync(file),
+          'tem sheet.png na pasta, mas o fighter.json não tem "sheet" (o jogo vai ignorar a imagem)',
+        );
         return;
       }
       assert.ok(existsSync(file), 'o fighter.json tem "sheet", mas faltou colocar sheet.png na pasta');
       const { width, height } = pngSize(file);
       const cols = data.sheet.cols ?? 4;
       const rows = data.sheet.rows ?? 4;
-      assert.ok(width % cols === 0 && height % rows === 0,
-        `sheet.png tem ${width}×${height}, que não divide certinho em ${cols} colunas × ${rows} linhas`);
+      assert.ok(
+        width % cols === 0 && height % rows === 0,
+        `sheet.png tem ${width}×${height}, que não divide certinho em ${cols} colunas × ${rows} linhas`,
+      );
     });
 
     it(`${id}: os sons configurados existem`, () => {
@@ -80,7 +85,10 @@ describe('locutor (public/announcer)', () => {
     assert.equal(typeof list, 'object');
     for (const [line, file] of Object.entries(list)) {
       assert.equal(typeof file, 'string', `a fala "${line}" precisa ser o nome de um arquivo`);
-      assert.ok(existsSync(join(PUBLIC, 'announcer', file as string)), `a fala "${line}" aponta para ${file}, que não existe`);
+      assert.ok(
+        existsSync(join(PUBLIC, 'announcer', file as string)),
+        `a fala "${line}" aponta para ${String(file)}, que não existe`,
+      );
     }
   });
 });
@@ -103,8 +111,14 @@ describe('validadores', () => {
   });
 
   it('confere a folha de sprites', () => {
-    assert.deepEqual(validateFighter({ name: 'X', sheet: { cols: 4, rows: 4, frames: { idle: 0, walk: [1, 2, 3, 2] } } }), []);
-    const errors = validateFighter({ name: 'X', sheet: { cols: 4, rows: 2, frames: { idle: 9, soco: 1, walk: [1, 'a'] } } });
+    assert.deepEqual(
+      validateFighter({ name: 'X', sheet: { cols: 4, rows: 4, frames: { idle: 0, walk: [1, 2, 3, 2] } } }),
+      [],
+    );
+    const errors = validateFighter({
+      name: 'X',
+      sheet: { cols: 4, rows: 2, frames: { idle: 9, soco: 1, walk: [1, 'a'] } },
+    });
     assert.equal(errors.length, 3);
     assert.match(errors.join('\n'), /sheet\.frames\.idle.*vai até 7/);
     assert.match(errors.join('\n'), /sheet\.frames\.soco não existe/);

@@ -1,6 +1,11 @@
-* { box-sizing: border-box; margin: 0; padding: 0; }
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
 
-html, body {
+html,
+body {
   width: 100%;
   height: 100%;
   background: #000;
@@ -35,13 +40,19 @@ body {
   position: absolute;
   border: 2px solid rgba(255, 255, 255, 0.55);
   background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.06) 60%);
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+  box-shadow:
+    0 3px 0 rgba(0, 0, 0, 0.55),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.25);
   color: #fff;
-  font: 12px "Press Start 2P", monospace;
+  font:
+    12px 'Press Start 2P',
+    monospace;
   text-shadow: 1px 1px 0 #000;
   border-radius: 50%;
   touch-action: none;
-  transition: transform 60ms, filter 60ms;
+  transition:
+    transform 60ms,
+    filter 60ms;
 }
 
 #touch button:active {
@@ -58,11 +69,28 @@ body {
   height: 156px;
 }
 
-.dpad button { width: 52px; height: 52px; border-radius: 8px !important; font-size: 14px; }
-.dpad .up    { left: 52px;  top: 0; }
-.dpad .left  { left: 0;     top: 52px; }
-.dpad .right { left: 104px; top: 52px; }
-.dpad .down  { left: 52px;  top: 104px; }
+.dpad button {
+  width: 52px;
+  height: 52px;
+  border-radius: 8px !important;
+  font-size: 14px;
+}
+.dpad .up {
+  left: 52px;
+  top: 0;
+}
+.dpad .left {
+  left: 0;
+  top: 52px;
+}
+.dpad .right {
+  left: 104px;
+  top: 52px;
+}
+.dpad .down {
+  left: 52px;
+  top: 104px;
+}
 
 .actions {
   position: absolute;
@@ -73,21 +101,54 @@ body {
 }
 
 /* 3 colunas (fraco, médio, forte) x 2 fileiras (socos em cima, chutes embaixo) */
-.actions button { width: 54px; height: 54px; line-height: 1; }
-.actions button small { display: block; margin-top: 4px; font: 8px Silkscreen, monospace; opacity: 0.85; }
-.actions .c1 { left: 0; }
-.actions .c2 { left: 62px; }
-.actions .c3 { left: 124px; }
-.actions .punch { bottom: 62px; border-color: rgba(252, 165, 165, 0.8); background: radial-gradient(circle at 35% 30%, rgba(248, 113, 113, 0.6), rgba(185, 28, 28, 0.3) 65%); }
-.actions .kick  { bottom: 0;    border-color: rgba(147, 197, 253, 0.8); background: radial-gradient(circle at 35% 30%, rgba(96, 165, 250, 0.6), rgba(29, 78, 216, 0.3) 65%); }
+.actions button {
+  width: 54px;
+  height: 54px;
+  line-height: 1;
+}
+.actions button small {
+  display: block;
+  margin-top: 4px;
+  font:
+    8px Silkscreen,
+    monospace;
+  opacity: 0.85;
+}
+.actions .c1 {
+  left: 0;
+}
+.actions .c2 {
+  left: 62px;
+}
+.actions .c3 {
+  left: 124px;
+}
+.actions .punch {
+  bottom: 62px;
+  border-color: rgba(252, 165, 165, 0.8);
+  background: radial-gradient(circle at 35% 30%, rgba(248, 113, 113, 0.6), rgba(185, 28, 28, 0.3) 65%);
+}
+.actions .kick {
+  bottom: 0;
+  border-color: rgba(147, 197, 253, 0.8);
+  background: radial-gradient(circle at 35% 30%, rgba(96, 165, 250, 0.6), rgba(29, 78, 216, 0.3) 65%);
+}
 .actions .special {
-  left: 124px; bottom: 124px; width: 54px; height: 40px;
-  border-radius: 6px; transform: skewX(-12deg);
+  left: 124px;
+  bottom: 124px;
+  width: 54px;
+  height: 40px;
+  border-radius: 6px;
+  transform: skewX(-12deg);
   border-color: #fde68a;
   background: linear-gradient(#fde047cc, #f59e0b99);
-  color: #1c0a00; text-shadow: none; font-size: 10px;
+  color: #1c0a00;
+  text-shadow: none;
+  font-size: 10px;
 }
-.actions .special:active { transform: skewX(-12deg) translateY(2px); }
+.actions .special:active {
+  transform: skewX(-12deg) translateY(2px);
+}
 
 /* START / pausa: pequeno, embaixo no meio, entre as barras de especial */
 #touch .pause {
@@ -107,7 +168,9 @@ body {
   inset: 0;
   background: #000;
   color: #facc15;
-  font: 14px/1.8 "Press Start 2P", monospace;
+  font:
+    14px/1.8 'Press Start 2P',
+    monospace;
   align-items: center;
   justify-content: center;
   text-align: center;
@@ -115,5 +178,7 @@ body {
 }
 
 @media (orientation: portrait) and (pointer: coarse) {
-  #rotate { display: flex; }
+  #rotate {
+    display: flex;
+  }
 }

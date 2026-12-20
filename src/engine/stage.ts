@@ -56,7 +56,9 @@ function dominantColor(img: CanvasImageSource): RGB {
   const groups = new Map<number, { w: number; r: number; g: number; b: number }>();
   let best = { w: 0, r: 0, g: 0, b: 0 };
   for (let i = 0; i < d.length; i += 4) {
-    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const r = d[i],
+      g = d[i + 1],
+      b = d[i + 2];
     const max = Math.max(r, g, b);
     const sat = max ? (max - Math.min(r, g, b)) / max : 0;
     const w = 0.2 + sat * (max / 255);
@@ -94,7 +96,12 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
   const video = stage.backgroundVideo;
   if (video) keepPlaying(video);
   // o vídeo, quando já tem imagem; até lá (ou sem vídeo), a imagem parada
-  const src = video && videoReady(video) ? { img: video, iw: video.videoWidth, ih: video.videoHeight } : stage.background ? { img: stage.background, iw: stage.background.width, ih: stage.background.height } : null;
+  const src =
+    video && videoReady(video)
+      ? { img: video, iw: video.videoWidth, ih: video.videoHeight }
+      : stage.background
+        ? { img: stage.background, iw: stage.background.width, ih: stage.background.height }
+        : null;
   if (src) {
     // altura da imagem = altura da tela; a sobra na largura é o quanto ela rola. Se for estreita
     // demais para o cenário inteiro (vídeo 16:9), aumenta até cobrir a largura e corta em cima
@@ -332,7 +339,11 @@ function drawDrums(ctx: Ctx, stage: LoadedStage, cx: number, y: number): void {
   ctx.strokeStyle = stand;
   ctx.lineWidth = 1.5;
   // pratos (estantes e discos)
-  for (const [x, top, w] of [[cx - 44, y - 64, 15], [cx + 46, y - 72, 18], [cx - 30, y - 46, 10]] as const) {
+  for (const [x, top, w] of [
+    [cx - 44, y - 64, 15],
+    [cx + 46, y - 72, 18],
+    [cx - 30, y - 46, 10],
+  ] as const) {
     line(x, top, x, y);
     ctx.fillStyle = '#d4a72c';
     ctx.beginPath();

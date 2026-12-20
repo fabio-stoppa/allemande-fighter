@@ -126,7 +126,7 @@ export class Crt {
 
   private constructor(gl: WebGLRenderingContext) {
     this.gl = gl;
-    const prog = gl.createProgram()!;
+    const prog = gl.createProgram();
     gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERTEX));
     gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT));
     gl.linkProgram(prog);

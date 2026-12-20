@@ -27,6 +27,8 @@ jobs:
       # troque a linha abaixo por `npm ci` (mais rápido e reprodutível).
       - run: npm install
       - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
       - run: npm test
       - run: npx vite build
       - uses: actions/upload-pages-artifact@v3

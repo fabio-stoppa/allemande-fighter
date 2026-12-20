@@ -5,11 +5,37 @@ import type { Fighter } from './fighter.ts';
 import type { Match } from './match.ts';
 import type { AttackName, ButtonState } from './types.ts';
 
-type Plan = 'idle' | 'approach' | 'retreat' | 'block' | 'lowBlock' | 'jump' | 'special' | 'rising' | 'rush' | 'throw' | AttackName | `c${AttackName}`;
+type Plan =
+  | 'idle'
+  | 'approach'
+  | 'retreat'
+  | 'block'
+  | 'lowBlock'
+  | 'jump'
+  | 'special'
+  | 'rising'
+  | 'rush'
+  | 'throw'
+  | AttackName
+  | `c${AttackName}`;
 const TAPS: readonly Plan[] = [
-  'lp', 'mp', 'hp', 'lk', 'mk', 'hk',
-  'clp', 'cmp', 'chp', 'clk', 'cmk', 'chk',
-  'special', 'rising', 'rush', 'jump', 'throw',
+  'lp',
+  'mp',
+  'hp',
+  'lk',
+  'mk',
+  'hk',
+  'clp',
+  'cmp',
+  'chp',
+  'clk',
+  'cmk',
+  'chk',
+  'special',
+  'rising',
+  'rush',
+  'jump',
+  'throw',
 ];
 
 export interface CpuOptions {
@@ -43,7 +69,9 @@ export class CpuControls extends Controls {
     const dist = Math.abs(opponent.x - me.x);
     const threatened =
       (opponent.state === 'attack' && dist < 75) ||
-      match.projectiles.some(p => p.owner === opponent && Math.abs(p.x - me.x) < 90 && Math.sign(p.vx) === Math.sign(me.x - p.x));
+      match.projectiles.some(
+        p => p.owner === opponent && Math.abs(p.x - me.x) < 90 && Math.sign(p.vx) === Math.sign(me.x - p.x),
+      );
 
     if (threatened && !this.reacted) {
       this.reacted = true;
@@ -58,7 +86,8 @@ export class CpuControls extends Controls {
     if (incoming && !this.antiAired) {
       this.antiAired = true;
       // às vezes o gancho subindo (se não estiver recarregando), senão o soco forte agachado
-      if (this.random() < this.level * 0.7) this.setPlan(me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 1);
+      if (this.random() < this.level * 0.7)
+        this.setPlan(me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 1);
     }
     if (!opponent.airborne) this.antiAired = false;
 
@@ -115,18 +144,39 @@ export class CpuControls extends Controls {
     const forward = opponent.x > me.x ? 'right' : 'left';
     const back = forward === 'right' ? 'left' : 'right';
     switch (this.plan) {
-      case 'approach': return { [forward]: true };
+      case 'approach':
+        return { [forward]: true };
       case 'retreat':
-      case 'block': return { [back]: true };
-      case 'lowBlock': return { [back]: true, down: true };
-      case 'throw': return { lp: true, lk: true };
-      case 'jump': return { up: true, [forward]: true };
-      case 'special': return { special: true };
-      case 'rising': return { special: true, down: true };
-      case 'rush': return { special: true, [forward]: true };
-      case 'lp': case 'mp': case 'hp': case 'lk': case 'mk': case 'hk': return { [this.plan]: true };
-      case 'clp': case 'cmp': case 'chp': case 'clk': case 'cmk': case 'chk': return { down: true, [this.plan.slice(1)]: true };
-      case 'idle': return {};
+      case 'block':
+        return { [back]: true };
+      case 'lowBlock':
+        return { [back]: true, down: true };
+      case 'throw':
+        return { lp: true, lk: true };
+      case 'jump':
+        return { up: true, [forward]: true };
+      case 'special':
+        return { special: true };
+      case 'rising':
+        return { special: true, down: true };
+      case 'rush':
+        return { special: true, [forward]: true };
+      case 'lp':
+      case 'mp':
+      case 'hp':
+      case 'lk':
+      case 'mk':
+      case 'hk':
+        return { [this.plan]: true };
+      case 'clp':
+      case 'cmp':
+      case 'chp':
+      case 'clk':
+      case 'cmk':
+      case 'chk':
+        return { down: true, [this.plan.slice(1)]: true };
+      case 'idle':
+        return {};
     }
   }
 }

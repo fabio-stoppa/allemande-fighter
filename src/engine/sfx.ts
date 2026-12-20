@@ -94,7 +94,11 @@ export function bell(midi: number, vol = 0.12, dur = 0.9, delay = 0): void {
   const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime + delay;
-  for (const [mult, v, type] of [[1, vol, 'sine'], [2, vol * 0.3, 'sine'], [3.01, vol * 0.12, 'triangle']] as const) {
+  for (const [mult, v, type] of [
+    [1, vol, 'sine'],
+    [2, vol * 0.3, 'sine'],
+    [3.01, vol * 0.12, 'triangle'],
+  ] as const) {
     const osc = ac.createOscillator();
     osc.type = type;
     osc.frequency.value = hz(midi) * mult;
@@ -171,13 +175,19 @@ export function hit(vol = 0.6, big = false, delay = 0): void {
   if (!ac) return;
   const t = ac.currentTime + delay;
   // o estalo: duas faixas de ruído, uma média e uma aguda
-  for (const [freq, q, v, dur] of [[1100, 0.9, 1, big ? 0.2 : 0.12], [3800, 1.2, 0.5, 0.07]] as const) {
+  for (const [freq, q, v, dur] of [
+    [1100, 0.9, 1, big ? 0.2 : 0.12],
+    [3800, 1.2, 0.5, 0.07],
+  ] as const) {
     const src = noise(ac);
     const f = ac.createBiquadFilter();
     f.type = 'bandpass';
     f.frequency.value = freq;
     f.Q.value = q;
-    src.connect(drive(ac, 3)).connect(f).connect(env(ac, t, vol * v, dur, 0.001, big));
+    src
+      .connect(drive(ac, 3))
+      .connect(f)
+      .connect(env(ac, t, vol * v, dur, 0.001, big));
     src.start(t);
     src.stop(t + dur + 0.02);
   }
@@ -252,13 +262,22 @@ export function riser(dur: number, vol = 0.14, delay = 0): void {
   osc.stop(t + dur + 0.02);
 }
 
-
 // ---------- sons de luta no estilo fliperama ----------
 // Pancadas "gordas" como nos jogos de luta dos anos 90: um baque grave que despenca de tom,
 // um estalo seco por cima e, nos golpes fortes, um tapa encorpado com eco.
 
 /** Um tom com o tom despencando de `from` a `to` Hz (o "corpo" das pancadas). */
-function thump(ac: AudioContext, t: number, from: number, to: number, dur: number, vol: number, wave: OscillatorType = 'sine', echo = false, amount = 2): void {
+function thump(
+  ac: AudioContext,
+  t: number,
+  from: number,
+  to: number,
+  dur: number,
+  vol: number,
+  wave: OscillatorType = 'sine',
+  echo = false,
+  amount = 2,
+): void {
   const osc = ac.createOscillator();
   osc.type = wave;
   osc.frequency.setValueAtTime(from, t);
@@ -269,7 +288,17 @@ function thump(ac: AudioContext, t: number, from: number, to: number, dur: numbe
 }
 
 /** Uma rajada curta de ruído filtrado. */
-function burst(ac: AudioContext, t: number, type: BiquadFilterType, freq: number, q: number, dur: number, vol: number, echo = false, amount = 0): void {
+function burst(
+  ac: AudioContext,
+  t: number,
+  type: BiquadFilterType,
+  freq: number,
+  q: number,
+  dur: number,
+  vol: number,
+  echo = false,
+  amount = 0,
+): void {
   const src = noise(ac);
   const f = ac.createBiquadFilter();
   f.type = type;
@@ -329,7 +358,12 @@ export function clang(vol = 0.45): void {
   if (!ac) return;
   const t = ac.currentTime;
   guard(vol);
-  for (const [f, v] of [[1180, 1], [1873, 0.6], [2647, 0.45], [3911, 0.3]] as const) {
+  for (const [f, v] of [
+    [1180, 1],
+    [1873, 0.6],
+    [2647, 0.45],
+    [3911, 0.3],
+  ] as const) {
     const osc = ac.createOscillator();
     osc.type = 'sine';
     osc.frequency.value = vary(f, 0.02);
@@ -417,7 +451,10 @@ export function blip(vol = 0.1): void {
   const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime;
-  for (const [f, v] of [[1568, 1], [3136, 0.3]] as const) {
+  for (const [f, v] of [
+    [1568, 1],
+    [3136, 0.3],
+  ] as const) {
     const osc = ac.createOscillator();
     osc.type = 'square';
     osc.frequency.value = f;

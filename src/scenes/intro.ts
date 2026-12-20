@@ -58,7 +58,10 @@ export class IntroScene implements Scene {
   /** ready: começa já pronta, com o menu (ao voltar da escolha de professor ou das opções) */
   constructor(game: Game, o: { ready?: boolean; focus?: TitleItem } = {}) {
     this.game = game;
-    this.menu = Math.max(0, MENU.findIndex(m => m.item === o.focus));
+    this.menu = Math.max(
+      0,
+      MENU.findIndex(m => m.item === o.focus),
+    );
     if (o.ready) {
       this.t = READY + GLIDE;
       this.soundRetry = false;
@@ -191,14 +194,28 @@ export class IntroScene implements Scene {
       ctx.save();
       ctx.globalAlpha = shown;
       const sub = this.game.content.game.subtitle;
-      if (sub) drawText(ctx, sub.toUpperCase(), W / 2, 172, { size: 7, font: 'body', color: PALETTE.cream, shadow: false });
-      MENU.forEach((m, i) => drawMenuCard(ctx, m.label, W / 2 + (i - (MENU.length - 1) / 2) * 110, 222, i === this.menu, t));
+      if (sub)
+        drawText(ctx, sub.toUpperCase(), W / 2, 172, { size: 7, font: 'body', color: PALETTE.cream, shadow: false });
+      MENU.forEach((m, i) =>
+        drawMenuCard(ctx, m.label, W / 2 + (i - (MENU.length - 1) / 2) * 110, 222, i === this.menu, t),
+      );
       ctx.restore();
     } else if (this.soundRetry) {
       drawSoundHint(ctx, t, this.game.touch);
     } else if (t > 40 && t < SLAM[0]) {
       const blink = Math.floor(t / 30) % 2 === 0;
-      if (blink) drawText(ctx, this.game.touch ? 'toque para pular' : this.game.input.padCount ? 'aperte A ou START para pular' : 'aperte start para pular', W - 8, H - 8, { size: 6, font: 'body', align: 'right', color: 'rgba(255,255,255,0.35)', shadow: false });
+      if (blink)
+        drawText(
+          ctx,
+          this.game.touch
+            ? 'toque para pular'
+            : this.game.input.padCount
+              ? 'aperte A ou START para pular'
+              : 'aperte start para pular',
+          W - 8,
+          H - 8,
+          { size: 6, font: 'body', align: 'right', color: 'rgba(255,255,255,0.35)', shadow: false },
+        );
     }
   }
 

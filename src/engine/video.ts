@@ -7,7 +7,10 @@ const idle = new WeakMap<HTMLVideoElement, ReturnType<typeof setTimeout>>();
 export function keepPlaying(video: HTMLVideoElement): void {
   if (video.paused) void video.play().catch(() => {});
   clearTimeout(idle.get(video));
-  idle.set(video, setTimeout(() => video.pause(), 300));
+  idle.set(
+    video,
+    setTimeout(() => video.pause(), 300),
+  );
 }
 
 /** O vídeo já tem imagem para desenhar. */

@@ -147,7 +147,15 @@ export class Match implements Arena {
     if (!overlaps(box, target.hurtbox())) return;
     attacker.attackHit = true;
     const y = (Math.max(box.y1, target.y) + Math.min(box.y2, target.y + target.def.height)) / 2;
-    this.applyHit(target, attack.damage, attack.push, attacker.x, target.x - attacker.facing * (target.def.width / 2), y, attack);
+    this.applyHit(
+      target,
+      attack.damage,
+      attack.push,
+      attacker.x,
+      target.x - attacker.facing * (target.def.width / 2),
+      y,
+      attack,
+    );
   }
 
   /**
@@ -200,7 +208,15 @@ export class Match implements Arena {
 
   // ---------- regras ----------
 
-  applyHit(target: Fighter, damage: number, push: number, fromX: number, x: number, y: number, info: HitInfo = {}): void {
+  applyHit(
+    target: Fighter,
+    damage: number,
+    push: number,
+    fromX: number,
+    x: number,
+    y: number,
+    info: HitInfo = {},
+  ): void {
     const dir = fromX < target.x ? 1 : -1;
     if (target.isBlocking(fromX, info.level)) {
       target.hp = Math.max(1, target.hp - Math.ceil(damage * CHIP));
@@ -240,7 +256,10 @@ export class Match implements Arena {
 
   private faceEachOther(): void {
     const [a, b] = this.fighters;
-    for (const [me, other] of [[a, b], [b, a]] as const) {
+    for (const [me, other] of [
+      [a, b],
+      [b, a],
+    ] as const) {
       if (!me.airborne && (me.state === 'idle' || me.state === 'walk') && me.x !== other.x) {
         me.facing = other.x > me.x ? 1 : -1;
       }
@@ -311,7 +330,14 @@ export class Match implements Arena {
     // dois projéteis de lados opostos se anulam
     for (const p of this.projectiles) {
       for (const q of this.projectiles) {
-        if (p !== q && !p.dead && !q.dead && p.owner !== q.owner && Math.abs(p.x - q.x) < 14 && Math.abs(p.y - q.y) < 20) {
+        if (
+          p !== q &&
+          !p.dead &&
+          !q.dead &&
+          p.owner !== q.owner &&
+          Math.abs(p.x - q.x) < 14 &&
+          Math.abs(p.y - q.y) < 20
+        ) {
           p.dead = q.dead = true;
           this.emit({ type: 'clash', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
         }

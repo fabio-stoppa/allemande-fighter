@@ -84,7 +84,18 @@ export interface SpriteOptions {
 /** Pose agachada sem desenho próprio: a pose em pé fica com esta fração da altura. */
 const CROUCH_SQUASH = 0.7;
 /** Poses que o boneco provisório sabe desenhar. */
-const PLACEHOLDER_POSES: readonly Pose[] = ['idle', 'walk', 'jump', 'punch', 'kick', 'special', 'hit', 'block', 'ko', 'win'];
+const PLACEHOLDER_POSES: readonly Pose[] = [
+  'idle',
+  'walk',
+  'jump',
+  'punch',
+  'kick',
+  'special',
+  'hit',
+  'block',
+  'ko',
+  'win',
+];
 
 /** Para os movimentos de "faltou a imagem" (deitar no K.O., inclinar ao apanhar): a pose parecida mais próxima. */
 function motionPose(pose: Pose, used: Pose, missing: boolean): Pose {
@@ -94,7 +105,15 @@ function motionPose(pose: Pose, used: Pose, missing: boolean): Pose {
 }
 
 /** Desenha o lutador com os pés em (x, y). */
-export function drawFighterSprite(ctx: Ctx, f: LoadedFighter, pose: Pose, x: number, y: number, facing: 1 | -1, o: SpriteOptions = {}): void {
+export function drawFighterSprite(
+  ctx: Ctx,
+  f: LoadedFighter,
+  pose: Pose,
+  x: number,
+  y: number,
+  facing: 1 | -1,
+  o: SpriteOptions = {},
+): void {
   const t = o.t ?? 0;
   const scale = o.scale ?? 1;
   const progress = o.progress ?? 1;
@@ -130,7 +149,17 @@ export function drawFighterSprite(ctx: Ctx, f: LoadedFighter, pose: Pose, x: num
       const lift = breathLift(t);
       const waist = Math.round(ch * 0.55);
       const row = 1 / k; // 1 pixel de jogo, em pixels da folha
-      ctx.drawImage(sheetImg, sx, sy + waist - row, cw, ch - waist + row, left, top + (waist - row) * k, cw * k, (ch - waist + row) * k);
+      ctx.drawImage(
+        sheetImg,
+        sx,
+        sy + waist - row,
+        cw,
+        ch - waist + row,
+        left,
+        top + (waist - row) * k,
+        cw * k,
+        (ch - waist + row) * k,
+      );
       ctx.drawImage(sheetImg, sx, sy, cw, waist, left, top - lift, cw * k, waist * k);
     } else {
       poseMotion(ctx, general, t, still, missing);
@@ -180,7 +209,15 @@ let shadowCanvas: HTMLCanvasElement | null = null;
  * uma mancha em volta dos pés e um miolo mais escuro bem embaixo deles. Tudo com bordas
  * duras, em pixels de jogo. Diminui e clareia no pulo. (x, y) é o ponto do chão embaixo das solas.
  */
-export function drawFighterShadow(ctx: Ctx, f: LoadedFighter, pose: Pose, x: number, y: number, facing: 1 | -1, o: ShadowOptions = {}): void {
+export function drawFighterShadow(
+  ctx: Ctx,
+  f: LoadedFighter,
+  pose: Pose,
+  x: number,
+  y: number,
+  facing: 1 | -1,
+  o: ShadowOptions = {},
+): void {
   const air = Math.max(0, o.air ?? 0);
   const shrink = Math.max(0.45, 1 - air / 130);
   const fade = Math.max(0.35, 1 - air / 110);
@@ -327,7 +364,12 @@ function drawPlaceholder(ctx: Ctx, f: LoadedFighter, pose: Pose, t: number, prog
     R(c.pants, 3, -30, 7, 30);
   }
 
-  const bob = pose === 'idle' ? Math.round(Math.sin(t * 0.1)) : pose === 'walk' ? -Math.round(Math.abs(Math.sin(t * 0.25)) * 2) : 0;
+  const bob =
+    pose === 'idle'
+      ? Math.round(Math.sin(t * 0.1))
+      : pose === 'walk'
+        ? -Math.round(Math.abs(Math.sin(t * 0.25)) * 2)
+        : 0;
   ctx.translate(0, bob);
 
   // tronco e cabeça
@@ -396,7 +438,15 @@ export interface SpecialFx {
  * Com rising-fx.png / rush-fx.png na pasta do professor, usa essas imagens no lugar.
  * (x, y) são os pés do lutador na tela.
  */
-export function drawSpecialFx(ctx: Ctx, f: LoadedFighter, fx: SpecialFx, x: number, y: number, facing: 1 | -1, pixelArt = true): void {
+export function drawSpecialFx(
+  ctx: Ctx,
+  f: LoadedFighter,
+  fx: SpecialFx,
+  x: number,
+  y: number,
+  facing: 1 | -1,
+  pixelArt = true,
+): void {
   if (fx.alpha <= 0) return;
   ctx.save();
   ctx.globalAlpha *= fx.alpha;

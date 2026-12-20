@@ -71,7 +71,14 @@ function crtOverlay(): HTMLCanvasElement {
   const k = canvas.height / H; // pixels reais por pixel de jogo
   c.fillStyle = 'rgba(0,0,0,0.16)';
   for (let y = 0; y < H; y++) c.fillRect(0, Math.round((y + 0.55) * k), crt.width, Math.max(1, Math.round(k * 0.4)));
-  const g = c.createRadialGradient(crt.width / 2, crt.height / 2, crt.height * 0.45, crt.width / 2, crt.height / 2, crt.width * 0.62);
+  const g = c.createRadialGradient(
+    crt.width / 2,
+    crt.height / 2,
+    crt.height * 0.45,
+    crt.width / 2,
+    crt.height / 2,
+    crt.width * 0.62,
+  );
   g.addColorStop(0, 'rgba(0,0,0,0)');
   g.addColorStop(1, 'rgba(0,0,0,0.42)');
   c.fillStyle = g;
@@ -92,7 +99,10 @@ function begin(): void {
 
 // Troca de tela: duas lâminas inclinadas fecham, a tela muda, e elas abrem de novo.
 const WIPE = 14;
-interface Wipe { t: number; next: (() => Scene) | null }
+interface Wipe {
+  t: number;
+  next: (() => Scene) | null;
+}
 
 function drawWipe(w: Wipe): void {
   // 0 → fechando, WIPE → fechada (troca), 2*WIPE → aberta
@@ -100,14 +110,23 @@ function drawWipe(w: Wipe): void {
   const e = 1 - (1 - p) ** 3;
   const reach = (W + 60) * e;
   const dir = w.t < WIPE ? 1 : -1; // abre para o outro lado
-  for (const [top, from] of [[0, -1], [H / 2, 1]] as const) {
+  for (const [top, from] of [
+    [0, -1],
+    [H / 2, 1],
+  ] as const) {
     const side = from * dir;
     ctx.fillStyle = '#0a0a0f';
     ctx.beginPath();
     if (side < 0) {
-      ctx.moveTo(-60, top); ctx.lineTo(-60 + reach + 30, top); ctx.lineTo(-60 + reach, top + H / 2); ctx.lineTo(-60, top + H / 2);
+      ctx.moveTo(-60, top);
+      ctx.lineTo(-60 + reach + 30, top);
+      ctx.lineTo(-60 + reach, top + H / 2);
+      ctx.lineTo(-60, top + H / 2);
     } else {
-      ctx.moveTo(W + 60, top); ctx.lineTo(W + 60 - reach, top); ctx.lineTo(W + 60 - reach - 30, top + H / 2); ctx.lineTo(W + 60, top + H / 2);
+      ctx.moveTo(W + 60, top);
+      ctx.lineTo(W + 60 - reach, top);
+      ctx.lineTo(W + 60 - reach - 30, top + H / 2);
+      ctx.lineTo(W + 60, top + H / 2);
     }
     ctx.closePath();
     ctx.fill();
@@ -115,8 +134,13 @@ function drawWipe(w: Wipe): void {
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    if (side < 0) { ctx.moveTo(-60 + reach + 30, top); ctx.lineTo(-60 + reach, top + H / 2); }
-    else { ctx.moveTo(W + 60 - reach, top); ctx.lineTo(W + 60 - reach - 30, top + H / 2); }
+    if (side < 0) {
+      ctx.moveTo(-60 + reach + 30, top);
+      ctx.lineTo(-60 + reach, top + H / 2);
+    } else {
+      ctx.moveTo(W + 60 - reach, top);
+      ctx.lineTo(W + 60 - reach - 30, top + H / 2);
+    }
     ctx.stroke();
   }
 }
@@ -124,7 +148,13 @@ function drawWipe(w: Wipe): void {
 /** "BETA v0.1.0" no canto de baixo à esquerda. A versão vem do package.json. */
 const VERSION_LABEL = `BETA v${pkg.version}`;
 function drawVersion(): void {
-  drawText(ctx, VERSION_LABEL, 5, H - 5, { size: 6, font: 'body', align: 'left', color: 'rgba(255,255,255,0.4)', shadow: false });
+  drawText(ctx, VERSION_LABEL, 5, H - 5, {
+    size: 6,
+    font: 'body',
+    align: 'left',
+    color: 'rgba(255,255,255,0.4)',
+    shadow: false,
+  });
 }
 
 /** "CONTROLE 1P CONECTADO", no alto da tela por uns segundos. */
@@ -153,7 +183,13 @@ function message(lines: string[], color = '#fff'): void {
   begin();
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
-  lines.forEach((line, i) => drawText(ctx, line, W / 2, H / 2 - (lines.length - 1) * 7 + i * 14, { size: 8, color, font: i === 0 ? 'arcade' : 'body' }));
+  lines.forEach((line, i) =>
+    drawText(ctx, line, W / 2, H / 2 - (lines.length - 1) * 7 + i * 14, {
+      size: 8,
+      color,
+      font: i === 0 ? 'arcade' : 'body',
+    }),
+  );
   present(performance.now());
 }
 
@@ -246,7 +282,16 @@ async function start(): Promise<void> {
   } catch (err) {
     console.error(err);
     const text = err instanceof Error ? err.message : String(err);
-    message(['ERRO AO CARREGAR O JOGO', '', ...text.split('\n'), '', 'Rode com "npm run dev" (abrir o index.html direto não funciona).'], '#ff8787');
+    message(
+      [
+        'ERRO AO CARREGAR O JOGO',
+        '',
+        ...text.split('\n'),
+        '',
+        'Rode com "npm run dev" (abrir o index.html direto não funciona).',
+      ],
+      '#ff8787',
+    );
     return;
   }
   document.title = content.game.title;

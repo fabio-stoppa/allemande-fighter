@@ -69,7 +69,12 @@ export function scaleFighter(def: FighterData, k: number): void {
   def.attacks = attacks;
   def.special = { ...def.special, size: Math.round(def.special.size * k) };
   def.rising = { ...def.rising, reach: Math.round(def.rising.reach * k), rise: def.rising.rise * Math.sqrt(k) };
-  def.rush = { ...def.rush, reach: Math.round(def.rush.reach * k), y: Math.round(def.rush.y * k), h: Math.round(def.rush.h * k) };
+  def.rush = {
+    ...def.rush,
+    reach: Math.round(def.rush.reach * k),
+    y: Math.round(def.rush.y * k),
+    h: Math.round(def.rush.h * k),
+  };
   // altura do pulo = velocidade² / gravidade: velocidade × √k faz o pulo crescer k vezes
   def.stats = { ...def.stats, jump: def.stats.jump * Math.sqrt(k) };
 }
@@ -86,12 +91,42 @@ export function sizeFromHeight(heightCm: number, figure: number): { spriteHeight
 
 /** Imagens-chave procuradas na pasta de cada professor. Só idle.png é recomendada; as outras são opcionais. */
 export const POSES: readonly Pose[] = [
-  'idle', 'walk', 'jump', 'crouch',
-  'punch', 'kick',
-  'lp', 'mp', 'hp', 'lk', 'mk', 'hk',
-  'clp', 'cmp', 'chp', 'clk', 'cmk', 'chk',
-  'jlp', 'jmp', 'jhp', 'jlk', 'jmk', 'jhk',
-  'special', 'rising', 'rush', 'throw', 'hit', 'crouchHit', 'block', 'crouchBlock', 'knockdown', 'getup', 'ko', 'win',
+  'idle',
+  'walk',
+  'jump',
+  'crouch',
+  'punch',
+  'kick',
+  'lp',
+  'mp',
+  'hp',
+  'lk',
+  'mk',
+  'hk',
+  'clp',
+  'cmp',
+  'chp',
+  'clk',
+  'cmk',
+  'chk',
+  'jlp',
+  'jmp',
+  'jhp',
+  'jlk',
+  'jmk',
+  'jhk',
+  'special',
+  'rising',
+  'rush',
+  'throw',
+  'hit',
+  'crouchHit',
+  'block',
+  'crouchBlock',
+  'knockdown',
+  'getup',
+  'ko',
+  'win',
 ];
 /**
  * Imagens que não são poses. Os efeitos dos especiais ficam fora do sprite, para o jogo
@@ -129,7 +164,18 @@ export const DEFAULT_FIGHTER: FighterData = {
     clk: { startup: 3, active: 2, recovery: 7, damage: 4, reach: 36, y: 0, h: 12, push: 1.6, level: 'low' },
     cmk: { startup: 6, active: 3, recovery: 12, damage: 8, reach: 46, y: 0, h: 14, push: 2.6, level: 'low' },
     // rasteira: alcança longe e derruba, mas quem erra fica muito tempo aberto
-    chk: { startup: 9, active: 4, recovery: 24, damage: 10, reach: 54, y: 0, h: 12, push: 2, level: 'low', knockdown: true },
+    chk: {
+      startup: 9,
+      active: 4,
+      recovery: 24,
+      damage: 10,
+      reach: 54,
+      y: 0,
+      h: 12,
+      push: 2,
+      level: 'low',
+      knockdown: true,
+    },
     // no ar: acertam para baixo e só se defendem em pé
     jlp: { startup: 3, active: 8, recovery: 4, damage: 5, reach: 30, y: -10, h: 40, push: 1.8, level: 'overhead' },
     jmp: { startup: 5, active: 6, recovery: 6, damage: 8, reach: 34, y: -16, h: 44, push: 2.4, level: 'overhead' },
@@ -139,16 +185,43 @@ export const DEFAULT_FIGHTER: FighterData = {
     jhk: { startup: 8, active: 5, recovery: 8, damage: 13, reach: 46, y: -30, h: 40, push: 3.4, level: 'overhead' },
   },
   special: {
-    name: 'Especial', startup: 12, recovery: 20, cooldown: 90,
-    damage: 12, speed: 4, size: 28, symbol: '♪', color: '#ffd43b',
+    name: 'Especial',
+    startup: 12,
+    recovery: 20,
+    cooldown: 90,
+    damage: 12,
+    speed: 4,
+    size: 28,
+    symbol: '♪',
+    color: '#ffd43b',
   },
   rising: {
-    name: 'Gancho Subindo', startup: 3, invuln: 8, rise: 8, forward: 1.2,
-    damage: 14, reach: 30, recovery: 18, cooldown: 30, push: 3, color: '#ff8a3d',
+    name: 'Gancho Subindo',
+    startup: 3,
+    invuln: 8,
+    rise: 8,
+    forward: 1.2,
+    damage: 14,
+    reach: 30,
+    recovery: 18,
+    cooldown: 30,
+    push: 3,
+    color: '#ff8a3d',
   },
   rush: {
-    name: 'Furacão', startup: 6, duration: 36, speed: 3.2, hits: 3,
-    damage: 5, reach: 34, y: 30, h: 26, recovery: 14, cooldown: 45, push: 2, color: '#7dd3fc',
+    name: 'Furacão',
+    startup: 6,
+    duration: 36,
+    speed: 3.2,
+    hits: 3,
+    damage: 5,
+    reach: 34,
+    y: 30,
+    h: 26,
+    recovery: 14,
+    cooldown: 45,
+    push: 2,
+    color: '#7dd3fc',
   },
   quotes: { win: 'Venci!' },
   sounds: {},
@@ -176,13 +249,23 @@ export const RUSH_LENGTH: Record<'lk' | 'mk' | 'hk', number> = { lk: 0.7, mk: 1,
 export function deriveAttack(m: AttackData, dir: -1 | 1): AttackData {
   if (dir < 0) {
     return {
-      ...m, startup: Math.max(2, m.startup - 2), active: Math.max(1, m.active - 1), recovery: Math.max(4, m.recovery - 3),
-      damage: Math.max(1, Math.round(m.damage * 0.6)), reach: Math.max(10, m.reach - 5), push: m.push * 0.7,
+      ...m,
+      startup: Math.max(2, m.startup - 2),
+      active: Math.max(1, m.active - 1),
+      recovery: Math.max(4, m.recovery - 3),
+      damage: Math.max(1, Math.round(m.damage * 0.6)),
+      reach: Math.max(10, m.reach - 5),
+      push: m.push * 0.7,
     };
   }
   return {
-    ...m, startup: m.startup + 3, active: m.active + 1, recovery: m.recovery + 7,
-    damage: Math.round(m.damage * 1.6), reach: m.reach + 7, push: m.push * 1.4,
+    ...m,
+    startup: m.startup + 3,
+    active: m.active + 1,
+    recovery: m.recovery + 7,
+    damage: Math.round(m.damage * 1.6),
+    reach: m.reach + 7,
+    push: m.push * 1.4,
   };
 }
 
@@ -193,14 +276,23 @@ export function deriveAttack(m: AttackData, dir: -1 | 1): AttackData {
 export function expandAttacks(raw: unknown): unknown {
   if (!isPlain(raw) || !isPlain(raw.attacks)) return raw;
   const attacks: Plain = { ...raw.attacks };
-  const groups: [string, AttackName, AttackName, AttackName][] = [['punch', 'lp', 'mp', 'hp'], ['kick', 'lk', 'mk', 'hk']];
+  const groups: [string, AttackName, AttackName, AttackName][] = [
+    ['punch', 'lp', 'mp', 'hp'],
+    ['kick', 'lk', 'mk', 'hk'],
+  ];
   for (const [old, light, medium, heavy] of groups) {
     const legacy = attacks[old];
     delete attacks[old];
     if (!isPlain(legacy)) continue;
-    const mid = withDefaults({ ...legacy, ...(isPlain(attacks[medium]) ? attacks[medium] : {}) }, DEFAULT_FIGHTER.attacks[medium]);
+    const mid = withDefaults(
+      { ...legacy, ...(isPlain(attacks[medium]) ? attacks[medium] : {}) },
+      DEFAULT_FIGHTER.attacks[medium],
+    );
     attacks[medium] = mid;
-    const pairs: [AttackName, -1 | 1][] = [[light, -1], [heavy, 1]];
+    const pairs: [AttackName, -1 | 1][] = [
+      [light, -1],
+      [heavy, 1],
+    ];
     for (const [name, dir] of pairs) {
       attacks[name] = { ...deriveAttack(mid, dir), ...(isPlain(attacks[name]) ? attacks[name] : {}) };
     }

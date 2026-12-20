@@ -6,7 +6,11 @@
 // Função pura (sem navegador), para dar para testar.
 
 /** `semitones` negativo = mais grave. Devolve um sinal do mesmo tamanho de `x`. */
-export function pitchShift(x: Float32Array<ArrayBuffer>, sampleRate: number, semitones: number): Float32Array<ArrayBuffer> {
+export function pitchShift(
+  x: Float32Array<ArrayBuffer>,
+  sampleRate: number,
+  semitones: number,
+): Float32Array<ArrayBuffer> {
   if (!semitones || x.length < 4) return x;
   const r = 2 ** (semitones / 12);
 

@@ -1,5 +1,17 @@
 // Carrega game.json, professores e cenários (no navegador).
-import { BUILD_WIDTH, DEFAULT_SHEET, FIGHTER_SCALE, scaleFighter, fighterDefaults, DEFAULT_STAGE, EXTRA_IMAGES, POSES, SHEET_FILE, sizeFromHeight, withDefaults } from '../core/config.ts';
+import {
+  BUILD_WIDTH,
+  DEFAULT_SHEET,
+  FIGHTER_SCALE,
+  scaleFighter,
+  fighterDefaults,
+  DEFAULT_STAGE,
+  EXTRA_IMAGES,
+  POSES,
+  SHEET_FILE,
+  sizeFromHeight,
+  withDefaults,
+} from '../core/config.ts';
 import type { FighterData, Pose, SoundKey, StageData } from '../core/types.ts';
 import { validateFighter, validateStage } from './validate.ts';
 import { loadClip, type AnnouncerClips } from '../engine/announcer.ts';
@@ -105,10 +117,12 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
   if (def.sheet && !sheetImage) console.warn(`${base}fighter.json tem "sheet", mas ${SHEET_FILE} não foi encontrada`);
 
   const images: LoadedFighter['images'] = {};
-  await Promise.all([...POSES, ...EXTRA_IMAGES].map(async name => {
-    const img = await loadImage(`${base}${name}.png`);
-    if (img) images[name] = img;
-  }));
+  await Promise.all(
+    [...POSES, ...EXTRA_IMAGES].map(async name => {
+      const img = await loadImage(`${base}${name}.png`);
+      if (img) images[name] = img;
+    }),
+  );
 
   applySize(def, raw as Record<string, unknown>, sheetImage, images.idle ?? null);
   scaleFighter(def, FIGHTER_SCALE);
@@ -122,13 +136,18 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
 }
 
 /** heightCm e build viram spriteHeight, height e width (o que o JSON informar direto continua valendo). */
-function applySize(def: FighterData, raw: Record<string, unknown>, sheetImage: HTMLImageElement | null, idle: HTMLImageElement | null): void {
+function applySize(
+  def: FighterData,
+  raw: Record<string, unknown>,
+  sheetImage: HTMLImageElement | null,
+  idle: HTMLImageElement | null,
+): void {
   if (def.build && raw.width === undefined) def.width = BUILD_WIDTH[def.build];
   if (!def.heightCm) return;
   let figure = 0.85; // sem imagem: um palpite razoável
   if (def.sheet && sheetImage) {
     const list = def.sheet.frames.idle ?? 0;
-    const frame = Array.isArray(list) ? list[0] ?? 0 : list;
+    const frame = Array.isArray(list) ? (list[0] ?? 0) : list;
     const cw = sheetImage.width / def.sheet.cols;
     const ch = sheetImage.height / def.sheet.rows;
     const fx = (frame % def.sheet.cols) * cw;
@@ -184,12 +203,14 @@ async function loadAnnouncer(): Promise<AnnouncerClips> {
   }
   const clips: AnnouncerClips = {};
   if (!list || typeof list !== 'object') return clips;
-  await Promise.all(Object.entries(list as Record<string, unknown>).map(async ([line, file]) => {
-    if (typeof file !== 'string' || !file) return;
-    const clip = await loadClip(base + file);
-    if (clip) clips[line] = clip;
-    else console.warn(`${base}announcer.json: não consegui abrir ${file} (fala "${line}")`);
-  }));
+  await Promise.all(
+    Object.entries(list as Record<string, unknown>).map(async ([line, file]) => {
+      if (typeof file !== 'string' || !file) return;
+      const clip = await loadClip(base + file);
+      if (clip) clips[line] = clip;
+      else console.warn(`${base}announcer.json: não consegui abrir ${file} (fala "${line}")`);
+    }),
+  );
   return clips;
 }
 
@@ -204,7 +225,13 @@ export async function loadContent(): Promise<Content> {
   const announcer = await loadAnnouncer();
   if (!fighters.length) throw new Error('fighters/index.json está vazio');
   if (!stages.length) throw new Error('stages/index.json está vazio');
-  const info = withDefaults(game, { title: 'ALLEMANDE FIGHTER', subtitle: '', pixelArt: true, music: '', menuVideo: '' });
+  const info = withDefaults(game, {
+    title: 'ALLEMANDE FIGHTER',
+    subtitle: '',
+    pixelArt: true,
+    music: '',
+    menuVideo: '',
+  });
   return {
     game: info,
     menuMusic: info.music ? loadAudio(info.music) : null,

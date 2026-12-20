@@ -88,7 +88,8 @@ export function sheetFrame(sheet: SheetData, pose: Pose, t: number, progress = 1
   // gancho: progress 0 preparando, 0,5 subindo, 1 caindo
   else if (pose === 'rising' && used === 'rising') i = Math.min(n - 1, Math.round(progress * (n - 1)));
   // avanço girando com quadros de giro: o primeiro é o preparo; avançando, gira pelos outros
-  else if (pose === 'rush' && used === 'rush' && n >= 3) i = progress >= 1 ? 1 + (Math.floor(t / RUSH_SPIN) % (n - 1)) : 0;
+  else if (pose === 'rush' && used === 'rush' && n >= 3)
+    i = progress >= 1 ? 1 + (Math.floor(t / RUSH_SPIN) % (n - 1)) : 0;
   else if (isAttackPose(used) && isAttackPose(pose)) {
     // o último quadro é o do golpe valendo; os anteriores são o preparo
     i = progress >= 1 ? n - 1 : Math.min(step, n - 2);

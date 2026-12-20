@@ -1,39 +1,39 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#000000">
-  <title>Allemande Fighter</title>
-  <link rel="stylesheet" href="./style.css">
-</head>
-<body>
-  <canvas id="game"></canvas>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#000000" />
+    <title>Allemande Fighter</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
 
-  <!-- Controles de toque (aparecem só em celular/tablet) -->
-  <div id="touch" hidden>
-    <div class="dpad">
-      <button data-btn="up" class="up">▲</button>
-      <button data-btn="left" class="left">◀</button>
-      <button data-btn="right" class="right">▶</button>
-      <button data-btn="down" class="down">▼</button>
+    <!-- Controles de toque (aparecem só em celular/tablet) -->
+    <div id="touch" hidden>
+      <div class="dpad">
+        <button data-btn="up" class="up">▲</button>
+        <button data-btn="left" class="left">◀</button>
+        <button data-btn="right" class="right">▶</button>
+        <button data-btn="down" class="down">▼</button>
+      </div>
+      <div class="actions">
+        <!-- socos em cima, chutes embaixo: fraco, médio, forte -->
+        <button data-btn="lp" class="punch c1">S<small>fraco</small></button>
+        <button data-btn="mp" class="punch c2">S<small>médio</small></button>
+        <button data-btn="hp" class="punch c3">S<small>forte</small></button>
+        <button data-btn="lk" class="kick c1">C<small>fraco</small></button>
+        <button data-btn="mk" class="kick c2">C<small>médio</small></button>
+        <button data-btn="hk" class="kick c3">C<small>forte</small></button>
+        <button data-btn="special" class="special">ESP</button>
+      </div>
+      <!-- START: pausa a luta (e confirma nos menus) -->
+      <button data-btn="start" class="pause" aria-label="Pausa">❚❚</button>
     </div>
-    <div class="actions">
-      <!-- socos em cima, chutes embaixo: fraco, médio, forte -->
-      <button data-btn="lp" class="punch c1">S<small>fraco</small></button>
-      <button data-btn="mp" class="punch c2">S<small>médio</small></button>
-      <button data-btn="hp" class="punch c3">S<small>forte</small></button>
-      <button data-btn="lk" class="kick c1">C<small>fraco</small></button>
-      <button data-btn="mk" class="kick c2">C<small>médio</small></button>
-      <button data-btn="hk" class="kick c3">C<small>forte</small></button>
-      <button data-btn="special" class="special">ESP</button>
-    </div>
-    <!-- START: pausa a luta (e confirma nos menus) -->
-    <button data-btn="start" class="pause" aria-label="Pausa">❚❚</button>
-  </div>
 
-  <div id="rotate">Gire o celular para jogar 🔄</div>
+    <div id="rotate">Gire o celular para jogar 🔄</div>
 
-  <script type="module" src="./src/main.ts"></script>
-</body>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
 </html>

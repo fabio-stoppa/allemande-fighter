@@ -11,7 +11,14 @@ export const PUNCHES = ['lp', 'mp', 'hp'] as const satisfies readonly AttackName
 export const KICKS = ['lk', 'mk', 'hk'] as const satisfies readonly AttackName[];
 export const ATTACKS: readonly AttackName[] = [...PUNCHES, ...KICKS];
 export type Strength = 'light' | 'medium' | 'heavy';
-export const STRENGTH: Record<AttackName, Strength> = { lp: 'light', mp: 'medium', hp: 'heavy', lk: 'light', mk: 'medium', hk: 'heavy' };
+export const STRENGTH: Record<AttackName, Strength> = {
+  lp: 'light',
+  mp: 'medium',
+  hp: 'heavy',
+  lk: 'light',
+  mk: 'medium',
+  hk: 'heavy',
+};
 
 /**
  * Os golpes de verdade: cada botão faz um golpe diferente em pé, agachado (c) e no ar (j),
@@ -39,10 +46,25 @@ export type ButtonState = Partial<Record<Button, boolean>>;
  * pode ter a sua, e quando não tem usa outra parecida (veja poseFallbacks em animation.ts).
  */
 export type Pose =
-  | 'idle' | 'walk' | 'jump' | 'crouch'
-  | 'punch' | 'kick' | MoveName | 'special' | 'rising' | 'rush' | 'throw'
-  | 'hit' | 'crouchHit' | 'block' | 'crouchBlock'
-  | 'knockdown' | 'getup' | 'ko' | 'win';
+  | 'idle'
+  | 'walk'
+  | 'jump'
+  | 'crouch'
+  | 'punch'
+  | 'kick'
+  | MoveName
+  | 'special'
+  | 'rising'
+  | 'rush'
+  | 'throw'
+  | 'hit'
+  | 'crouchHit'
+  | 'block'
+  | 'crouchBlock'
+  | 'knockdown'
+  | 'getup'
+  | 'ko'
+  | 'win';
 export type SoundKey = 'attack' | 'special' | 'hit' | 'ko' | 'win' | 'select';
 
 export interface AttackData {

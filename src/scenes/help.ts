@@ -21,21 +21,55 @@ export const CONTROLS_PANEL_H = 72;
 export function drawControlsPanel(ctx: Ctx, y: number, kind: ControlsKind, framed = true): void {
   if (framed) drawPanel(ctx, 40, y, W - 80, CONTROLS_PANEL_H, 0.82, 'CONTROLES');
   if (kind === 'touch') {
-    drawText(ctx, 'Botões na tela: 3 socos e 3 chutes (fraco, médio, forte)', W / 2, y + 16, { size: 7, color: '#e5e5e5', shadow: false, font: 'body' });
-    drawText(ctx, 'ESP: tiro · BAIXO+ESP: gancho · LADO+ESP: giro', W / 2, y + 30, { size: 7, color: '#e5e5e5', shadow: false, font: 'body' });
+    drawText(ctx, 'Botões na tela: 3 socos e 3 chutes (fraco, médio, forte)', W / 2, y + 16, {
+      size: 7,
+      color: '#e5e5e5',
+      shadow: false,
+      font: 'body',
+    });
+    drawText(ctx, 'ESP: tiro · BAIXO+ESP: gancho · LADO+ESP: giro', W / 2, y + 30, {
+      size: 7,
+      color: '#e5e5e5',
+      shadow: false,
+      font: 'body',
+    });
   } else if (kind === 'pad') {
-    controlsRow(ctx, 52, y + 14, 'LUTA', '#ef4444', [['Analógico', 'mover'], ['X Y RB', 'socos'], ['A B RT', 'chutes'], ['START', 'pausa']]);
-    controlsRow(ctx, 52, y + 28, 'MAIS', '#38bdf8', [['LB', 'agarra'], ['LT', 'especial'], ['A', 'confirma'], ['B', 'volta']]);
+    controlsRow(ctx, 52, y + 14, 'LUTA', '#ef4444', [
+      ['Analógico', 'mover'],
+      ['X Y RB', 'socos'],
+      ['A B RT', 'chutes'],
+      ['START', 'pausa'],
+    ]);
+    controlsRow(ctx, 52, y + 28, 'MAIS', '#38bdf8', [
+      ['LB', 'agarra'],
+      ['LT', 'especial'],
+      ['A', 'confirma'],
+      ['B', 'volta'],
+    ]);
   } else {
-    controlsRow(ctx, 52, y + 14, '1P', '#ef4444', [['WASD', 'mover'], ['R T Y', 'socos'], ['F G H', 'chutes'], ['Enter', 'start']]);
-    controlsRow(ctx, 52, y + 28, '2P', '#38bdf8', [['Setas', 'mover'], ['4 5 6', 'socos'], ['1 2 3', 'chutes'], ['Backspace', 'entra']]);
+    controlsRow(ctx, 52, y + 14, '1P', '#ef4444', [
+      ['WASD', 'mover'],
+      ['R T Y', 'socos'],
+      ['F G H', 'chutes'],
+      ['Enter', 'start'],
+    ]);
+    controlsRow(ctx, 52, y + 28, '2P', '#38bdf8', [
+      ['Setas', 'mover'],
+      ['4 5 6', 'socos'],
+      ['1 2 3', 'chutes'],
+      ['Backspace', 'entra'],
+    ]);
   }
   ctx.fillStyle = 'rgba(255,255,255,0.1)';
   ctx.fillRect(52, y + 37, W - 104, 1);
   // os três especiais: tiro, gancho subindo e avanço girando
   drawText(ctx, 'ESPECIAIS', 52, y + 49, { size: 6, color: '#facc15', align: 'left', shadow: false });
   let kx = 116;
-  const motions: [string[], string][] = [[['↓', '↘', '→'], '+ SOCO'], [['→', '↓', '↘'], '+ SOCO'], [['↓', '↙', '←'], '+ CHUTE']];
+  const motions: [string[], string][] = [
+    [['↓', '↘', '→'], '+ SOCO'],
+    [['→', '↓', '↘'], '+ SOCO'],
+    [['↓', '↙', '←'], '+ CHUTE'],
+  ];
   for (const [keys, button] of motions) {
     for (const k of keys) kx += drawKey(ctx, k, kx, y + 49) + 2;
     kx += small(ctx, button, kx + 3, y + 49, '#e5e5e5') + 16;
@@ -66,5 +100,11 @@ export function drawSoundHint(ctx: Ctx, t: number, touch: boolean): void {
   if (Math.floor(t / 30) % 2 !== 0) return;
   // o navegador não conta botão de controle como interação: o som só liga com tecla, clique ou toque
   const text = touch ? 'toque na tela para ligar o som' : 'aperte uma tecla ou clique para ligar o som';
-  drawText(ctx, text, W - 8, 262, { size: 6, font: 'body', align: 'right', color: 'rgba(255,255,255,0.45)', shadow: false });
+  drawText(ctx, text, W - 8, 262, {
+    size: 6,
+    font: 'body',
+    align: 'right',
+    color: 'rgba(255,255,255,0.45)',
+    shadow: false,
+  });
 }

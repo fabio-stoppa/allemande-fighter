@@ -170,17 +170,26 @@ describe('desenho e fighter.json', () => {
 
   it('gancho com 3 quadros: preparo, subindo, caindo', () => {
     const sheet = withDefaults({ frames: { idle: 0, rising: [4, 5, 6] } }, DEFAULT_SHEET);
-    assert.deepEqual([0, 0.5, 1].map(p => sheetFrame(sheet, 'rising', 10, p).frame), [4, 5, 6]);
+    assert.deepEqual(
+      [0, 0.5, 1].map(p => sheetFrame(sheet, 'rising', 10, p).frame),
+      [4, 5, 6],
+    );
   });
 
   it('avanço girando com 3 quadros: preparo e depois gira pelos outros dois', () => {
     const sheet = withDefaults({ frames: { idle: 0, rush: [4, 5, 6] } }, DEFAULT_SHEET);
     assert.equal(sheetFrame(sheet, 'rush', 0, 0).frame, 4);
-    assert.deepEqual([0, 4, 8, 12].map(t => sheetFrame(sheet, 'rush', t, 1).frame), [5, 6, 5, 6]);
+    assert.deepEqual(
+      [0, 4, 8, 12].map(t => sheetFrame(sheet, 'rush', t, 1).frame),
+      [5, 6, 5, 6],
+    );
   });
 
   it('aceita rising e rush, e acusa número errado', () => {
-    assert.deepEqual(validateFighter({ name: 'X', rising: { name: 'A', damage: 15 }, rush: { hits: 4, color: '#fff' } }), []);
+    assert.deepEqual(
+      validateFighter({ name: 'X', rising: { name: 'A', damage: 15 }, rush: { hits: 4, color: '#fff' } }),
+      [],
+    );
     assert.equal(validateFighter({ name: 'X', rush: { hits: 0 } }).length, 1);
   });
 });

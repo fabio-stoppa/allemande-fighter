@@ -1,13 +1,47 @@
 // Um lutador: estados, movimento e golpes. Não desenha nada.
-import { CROUCH_HEIGHT, GETUP_FRAMES, GRAVITY, JUMP_BOOST, JUMP_FORWARD, JUMP_LANDING, JUMP_SQUAT, KNOCKDOWN_FRAMES, RISING_POWER, RUSH_LENGTH, SPECIAL_SPEED, THROW } from './config.ts';
+import {
+  CROUCH_HEIGHT,
+  GETUP_FRAMES,
+  GRAVITY,
+  JUMP_BOOST,
+  JUMP_FORWARD,
+  JUMP_LANDING,
+  JUMP_SQUAT,
+  KNOCKDOWN_FRAMES,
+  RISING_POWER,
+  RUSH_LENGTH,
+  SPECIAL_SPEED,
+  THROW,
+} from './config.ts';
 import type { Controls } from './controls.ts';
 import { directionFrom, MotionBuffer } from './motion.ts';
-import { KICKS, PUNCHES, type AttackData, type AttackName, type Box, type FighterData, type HitLevel, type MoveName, type Pose, type SpecialKind } from './types.ts';
+import {
+  KICKS,
+  PUNCHES,
+  type AttackData,
+  type AttackName,
+  type Box,
+  type FighterData,
+  type HitLevel,
+  type MoveName,
+  type Pose,
+  type SpecialKind,
+} from './types.ts';
 
 export type FighterState =
-  | 'idle' | 'walk' | 'jump' | 'crouch'
-  | 'attack' | 'special' | 'throw'
-  | 'hit' | 'block' | 'knockdown' | 'getup' | 'ko' | 'win';
+  | 'idle'
+  | 'walk'
+  | 'jump'
+  | 'crouch'
+  | 'attack'
+  | 'special'
+  | 'throw'
+  | 'hit'
+  | 'block'
+  | 'knockdown'
+  | 'getup'
+  | 'ko'
+  | 'win';
 export type Side = 0 | 1;
 
 /** O que o lutador precisa da luta (implementado por Match). */
@@ -90,17 +124,23 @@ export class Fighter {
 
   get pose(): Pose {
     switch (this.state) {
-      case 'attack': return this.attackName;
-      case 'special': return this.specialKind === 'projectile' ? 'special' : this.specialKind;
-      case 'block': return this.crouching ? 'crouchBlock' : 'block';
-      case 'hit': return this.crouching ? 'crouchHit' : 'hit';
-      default: return this.state;
+      case 'attack':
+        return this.attackName;
+      case 'special':
+        return this.specialKind === 'projectile' ? 'special' : this.specialKind;
+      case 'block':
+        return this.crouching ? 'crouchBlock' : 'block';
+      case 'hit':
+        return this.crouching ? 'crouchHit' : 'hit';
+      default:
+        return this.state;
     }
   }
 
   /** Caído ou levantando: nada acerta (como no Street Fighter). */
   get invulnerable(): boolean {
-    if (this.state === 'special' && this.specialKind === 'rising') return this.t <= this.def.rising.startup + this.def.rising.invuln;
+    if (this.state === 'special' && this.specialKind === 'rising')
+      return this.t <= this.def.rising.startup + this.def.rising.invuln;
     return this.state === 'knockdown' || this.state === 'getup';
   }
 
@@ -112,7 +152,12 @@ export class Fighter {
   /** O avanço girando está avançando (e acertando) agora? */
   get rushing(): boolean {
     const r = this.def.rush;
-    return this.state === 'special' && this.specialKind === 'rush' && this.t > r.startup && this.t <= r.startup + this.rushDuration;
+    return (
+      this.state === 'special' &&
+      this.specialKind === 'rush' &&
+      this.t > r.startup &&
+      this.t <= r.startup + this.rushDuration
+    );
   }
 
   /** Em que parte do pulo está: 0 agachando para sair do chão, 0,5 no alto, 1 chegando ao chão. */
@@ -128,10 +173,13 @@ export class Fighter {
     if (this.state === 'throw') return this.throwHit ? 1 : 0;
     if (this.state === 'special') {
       switch (this.specialKind) {
-        case 'projectile': return this.t >= this.def.special.startup ? 1 : 0;
+        case 'projectile':
+          return this.t >= this.def.special.startup ? 1 : 0;
         // gancho: preparando no chão, subindo, caindo
-        case 'rising': return this.t < this.def.rising.startup ? 0 : this.vy > 0 ? 0.5 : 1;
-        case 'rush': return this.rushing ? 1 : 0;
+        case 'rising':
+          return this.t < this.def.rising.startup ? 0 : this.vy > 0 ? 0.5 : 1;
+        case 'rush':
+          return this.rushing ? 1 : 0;
       }
     }
     return 1;
@@ -245,9 +293,15 @@ export class Fighter {
     this.cooldowns.rising = this.def.rising.cooldown;
     this.beginSpecial('rising', power);
     this.attack = {
-      startup: 0, active: 0, recovery: 0, damage: Math.round(this.def.rising.damage * power),
-      reach: this.def.rising.reach, y: Math.round(this.def.height * 0.3), h: this.def.height,
-      push: this.def.rising.push, knockdown: true,
+      startup: 0,
+      active: 0,
+      recovery: 0,
+      damage: Math.round(this.def.rising.damage * power),
+      reach: this.def.rising.reach,
+      y: Math.round(this.def.height * 0.3),
+      h: this.def.height,
+      push: this.def.rising.push,
+      knockdown: true,
     };
     arena?.specialStarted(this, this.def.rising.name);
   }
@@ -258,7 +312,16 @@ export class Fighter {
     this.cooldowns.rush = r.cooldown;
     this.beginSpecial('rush', length);
     this.rushHits = 0;
-    this.attack = { startup: 0, active: 0, recovery: 0, damage: r.damage, reach: r.reach, y: r.y, h: r.h, push: r.push };
+    this.attack = {
+      startup: 0,
+      active: 0,
+      recovery: 0,
+      damage: r.damage,
+      reach: r.reach,
+      y: r.y,
+      h: r.h,
+      push: r.push,
+    };
     arena?.specialStarted(this, r.name);
   }
 
@@ -297,7 +360,8 @@ export class Fighter {
         const a = this.attack!;
         const active = this.t > a.startup && this.t <= a.startup + a.active;
         if (active && !this.attackHit) arena.tryHit(this, opponent, a);
-        if (this.t >= a.startup + a.active + a.recovery) this.setState(this.airborne ? 'jump' : this.crouching ? 'crouch' : 'idle');
+        if (this.t >= a.startup + a.active + a.recovery)
+          this.setState(this.airborne ? 'jump' : this.crouching ? 'crouch' : 'idle');
         break;
       }
       case 'throw':
@@ -408,7 +472,8 @@ export class Fighter {
       const { rising, rush } = this.cooldowns;
       // → ↓ ↘ antes de ↓ ↘ →: os dois terminam parecido
       if (punch && rising === 0 && this.motion.dragonPunch()) return this.startRising(RISING_POWER[punch], arena);
-      if (punch && this.cooldown === 0 && this.motion.quarterCircleForward()) return this.startSpecial(SPECIAL_SPEED[punch]);
+      if (punch && this.cooldown === 0 && this.motion.quarterCircleForward())
+        return this.startSpecial(SPECIAL_SPEED[punch]);
       if (kick && rush === 0 && this.motion.quarterCircleBack()) return this.startRush(RUSH_LENGTH[kick], arena);
       // botão ESP (toque e CPU): sozinho = tiro, com ↓ = gancho, com ← ou → = avanço girando
       if (c.pressed('special')) {

@@ -4,8 +4,12 @@ import { sheetFrame } from '../src/core/animation.ts';
 import { DEFAULT_SHEET, withDefaults } from '../src/core/config.ts';
 
 // 6 fps = um quadro novo a cada 10 quadros do jogo
-const sheet = withDefaults({ fps: 6, frames: { idle: 0, walk: [1, 2, 3, 2], punch: [8, 9], kick: 10, ko: [13, 14] } }, DEFAULT_SHEET);
-const frame = (...args: Parameters<typeof sheetFrame> extends [unknown, ...infer R] ? R : never) => sheetFrame(sheet, ...args).frame;
+const sheet = withDefaults(
+  { fps: 6, frames: { idle: 0, walk: [1, 2, 3, 2], punch: [8, 9], kick: 10, ko: [13, 14] } },
+  DEFAULT_SHEET,
+);
+const frame = (...args: Parameters<typeof sheetFrame> extends [unknown, ...infer R] ? R : never) =>
+  sheetFrame(sheet, ...args).frame;
 
 describe('sheetFrame', () => {
   it('usa o quadro fixo de uma pose', () => {
@@ -14,7 +18,10 @@ describe('sheetFrame', () => {
   });
 
   it('repete a animação de andar', () => {
-    assert.deepEqual([0, 10, 20, 30, 40, 50].map(t => frame('walk', t)), [1, 2, 3, 2, 1, 2]);
+    assert.deepEqual(
+      [0, 10, 20, 30, 40, 50].map(t => frame('walk', t)),
+      [1, 2, 3, 2, 1, 2],
+    );
   });
 
   it('no pulo, o quadro segue a fase do pulo, não o relógio', () => {
@@ -30,7 +37,10 @@ describe('sheetFrame', () => {
   });
 
   it('poses que não repetem ficam paradas no último quadro', () => {
-    assert.deepEqual([0, 10, 200].map(t => frame('ko', t)), [13, 14, 14]);
+    assert.deepEqual(
+      [0, 10, 200].map(t => frame('ko', t)),
+      [13, 14, 14],
+    );
   });
 
   it('pose sem quadro usa o da pose parada e avisa', () => {

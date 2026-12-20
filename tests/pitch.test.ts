@@ -4,7 +4,8 @@ import { describe, it } from 'node:test';
 import { pitchShift } from '../src/engine/pitch.ts';
 
 const SR = 48000;
-const sine = (hz: number, seconds: number) => Float32Array.from({ length: SR * seconds }, (_, i) => Math.sin((2 * Math.PI * hz * i) / SR));
+const sine = (hz: number, seconds: number) =>
+  Float32Array.from({ length: SR * seconds }, (_, i) => Math.sin((2 * Math.PI * hz * i) / SR));
 
 /** Frequência estimada pelos cruzamentos de zero (subindo), longe das pontas. */
 function frequency(x: Float32Array): number {
