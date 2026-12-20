@@ -73,7 +73,8 @@ onSettingsChange(() => {
 });
 
 /**
- * "60 FPS · 17 ms · 144 Hz" in the top-right corner. FPS counts frames that show a new game state
+ * "60 FPS · 17 ms · 144 Hz" at the bottom center, in place of the version label (which moves into
+ * its third line, with the size actually drawn). FPS counts frames that show a new game state
  * (a 144 Hz monitor still only gets 60 of those); ms is the longest wait between two of them, so
  * stutters show; Hz is how often the browser draws. Green, yellow, red, by the FPS.
  */
@@ -82,17 +83,20 @@ function drawFps(): void {
   const color = fps >= 58 ? '#86efac' : fps >= 45 ? '#fde047' : '#fca5a5';
   const hz = refreshMeter.fps ? ` · ${Math.round(refreshMeter.fps)} Hz` : '';
   const label = fps ? `${Math.round(fps)} FPS · ${Math.round(worstMs)} ms${hz}` : '-- FPS';
-  // second line: where the CPU time goes, and the size actually drawn. If these add up to far less
-  // than a frame (16.7 ms) and the FPS is still low, the GPU is the one that can't keep up
+  // second line: where the CPU time goes. If these add up to far less than a frame (16.7 ms)
+  // and the FPS is still low, the GPU is the one that can't keep up
   const ms = (v: number) => v.toFixed(1);
-  const detail =
-    `lógica ${ms(cpu.logic.value)} · desenho ${ms(cpu.draw.value)} · tela ${ms(cpu.screen.value)} ms` +
-    ` · ${canvas.width}×${canvas.height}`;
-  const w = Math.max(textWidth(ctx, label, 6, 'body'), textWidth(ctx, detail, 6, 'body')) + 8;
+  const detail = `lógica ${ms(cpu.logic.value)} · desenho ${ms(cpu.draw.value)} · tela ${ms(cpu.screen.value)} ms`;
+  const info = `${canvas.width}×${canvas.height} · ${VERSION_LABEL}`;
+  const w = Math.max(...[label, detail, info].map(t => textWidth(ctx, t, 6, 'body'))) + 8;
+  const top = H - 31;
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillRect(W - w - 3, 3, w, 20);
-  drawText(ctx, label, W - 7, 9, { size: 6, font: 'body', align: 'right', color, shadow: false });
-  drawText(ctx, detail, W - 7, 18, { size: 6, font: 'body', align: 'right', color: '#d4d4d8', shadow: false });
+  ctx.fillRect(W / 2 - w / 2, top, w, 29);
+  const line = (text: string, y: number, c: string) =>
+    drawText(ctx, text, W / 2, top + y, { size: 6, font: 'body', align: 'center', color: c, shadow: false });
+  line(label, 6, color);
+  line(detail, 15, '#d4d4d8');
+  line(info, 24, '#a1a1aa');
 }
 
 /** set when the canvas was cleared (resize): the next animation frame draws even without a game step */
@@ -360,10 +364,15 @@ class App implements Game {
     else if (!w.next) this.scene.update();
   }
 
+  /** the version label shows on every screen but the fight (and inside the FPS counter, when it's on) */
+  get showsVersion(): boolean {
+    return !settings.fps && !(this.scene instanceof FightScene);
+  }
+
   draw(): void {
     this.scene.draw(ctx);
-    // version in the corner, outside of fights
-    if (!(this.scene instanceof FightScene)) drawVersion();
+    // version at the bottom, outside of fights
+    if (this.showsVersion) drawVersion();
     if (this.wipe) drawWipe(this.wipe);
     drawPadNotice();
   }
