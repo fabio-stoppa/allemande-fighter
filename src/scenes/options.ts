@@ -1,4 +1,4 @@
-// OPÇÕES screen (opened from the title screen): TV filter, resolution, full screen, FPS counter, volumes and
+// OPÇÕES screen (opened from the title screen): CRT filter, resolution, full screen, FPS counter, volumes and
 // the controls.
 // ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back.
 import { H, W } from '../core/config.ts';
@@ -37,7 +37,7 @@ const ROWS: Row[] = [
   'back',
 ];
 const LABELS: Record<Row, string> = {
-  crt: 'FILTRO DE TV',
+  crt: 'FILTRO CRT',
   resolution: 'RESOLUÇÃO',
   fullscreen: 'TELA CHEIA',
   fps: 'MOSTRAR FPS',
