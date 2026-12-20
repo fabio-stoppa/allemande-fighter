@@ -39,7 +39,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       // the browser-free logic; screens, canvas drawing and audio are tried by playing the game
-      include: ['src/core/**', 'src/content/validate.ts', 'src/engine/pitch.ts', 'src/engine/settings.ts'],
+      include: ['src/core/**', 'src/content/validate.ts', 'src/engine/settings.ts'],
       reporter: ['text', 'html'],
       thresholds: { lines: 80, branches: 80, functions: 80, statements: 80 },
     },

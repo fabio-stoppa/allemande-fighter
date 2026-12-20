@@ -6,7 +6,7 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
 ## Commands
 
 - `npm run check`: typecheck + ESLint + Prettier check + tests with an 80% coverage gate (lines, branches, functions
-  and statements, on `src/core/**`, `content/validate.ts`, `engine/pitch.ts`, `engine/settings.ts`; set in `vite.config.ts`). Run it after any code change.
+  and statements, on `src/core/**`, `content/validate.ts`, `engine/settings.ts`; set in `vite.config.ts`). Run it after any code change.
   CI runs the same steps. `npm run format` fixes formatting; Prettier skips `public/` (hand-formatted content).
 - `.githooks/pre-push` runs `npm run check` before every push (`npm install` enables it via `prepare`).
 - New logic in a gated file needs tests, or the coverage gate fails. Browser-only code isn't gated.
@@ -27,7 +27,7 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
   `fighter.ts` states and moves, `ai.ts` CPU, `motion.ts` ↓↘→ commands, `animation.ts` sheet frame
   picking, `controls.ts` buttons and stick, `config.ts` constants + defaults, `types.ts` data shapes.
 - `src/content/`: `loader.ts` (browser loading), `validate.ts` (JSON checks, Portuguese messages).
-- `src/engine/`: browser side: `input.ts`, `audio.ts`, `sfx.ts` (synth), `announcer.ts`, `pitch.ts`,
+- `src/engine/`: browser side: `input.ts`, `audio.ts`, `sfx.ts` (synth), `announcer.ts`,
   `render.ts`, `ui.ts` (shared UI kit), `stage.ts`, `video.ts`, `crt.ts` (WebGL filter), `logo.ts`.
 - `src/scenes/`: one file per screen. **`fight.ts` (~1350 lines) and `select.ts` (~960) are big: grep
   for the method you need and read a range instead of the whole file.**

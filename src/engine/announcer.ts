@@ -1,20 +1,17 @@
 // Fight announcer ("ROUND 1... LUTEM!").
 // With recordings (public/announcer/ and each teacher's "select"), plays the recorded voice through
-// a modern fighting-game announcer effect: deeper voice (pitch lowered), mono in the center,
+// a modern fighting-game announcer effect: mono in the center,
 // full and compressed, in a large stereo arena reverb, with a subtle echo that
 // bounces side to side ("Nocaute!" gets more echo and arena). The recordings stay "dry"
 // (tools/clean-voice.sh only cleans them); the effect is done entirely here, on the fly.
 // A line without a recording stays silent (the on-screen banner still shows).
 import { audioContext } from './audio.ts';
-import { pitchShift } from './pitch.ts';
 import { onSettingsChange, sfxLevel } from './settings.ts';
 
 // ---------- recordings ----------
 
 /** Volume of the recorded voice (before the effects volume from the options). */
 const VOICE_VOLUME = 0.35;
-/** Voice pitch in semitones (negative = deeper; duration doesn't change). */
-const PITCH = -2.5;
 /** How much of the signal goes to the echo and the reverb. */
 const ECHO_SEND = 0.14;
 const REVERB_SEND = 0.36;
@@ -47,12 +44,7 @@ export async function loadClip(url: string): Promise<AudioBuffer | null> {
     const res = await fetch(url);
     if (!res.ok) return null;
     const bytes = await res.arrayBuffer();
-    const clip = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes);
-    // deeper voice, already at load time (only once)
-    const low = pitchShift(clip.getChannelData(0), clip.sampleRate, PITCH);
-    const shifted = new AudioBuffer({ length: low.length, sampleRate: clip.sampleRate, numberOfChannels: 1 });
-    shifted.copyToChannel(low, 0);
-    return shifted;
+    return await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes);
   } catch {
     return null;
   }

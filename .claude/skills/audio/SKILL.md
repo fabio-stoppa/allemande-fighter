@@ -18,8 +18,8 @@ It runs high-pass, denoise and gate, keeps the most energetic speech segment, ap
 normalizes to -16 LUFS, limits peaks, adds fades, and writes mono 160k mp3. It prints the detected start and end and the gain. If the
 trim cut a word, re-run with manual times (`ffprobe` gives the duration).
 
-**Keep the files dry.** Echo, reverb and pitch are applied at runtime in `src/engine/announcer.ts`.
-To change the effect, edit the constants at the top of that file (pitch semitones, echo time and feedback,
+**Keep the files dry.** Echo and reverb are applied at runtime in `src/engine/announcer.ts`.
+To change the effect, edit the constants at the top of that file (echo time and feedback,
 reverb length, pre-delay, EQ, exciter, extra send for "big" lines). Don't bake effects into the mp3s.
 
 ## Where each sound goes
@@ -39,8 +39,8 @@ A missing line stays silent. `npm test` fails if announcer.json points at a miss
 
 ## Code facts
 
-- Recordings are decoded in an `OfflineAudioContext`, so they load before the first user gesture. Pitch shifting is
-  `pitchShift()` in `src/engine/pitch.ts` (resample + WSOLA, pure, tested in `tests/pitch.test.ts`).
+- Recordings are decoded in an `OfflineAudioContext`, so they load before the first user gesture. They play at their
+  recorded pitch (no pitch shifting).
 - Browsers block audio until a key, click or touch. **A gamepad button doesn't count.** `StartScene`
   ("INSIRA UMA FICHA") exists for this.
 - `src/engine/sfx.ts`: all synthesized SFX (hits by `power` 0..1, block, clash, special, knockout, `boom`,
