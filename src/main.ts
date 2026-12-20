@@ -34,7 +34,8 @@ if (canvas !== screen) {
   canvas.id = 'game-2d';
   screen.after(canvas);
 }
-const ctx = canvas.getContext('2d')!;
+// opaque: every screen paints the whole frame, and an opaque canvas is cheaper to show and to upload
+const ctx = canvas.getContext('2d', { alpha: false })!;
 
 /** The canvas the page shows: the WebGL one only while the filter is on. */
 function shown(): HTMLCanvasElement {

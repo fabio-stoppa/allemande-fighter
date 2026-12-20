@@ -111,12 +111,21 @@ function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLSha
 export class Crt {
   private readonly gl: WebGLRenderingContext;
   private readonly tex: WebGLTexture;
+  /** size the texture was last allocated at */
+  private texW = 0;
+  private texH = 0;
   private readonly u: Record<'out' | 'game' | 'time' | 'on', WebGLUniformLocation | null>;
 
   /** Returns null if the browser has no WebGL (then the game draws directly, without the filter). */
   static create(canvas: HTMLCanvasElement): Crt | null {
     try {
-      const gl = canvas.getContext('webgl', { alpha: false, antialias: false, preserveDrawingBuffer: false });
+      // high-performance: on laptops with two GPUs, asks for the dedicated one
+      const gl = canvas.getContext('webgl', {
+        alpha: false,
+        antialias: false,
+        preserveDrawingBuffer: false,
+        powerPreference: 'high-performance',
+      });
       return gl ? new Crt(gl) : null;
     } catch (err) {
       console.warn('CRT disabled:', err);
@@ -174,7 +183,15 @@ export class Crt {
     const ratio = out.width / source.width;
     const blocky = settings.resolution === '16bit' || Math.abs(ratio - Math.round(ratio)) < 0.01;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, blocky ? gl.NEAREST : gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
+    // RGBA is the browsers' fast path for copying a canvas into a texture (RGB may need a conversion),
+    // and while the size stays the same, the texture is refilled instead of reallocated
+    if (source.width !== this.texW || source.height !== this.texH) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      this.texW = source.width;
+      this.texH = source.height;
+    } else {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    }
     gl.uniform2f(this.u.out, out.width, out.height);
     gl.uniform2f(this.u.game, W, H);
     gl.uniform1f(this.u.time, timeMs / 1000);
