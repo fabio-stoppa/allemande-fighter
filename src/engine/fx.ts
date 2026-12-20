@@ -90,6 +90,11 @@ function sprite(color: string, look: 'flare' | 'puff'): HTMLCanvasElement {
   return c;
 }
 
+/** The soft glow sprite (white core, colored halo) for drawing auras outside this file. */
+export function glowSprite(color: string): HTMLCanvasElement {
+  return sprite(color, 'flare');
+}
+
 /** Drops dead entries without allocating a new array. */
 function sweep<T extends { life: number }>(list: T[]): void {
   let n = 0;
@@ -208,6 +213,26 @@ export class Effects {
         color,
         rand(28, 52),
         { gravity: -0.015, drag: 0.95 },
+      );
+    }
+  }
+
+  /**
+   * Wake behind a flying shot: glowing wisps peeled off its tail, drifting back and up.
+   * dir: which way the shot flies.
+   */
+  wake(x: number, y: number, color: string, dir: -1 | 1, spread: number, count = 2): void {
+    for (let i = 0; i < count; i++) {
+      this.add(
+        'ember',
+        x - dir * rand(0, spread * 0.5),
+        y + rand(-spread, spread) * 0.45,
+        -dir * rand(0.4, 1.6),
+        rand(-0.7, 0.1),
+        rand(2, 4.5),
+        i % 3 === 2 ? '#ffffff' : color,
+        rand(12, 24),
+        { gravity: -0.02, drag: 0.93 },
       );
     }
   }

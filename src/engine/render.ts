@@ -5,6 +5,7 @@ import type { Projectile } from '../core/match.ts';
 import type { Pose } from '../core/types.ts';
 import type { LoadedFighter } from '../content/loader.ts';
 import { BODY, DISPLAY, IMPACT } from './fonts.ts';
+import { glowSprite } from './fx.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -992,24 +993,102 @@ export function drawSpecialFx(
   ctx.restore();
 }
 
+/** The shot is drawn this much bigger than its "size" (the hit area stays the same). */
+const PROJECTILE_DRAW_SCALE = 1.35;
+/** Frames the shot takes to swell from the hand to full size. */
+const PROJECTILE_GROW = 5;
+
+/**
+ * The shot: a light pool on the floor under it, a pulsing aura in the special's color, a smear
+ * of afterimages behind, the sprite itself (breathing a little) and a flickering white-hot head.
+ * The MAX one gets a second, bigger aura and crackling arcs around it.
+ */
 export function drawProjectile(ctx: Ctx, p: Projectile, owner: LoadedFighter, screenY: number, pixelArt = true): void {
   const wobble = Math.sin(p.t * 0.4) * 2;
   const img = owner.images.projectile;
+  const dir = Math.sign(p.vx) || 1;
+  const color = p.special.color;
+  const grow = Math.min(1, 0.45 + (0.55 * p.t) / PROJECTILE_GROW);
+  const size = p.special.size * PROJECTILE_DRAW_SCALE * grow;
+  const pulse = 1 + Math.sin(p.t * 0.9) * 0.08;
+  const glow = glowSprite(color);
+  const floor = screenY + p.y;
+
   ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalCompositeOperation = 'lighter';
+  // light cast on the floor, weaker the higher the shot flies
+  const lift = Math.max(0.15, 1 - p.y / 140);
+  ctx.globalAlpha = 0.45 * lift;
+  ctx.drawImage(glow, p.x - size * 0.9, floor - size * 0.12, size * 1.8, size * 0.24);
+
   ctx.translate(p.x, screenY + wobble);
+  // aura: a wide soft halo and a tighter, brighter one, both breathing
+  const halo = size * (p.max ? 2.6 : 1.9) * pulse;
+  ctx.globalAlpha = p.max ? 0.55 : 0.4;
+  ctx.drawImage(glow, -halo / 2, -halo / 2, halo, halo);
+  const inner = size * 1.1 * (2 - pulse);
+  ctx.globalAlpha = 0.5;
+  ctx.drawImage(glow, -inner / 2 + dir * size * 0.15, -inner / 2, inner, inner);
+
+  ctx.scale(dir, 1);
+  // afterimages: fainter copies trailing behind
   if (img) {
     ctx.imageSmoothingEnabled = !pixelArt;
-    ctx.scale(Math.sign(p.vx) || 1, 1);
-    const s = p.special.size / Math.max(img.width, img.height);
-    ctx.drawImage(img, (-img.width * s) / 2, (-img.height * s) / 2, img.width * s, img.height * s);
+    const s = size / Math.max(img.width, img.height);
+    const w = img.width * s;
+    const h = img.height * s;
+    const speed = Math.abs(p.vx);
+    for (let i = 3; i >= 1; i--) {
+      ctx.globalAlpha = 0.28 / i;
+      const k = 1 - i * 0.06;
+      ctx.drawImage(img, -w / 2 - i * speed * 2.2, (-h * k) / 2, w * k, h * k);
+    }
+    // the shot itself, in normal blending so it keeps its colors; it stretches a little as it pulses
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(img, (-w * pulse) / 2, (-h * (2 - pulse)) / 2, w * pulse, h * (2 - pulse));
+    ctx.globalCompositeOperation = 'lighter';
   } else {
     ctx.globalAlpha = 0.35;
-    ctx.fillStyle = p.special.color;
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(0, 0, 11 + Math.sin(p.t * 0.6) * 2, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
-    drawText(ctx, p.special.symbol, 0, 0, { size: 20, color: p.special.color, outline: '#000', shadow: false });
+    drawText(ctx, p.special.symbol, 0, 0, { size: 20, color, outline: '#000', shadow: false });
+  }
+
+  // white-hot head, flickering
+  ctx.imageSmoothingEnabled = true;
+  const head = size * (0.45 + ((p.t * 7) % 5) * 0.04);
+  ctx.globalAlpha = 0.75;
+  ctx.drawImage(glowSprite('#ffffff'), size * 0.22 - head / 2, -head / 2, head, head);
+
+  if (p.max) {
+    // crackling arcs: short jagged bolts flashing around the shot, a new set every two frames
+    ctx.strokeStyle = '#ffffff';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 6;
+    ctx.lineWidth = 1.5;
+    let seed = Math.floor(p.t / 2) * 97 + 13;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let b = 0; b < 3; b++) {
+      const a = rnd() * Math.PI * 2;
+      const r1 = size * 0.35;
+      const r2 = size * (0.75 + rnd() * 0.35);
+      ctx.globalAlpha = 0.6 + rnd() * 0.4;
+      ctx.beginPath();
+      for (let i = 0; i <= 4; i++) {
+        const r = r1 + ((r2 - r1) * i) / 4;
+        const j = i && i < 4 ? (rnd() - 0.5) * 0.5 : 0;
+        const x = Math.cos(a + j) * r;
+        const y = Math.sin(a + j) * r * 0.7;
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }

@@ -360,12 +360,22 @@ export class FightScene implements Scene {
     return SLOWMO_RATE + (1 - SLOWMO_RATE) * k * k;
   }
 
+  /** Flame wisps peeling off every shot in flight (more off the MAX one). */
+  private projectileWakes(): void {
+    for (const p of this.match.projectiles) {
+      const dir = p.vx < 0 ? -1 : 1;
+      const tail = p.x - dir * p.special.size * 0.4;
+      this.fx.wake(tail, this.stage.floor - p.y, p.special.color, dir, p.special.size * 0.5, p.max ? 3 : 2);
+    }
+  }
+
   /** One fight frame: fighters, particles, shakes and flashes. */
   private tick(): void {
     const m = this.match;
     if (this.cpu) this.cpu.think(m.fighters[1], m.fighters[0], m);
     for (const e of m.step()) this.onEvent(e);
     this.fighterEffects();
+    this.projectileWakes();
 
     this.fx.update();
     this.punchZoom.k = this.punchZoom.k > 0.02 ? this.punchZoom.k * 0.78 : 0;
@@ -568,6 +578,16 @@ export class FightScene implements Scene {
         this.fx.embers(f.x, chest, specialColor(f), 8, 20);
         this.fx.sparks(f.x, chest, [specialColor(f), '#ffffff'], 18, 3);
         this.fx.ring(f.x, chest, specialColor(f), 34);
+        if (f.specialKind === 'projectile') {
+          // muzzle blast where the shot leaves the hands
+          const hand = f.x + f.facing * 24;
+          const color = specialColor(f);
+          this.fx.burst(hand, chest, '#ffffff', color, f.maxSpecial ? 40 : 28, f.facing);
+          this.fx.sparks(hand, chest, [color, '#ffffff'], 12, 3.5, f.facing);
+          this.fx.ring(hand, chest, '#ffffff', 22, 9);
+          this.shake = Math.max(this.shake, f.maxSpecial ? 5 : 2.5);
+          this.rumble(f.side, 0.3, 90);
+        }
         break;
       }
       case 'super': {
