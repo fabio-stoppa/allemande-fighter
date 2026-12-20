@@ -357,31 +357,11 @@ As in arcade fighting games, the stage is **wider than the screen**. The camera 
 | `floor` | floor height on screen (100 to 270). Adjust until the feet stand on the drawn floor                                                                                                                 | 240      |
 | `light` | color of the room's light on the fighters, e.g. `"#ff8a5c"`, or a list spread from the left edge to the right. Only the hue counts. Without it, it's measured from the background's brightest spots | measured |
 
-### `background.png` spec
+### The background (`background.jpg` / `.png` and `background.mp4`)
 
-|                  | 1× size                          | 2× size (recommended, sharper) |
-| ---------------- | -------------------------------- | ------------------------------ |
-| **Height**       | 270 px                           | 540 px                         |
-| **Width**        | equal to `width` → **640 px**    | 2 × `width` → **1280 px**      |
-| **Aspect ratio** | `width` : 270 (640:270 ≈ 2.37:1) | same                           |
+Backgrounds are **16:9**, with `width` 640. The still stays at the generator's full resolution (never shrink it); the animated `background.mp4` is 1920×1080, with no sound and a static camera, and loops in place of the image (the still shows until it loads, and is the fallback). The picture is scaled to the stage width and pinned to the bottom of the screen: the top quarter is hidden and shows when someone jumps, and the fighters' feet land at about 92% of its height.
 
-- Format: PNG (preferably) or JPG. Pixel art looks better as PNG.
-- The image fills the whole screen height and scrolls horizontally. If it has **exactly** the ratio above, the floor moves with the fighters (1 to 1). A narrower image also works, but the floor will "slide" under their feet.
-- Only 480 of every 640 pixels of width show at a time (75%). Whatever is in the **center** shows the most: put the most important things there (sign, drum kit…). The ends (80 px on each side, at 1×) only show when the fight goes to the corner.
-- **Top strip** (0–48 px at 1×, 0–96 at 2×): that's where the life bars sit. Keep it dark and without important details.
-- **Floor**: the line where the feet stand is at `floor` (240 at 1×, 480 at 2×). From the horizon (about 30 px above that) to the bottom, keep the floor clear, with no objects in front.
-- No characters and no small text (it becomes unreadable on screen).
-- Colors a bit darker and less saturated than the fighters, so they stand out.
-
-### Animated background (`background.mp4`, optional)
-
-Put a `background.mp4` in the stage folder and it loops in place of the image (example: `public/stages/taverna/`). Keep `background.png` alongside it: it shows until the video loads and is the fallback if the video fails.
-
-- 16:9 video (e.g. 1600×900), **no sound** and with a **static camera**. It's scaled up to cover the stage width (`width`) and aligned to the bottom edge, so a piece of the top gets cropped.
-- So the loop doesn't jump, make the video play forward and then backward with ffmpeg:
-  `ffmpeg -i original.mp4 -filter_complex "[0:v]scale=1600:900,split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[out]" -map "[out]" -an -crf 23 -pix_fmt yuv420p -movflags +faststart background.mp4`
-
-Example AI prompt: _"16-bit pixel art fighting game stage, a music school stage, amplifiers, drum kit, colored lights, wooden floor, no characters, side view, wide panorama 1280×540, dark top"_.
+Everything else (the perspective layout guide, the prompts, the size of background people, and `tools/bg_frames.py`, which turns AI frames into the looping video) is in [`tools/background-prompt.md`](tools/background-prompt.md). `public/stages/sala-de-ensaio/` is the reference.
 
 Without `background.png`/`.jpg`, the game draws a rehearsal room (brick wall, amplifiers, drum kit and spotlights) using the `colors`, with the stage name on a neon sign. In it, the wall moves slower than the floor, giving depth.
 
