@@ -1479,7 +1479,7 @@ export class FightScene implements Scene {
     ctx.fillRect(0, top + h - 1, W, 2);
   }
 
-  /** The MAX special's name on a dark band across the screen, sliding in from the attacker's side. */
+  /** The MAX special's name on a solid dark band across the screen, sliding in from the attacker's side. */
   private drawSuperBanner(ctx: CanvasRenderingContext2D): void {
     const b = this.superBanner;
     if (b.life <= 0) return;
@@ -1490,13 +1490,9 @@ export class FightScene implements Scene {
     const y = CUT_IN_Y + CUT_IN_H + 18;
     ctx.save();
     ctx.globalAlpha = fade;
-    const g = ctx.createLinearGradient(0, 0, W, 0);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(0.2, 'rgba(0,0,0,0.78)');
-    g.addColorStop(0.8, 'rgba(0,0,0,0.78)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
     const bandW = W * slide;
-    drawSlant(ctx, from < 0 ? 0 : W - bandW, y - 13, bandW, 26, { skew: from * -6, fill: g });
+    // solid, the same dark as the eyes' band above it
+    drawSlant(ctx, from < 0 ? 0 : W - bandW, y - 13, bandW, 26, { skew: from * -6, fill: '#0b0712' });
     ctx.fillStyle = b.color;
     ctx.fillRect(from < 0 ? 0 : W - bandW, y - 13, bandW, 1.5);
     ctx.fillRect(from < 0 ? 0 : W - bandW, y + 11.5, bandW, 1.5);
@@ -1526,10 +1522,8 @@ export class FightScene implements Scene {
         ctx.translate(Math.round((Math.random() - 0.5) * 2 * c.shake), Math.round((Math.random() - 0.5) * c.shake));
       const bw = 96;
       const bx = left ? -10 : W - bw + 10;
-      const g = ctx.createLinearGradient(left ? bx : bx + bw, 0, left ? bx + bw : bx, 0);
-      g.addColorStop(0, 'rgba(0,0,0,0.75)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      drawSlant(ctx, bx, y - 14, bw, 30, { skew: left ? 8 : -8, fill: g });
+      // solid, like the MAX special's name band
+      drawSlant(ctx, bx, y - 14, bw, 30, { skew: left ? 8 : -8, fill: '#0b0712' });
       ctx.fillStyle = SIDE_COLORS[i];
       ctx.fillRect(left ? 0 : W - 3, y - 14, 3, 30);
       const nx = left ? 10 : W - 10;
