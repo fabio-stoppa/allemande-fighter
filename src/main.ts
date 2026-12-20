@@ -237,10 +237,10 @@ function drawWipe(w: Wipe): void {
 /** "BETA v0.1.0" at the bottom center. The version comes from package.json. */
 const VERSION_LABEL = `BETA v${pkg.version}`;
 function drawVersion(): void {
-  drawText(ctx, VERSION_LABEL, 5, H - 5, {
+  drawText(ctx, VERSION_LABEL, W / 2, H - 5, {
     size: 6,
     font: 'body',
-    align: 'left',
+    align: 'center',
     color: 'rgba(255,255,255,0.4)',
     shadow: false,
   });
