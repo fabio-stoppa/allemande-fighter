@@ -42,7 +42,7 @@ export interface Settings {
   sfx: number;
   /** announcer volume (lines and the teachers' name calls), from 0 to VOLUME_STEPS */
   voice: number;
-  /** FPS counter in the corner (F3) */
+  /** FPS counter in the corner (F3, or R3 + Y on the gamepad) */
   fps: boolean;
 }
 

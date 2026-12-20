@@ -52,6 +52,7 @@ const PAD = {
   rt: 7,
   back: 8,
   start: 9,
+  rs: 11,
   up: 12,
   down: 13,
   left: 14,
@@ -79,6 +80,16 @@ const MENU_PAD: [number, Button[]][] = [
   [PAD.start, ['start']],
 ];
 
+/** Console shortcuts: hold the right stick down (R3) and press a face button. */
+export type Shortcut = 'fps' | 'crt' | 'fullscreen';
+const SHORTCUT_PAD: [number, Shortcut][] = [
+  [PAD.y, 'fps'],
+  [PAD.x, 'crt'],
+  [PAD.a, 'fullscreen'],
+];
+/** face buttons with R3 held belong to the shortcuts, never to the game */
+const FACE: readonly number[] = [PAD.a, PAD.b, PAD.x, PAD.y];
+
 export class Input {
   readonly players: [Controls, Controls] = [new Controls(), new Controls()];
   /**
@@ -104,6 +115,8 @@ export class Input {
   /** what each gamepad was pressing in the previous frame, and whether it pressed something new in this one */
   private padPrev: [ButtonState, ButtonState] = [{}, {}];
   private padTapped = [false, false];
+  /** shortcuts pressed since the last takeShortcuts() */
+  private shortcuts: Shortcut[] = [];
 
   constructor() {
     addEventListener('keydown', e => {
@@ -136,7 +149,7 @@ export class Input {
     });
   }
 
-  private say(text: string): void {
+  say(text: string): void {
     this.notice = { text, life: 150 };
   }
 
@@ -204,6 +217,12 @@ export class Input {
     }
     for (const n of latched) if (!down(n)) latched.delete(n);
     this.latched.set(index, latched);
+    if (down(PAD.rs)) {
+      // R3 + face button: a shortcut. The button then waits to be released, so letting go of R3
+      // first doesn't turn it into a jump or a confirm.
+      for (const [n, shortcut] of SHORTCUT_PAD) if (down(n) && !latched.has(n)) this.shortcuts.push(shortcut);
+      for (const n of FACE) if (down(n)) latched.add(n);
+    }
     const live = (n: number) => down(n) && !latched.has(n);
 
     const s = stickDirections(gp.axes[0] ?? 0, gp.axes[1] ?? 0);
@@ -233,6 +252,13 @@ export class Input {
     this.justTapped = new Set(this.tapped);
     this.tapped.clear();
     this.touchTapped = {};
+  }
+
+  /** The gamepad shortcuts pressed since the last call (R3 + Y / X / A). */
+  takeShortcuts(): Shortcut[] {
+    const taken = this.shortcuts;
+    this.shortcuts = [];
+    return taken;
   }
 
   /** The key (code, e.g. 'Escape') was pressed this frame. */

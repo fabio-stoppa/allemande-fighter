@@ -10,7 +10,8 @@ import { loadContent, type Content } from './content/loader.ts';
 import { initAudio, playMusic } from './engine/audio.ts';
 import { onMenuSound, setSamples } from './engine/sfx.ts';
 import { Crt } from './engine/crt.ts';
-import { Input } from './engine/input.ts';
+import { Input, type Shortcut } from './engine/input.ts';
+import { toggleFullscreen } from './engine/fullscreen.ts';
 import { loadFonts } from './engine/fonts.ts';
 import { drawText, textWidth } from './engine/render.ts';
 import { drawSlant, preloadButtonIcons } from './engine/ui.ts';
@@ -61,6 +62,16 @@ addEventListener('keydown', e => {
     if (!e.repeat) updateSettings({ fps: !settings.fps });
   }
 });
+/** Gamepad shortcuts (R3 + Y / X / A): the same toggles as F3, F4 and the options screen. */
+function runShortcut(shortcut: Shortcut): void {
+  if (shortcut === 'fps') updateSettings({ fps: !settings.fps });
+  else if (shortcut === 'crt') updateSettings({ crt: !settings.crt });
+  else if (document.fullscreenEnabled)
+    void toggleFullscreen().then(ok => {
+      if (!ok) input.say('TELA CHEIA: APERTE F11');
+    });
+}
+
 // the counter starts fresh each time it's turned on (F3 or the options screen)
 let fpsShown = settings.fps;
 onSettingsChange(() => {
@@ -416,6 +427,7 @@ async function start(): Promise<void> {
     while (acc >= STEP) {
       input.menu = app.inMenu;
       input.update();
+      for (const shortcut of input.takeShortcuts()) runShortcut(shortcut);
       app.update();
       acc -= STEP;
       stepped = true;

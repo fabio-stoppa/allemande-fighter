@@ -3,6 +3,7 @@
 // ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
+import { toggleFullscreen } from '../engine/fullscreen.ts';
 import { drawText } from '../engine/render.ts';
 import { RESOLUTIONS, settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
 import { announce, silenceAnnouncer } from '../engine/announcer.ts';
@@ -128,7 +129,7 @@ export class OptionsScene implements Scene {
       if (d > 0) this.openControls();
     } else if (row === 'fullscreen') {
       // not a saved option: browsers only enter full screen right after a key press or touch, never on load
-      toggleFullscreen();
+      void toggleFullscreen();
       blip();
     } else if (row === 'crt' || row === 'fps') {
       updateSettings({ [row]: !settings[row] });
@@ -339,12 +340,4 @@ export class OptionsScene implements Scene {
       shadow: false,
     });
   }
-}
-
-/** Enters or leaves full screen (Esc also leaves it; the row reads the browser's state, so it stays right). */
-function toggleFullscreen(): void {
-  // a gamepad press doesn't count as a user gesture, so the browser may refuse: nothing to do then
-  const ignore = () => undefined;
-  if (document.fullscreenElement) document.exitFullscreen().catch(ignore);
-  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(ignore);
 }
