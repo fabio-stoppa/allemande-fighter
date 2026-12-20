@@ -20,6 +20,8 @@ export interface Game {
   /** Options screen: TV filter and volumes. */
   goOptions(): void;
   goSplash(): void;
+  /** Plays the screen transition and runs `change` while the screen is covered (a change inside one screen). */
+  transition(change: () => void): void;
   goIntro(): void;
   /** newGame: starts as 1 player against the CPU (player 2 joins by pressing START) */
   goSelect(o?: { newGame?: boolean }): void;

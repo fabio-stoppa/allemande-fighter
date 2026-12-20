@@ -174,55 +174,67 @@ function begin(): void {
   ctx.imageSmoothingEnabled = false;
 }
 
-// Screen transition: two slanted blades close, the screen changes, and they open again.
-const WIPE = 14;
+// Screen transition: two slanted gold blades, top and bottom, sweep in from opposite sides and meet; the
+// screen changes while covered, and they carry on across and out the other side. Each blade is a stack of
+// layers that move at different speeds: coming in, the pale ones lead and the deep gold catches up; leaving,
+// the deep gold goes first and the pale ones trail. They shoot in and settle, then ease off and speed out.
+const WIPE = 15;
 interface Wipe {
   t: number;
   next: (() => Scene) | null;
 }
 
+/** how far past the screen edge a blade starts, and how much its edge leans across the half height */
+const BLADE_OFF = 4;
+const BLADE_LEAN = 44;
+/** each blade's layers, back to front, and how late each starts (fraction of the sweep): the later, the faster */
+const BLADE_LAYERS = [
+  { colors: ['#fef08a', '#fde68a'], lag: 0 },
+  { colors: ['#fde047', '#fbbf24'], lag: 0.12 },
+  { colors: ['#facc15', '#eab308'], lag: 0.24 },
+] as const;
+/** the bottom blade trails the top one by this fraction */
+const BOTTOM_LAG = 0.08;
+
 function drawWipe(w: Wipe): void {
-  // 0 → closing, WIPE → closed (switch), 2*WIPE → open
-  const p = w.t < WIPE ? w.t / WIPE : 1 - (w.t - WIPE) / WIPE;
-  const e = 1 - (1 - p) ** 3;
-  const reach = (W + 60) * e;
-  const dir = w.t < WIPE ? 1 : -1; // opens the other way
-  for (const [top, from] of [
-    [0, -1],
-    [H / 2, 1],
+  // 0 → closing, WIPE → closed (switch), 2*WIPE → open; while opening the blades keep going the same way
+  const closing = w.t < WIPE;
+  const p = closing ? w.t / WIPE : (w.t - WIPE) / WIPE;
+  // distance a blade travels: across the screen and its lean, so it covers (and clears) everything
+  const span = W + BLADE_OFF * 2 + BLADE_LEAN;
+  const last = BLADE_LAYERS[BLADE_LAYERS.length - 1].lag;
+  for (const [half, top, from] of [
+    [0, 0, -1],
+    [1, H / 2, 1],
   ] as const) {
-    const side = from * dir;
-    ctx.fillStyle = '#0a0a0f';
-    ctx.beginPath();
-    if (side < 0) {
-      ctx.moveTo(-60, top);
-      ctx.lineTo(-60 + reach + 30, top);
-      ctx.lineTo(-60 + reach, top + H / 2);
-      ctx.lineTo(-60, top + H / 2);
-    } else {
-      ctx.moveTo(W + 60, top);
-      ctx.lineTo(W + 60 - reach, top);
-      ctx.lineTo(W + 60 - reach - 30, top + H / 2);
-      ctx.lineTo(W + 60, top + H / 2);
+    for (const layer of BLADE_LAYERS) {
+      // leaving, the order flips: the front layer goes first and the back one trails
+      const lag = half * BOTTOM_LAG + (closing ? layer.lag : last - layer.lag);
+      const q = Math.max(0, Math.min(1, (p - lag) / (1 - lag)));
+      // coming in: fast, then settling (ease-out); leaving: slow start, then speeding away (ease-in)
+      const k = closing ? 1 - (1 - q) ** 2 : q ** 2;
+      // covered stretch, measured from the side the blade comes from: coming in it grows, leaving it shrinks
+      const tail = closing ? 0 : k * span;
+      const head = closing ? k * span : span;
+      if (head <= tail) continue;
+      // in screen x (mirrored for the blade from the right); the edge leans further ahead at the seam
+      const x = (d: number, y: number) => {
+        const sx = from < 0 ? -BLADE_OFF - BLADE_LEAN + d : W + BLADE_OFF + BLADE_LEAN - d;
+        return sx - from * BLADE_LEAN * (half === 0 ? y / (H / 2) : 1 - y / (H / 2));
+      };
+      ctx.fillStyle = layer.colors[half];
+      ctx.beginPath();
+      ctx.moveTo(x(tail, 0), top);
+      ctx.lineTo(x(head, 0), top);
+      ctx.lineTo(x(head, H / 2), top + H / 2);
+      ctx.lineTo(x(tail, H / 2), top + H / 2);
+      ctx.closePath();
+      ctx.fill();
     }
-    ctx.closePath();
-    ctx.fill();
-    // yellow trim on the blade's edge
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (side < 0) {
-      ctx.moveTo(-60 + reach + 30, top);
-      ctx.lineTo(-60 + reach, top + H / 2);
-    } else {
-      ctx.moveTo(W + 60 - reach, top);
-      ctx.lineTo(W + 60 - reach - 30, top + H / 2);
-    }
-    ctx.stroke();
   }
 }
 
-/** "BETA v0.1.0" in the bottom-left corner. The version comes from package.json. */
+/** "BETA v0.1.0" at the bottom center. The version comes from package.json. */
 const VERSION_LABEL = `BETA v${pkg.version}`;
 function drawVersion(): void {
   drawText(ctx, VERSION_LABEL, 5, H - 5, {
@@ -289,6 +301,13 @@ class App implements Game {
   private go(next: () => Scene): void {
     if (this.wipe?.next) return; // already switching
     this.wipe = { t: 0, next };
+  }
+
+  transition(change: () => void): void {
+    this.go(() => {
+      change();
+      return this.scene;
+    });
   }
 
   goSplash(): void {
