@@ -512,9 +512,8 @@ const SHADOW_Y = 36;
 const SHADOW_SQUASH = 0.2;
 /** shadow slant: the light comes from the front and a little from the left */
 const SHADOW_SKEW = 1.1;
-/** opacity of each part (0 to 255): the silhouette and the blob around the feet, and the core under them */
-const SHADOW_SOFT = 150;
-const SHADOW_CORE = 255;
+/** opacity of the silhouette (0 to 255) */
+const SHADOW_ALPHA = 150;
 /** jump shrink is rounded to steps of 1/SHADOW_STEPS, so a jump reuses a few dozen shadows */
 const SHADOW_STEPS = 50;
 /** most shadows kept (each is a 240×44 canvas, ~42 KB); the least recently used go first */
@@ -526,8 +525,8 @@ let nextFighterId = 0;
 
 /**
  * Floor shadow: the fighter's own frame laid down backward (follows kicks, cape, falls),
- * a blob around the feet and a darker core right under them. All with hard
- * edges, in game pixels. Shrinks and fades during a jump. (x, y) is the floor point under the soles.
+ * with hard edges in game pixels; the soles touch the real feet. No disc around the feet: it made
+ * the fighters look like they were floating. Shrinks and fades during a jump. (x, y) is the floor point under the soles.
  * Each shadow is built once (frame, facing, jump size) and then drawn from the cache.
  */
 export function drawFighterShadow(
@@ -588,7 +587,8 @@ function buildShadow(
     const kv = k * (pick.squash ? CROUCH_SQUASH : 1);
     s.save();
     s.translate(SHADOW_X, SHADOW_Y);
-    // height becomes distance on the floor: the head goes back (up on screen) and sideways
+    // height becomes distance on the floor: the head goes back (up on screen) and sideways.
+    // The frame has `feet` empty pixels below the soles: the soles go on the floor point, like the sprite
     s.transform(facing * k, 0, -SHADOW_SKEW * SHADOW_SQUASH * kv, SHADOW_SQUASH * kv, 0, 0);
     s.drawImage(
       img,
@@ -597,7 +597,7 @@ function buildShadow(
       cw,
       ch,
       -cw / 2,
-      -ch,
+      -(ch - sheet.feet),
       cw,
       ch,
     );
@@ -606,21 +606,10 @@ function buildShadow(
 
   const data = s.getImageData(0, 0, SHADOW_W, SHADOW_H);
   const px = data.data;
-  const rx = f.width * 1.1 * shrink;
-  const ry = 4.5 * shrink;
-  const crx = f.width * 0.6 * shrink;
-  const cry = 2.5 * shrink;
-  for (let j = 0; j < SHADOW_H; j++) {
-    for (let i = 0; i < SHADOW_W; i++) {
-      const n = (j * SHADOW_W + i) * 4;
-      const dx = i + 0.5 - SHADOW_X;
-      const dy = j + 0.5 - SHADOW_Y;
-      let a = px[n + 3] >= 128 ? SHADOW_SOFT : 0;
-      if ((dx / rx) ** 2 + (dy / ry) ** 2 <= 1) a = SHADOW_SOFT;
-      if ((dx / crx) ** 2 + (dy / cry) ** 2 <= 1) a = SHADOW_CORE;
-      px[n] = px[n + 1] = px[n + 2] = 0;
-      px[n + 3] = a;
-    }
+  for (let n = 0; n < px.length; n += 4) {
+    const a = px[n + 3] >= 128 ? SHADOW_ALPHA : 0;
+    px[n] = px[n + 1] = px[n + 2] = 0;
+    px[n + 3] = a;
   }
   // the kept copy has no willReadFrequently, so the browser can keep it on the GPU
   const out = document.createElement('canvas');

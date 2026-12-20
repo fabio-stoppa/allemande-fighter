@@ -687,14 +687,9 @@ export class FightScene implements Scene {
     ctx.save();
     ctx.translate(-cam, 0);
 
-    // shadows (shrink when the fighter jumps), at sole level
+    // shadows (shrink when the fighter jumps), starting at the soles on the floor
     for (const f of m.fighters) {
-      const def = this.loaded(f);
-      const sole =
-        def.sheet && def.sheetImage
-          ? def.sheet.feet * (def.spriteHeight / (def.sheetImage.height / def.sheet.rows))
-          : 0;
-      drawFighterShadow(ctx, def, f.pose, f.x, this.stage.floor + sole, this.shownFacing(f), {
+      drawFighterShadow(ctx, this.loaded(f), f.pose, f.x, this.stage.floor, this.shownFacing(f), {
         ...this.poseTiming(f),
         air: f.y,
       });
