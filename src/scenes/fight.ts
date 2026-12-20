@@ -652,6 +652,8 @@ export class FightScene implements Scene {
   private drawFight(ctx: CanvasRenderingContext2D): void {
     const m = this.match;
     const pixelArt = this.game.content.game.pixelArt;
+    // the HUD is drawn in plain screen coordinates, without shake, camera or zoom
+    const base = ctx.getTransform();
 
     ctx.save();
     // the same shake applies to the stage and to whatever passes over the life bars
@@ -682,6 +684,10 @@ export class FightScene implements Scene {
     ctx.save();
     ctx.setTransform(screen);
     if (zoom) this.drawVictoryBackdrop(ctx, zoom);
+    // the HUD goes right over the stage: the fighters (standing, jumping or in the victory zoom),
+    // the banners and the effects all pass in front of the life bars and portraits
+    ctx.setTransform(base);
+    this.drawHud(ctx);
     ctx.restore();
     // from here on, everything in stage coordinates (the camera offsets)
     ctx.save();
@@ -718,17 +724,6 @@ export class FightScene implements Scene {
     ctx.restore();
     ctx.restore();
 
-    this.drawHud(ctx);
-    // when jumping, the fighter passes in front of the life bars and portraits
-    const jumping = order.filter(f => f.airborne);
-    if (jumping.length) {
-      ctx.save();
-      ctx.translate(shakeX, shakeY + camY);
-      if (zoom) this.applyZoom(ctx, zoom);
-      ctx.translate(-cam, 0);
-      for (const f of jumping) this.drawFighter(ctx, f, pixelArt);
-      ctx.restore();
-    }
     this.drawCombos(ctx);
     if (this.invert > 0 && !this.paused) {
       // impact frame: one full-screen 'difference' fill inverts everything
