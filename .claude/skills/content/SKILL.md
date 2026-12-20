@@ -24,19 +24,25 @@ Validation messages are in Portuguese on purpose (the content authors read them)
    - `width` 480–1440 (480 = static camera, default 640). `floor` 100–270: adjust until the feet touch the drawn floor.
    - `lore`: about 3 lines of Portuguese text, shown on stage select.
 2. Add `<id>` to `public/stages/index.json`.
-3. `background.png` at 2× (height 540, width 2×`width`). Keep the top 96 px dark (life bars) and the floor clear.
+3. Background: 16:9, `width` 640. The still (`background.jpg` or `.png`, a png wins) stays at the
+   generator's full resolution, never shrunk; the video is 1920 × 1080. The hidden top quarter shows during
+   jumps. Prompts, the perspective layout guide (`tools/background-guide.png`) and every step are in
+   `tools/background-prompt.md`; `tools/bg_frames.py` turns AI frames into the loop (`frames`) and fixes
+   people that look too close (`expand`, `merge`). Reference: `public/stages/sala-de-ensaio`.
    Without an image, the game draws a rehearsal room from `colors`.
 
 ## Animated backgrounds
 
-`background.mp4` in the stage folder plays in a loop instead of the image. Keep the png as the fallback.
+`background.mp4` in the stage folder plays in a loop instead of the image. Keep the still (jpg or png) as the fallback.
 The menu video is `"menuVideo"` in `public/game.json` (`menu/background.mp4`).
-Use 16:9, a static camera and no audio. It's scaled to cover the stage width and anchored at the bottom (the top gets cropped).
-Make it ping-pong so the loop doesn't jump:
+Stages: 16:9, 1920 × 1080, a static camera and no audio, made with `tools/bg_frames.py frames` from about 8
+AI frames, or from a video generator (see `tools/background-prompt.md`). It's scaled to cover the stage width
+and anchored at the bottom: the top quarter is hidden and shows during jumps. The menu video is 16:9 too.
+For a video clip, make it ping-pong so the loop doesn't jump:
 
 ```sh
-ffmpeg -i original.mp4 -filter_complex "[0:v]scale=1600:900,split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[out]" \
-  -map "[out]" -an -crf 23 -pix_fmt yuv420p -movflags +faststart background.mp4
+ffmpeg -i original.mp4 -filter_complex "[0:v]scale=1920:1080:flags=lanczos,split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[out]" \
+  -map "[out]" -an -crf 18 -pix_fmt yuv420p -movflags +faststart background.mp4
 ```
 
 The loader probes the mp4 (`probeVideo`, 8 s timeout) and falls back to the image. `stage.ts` tints the
