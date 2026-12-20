@@ -78,21 +78,17 @@ export function validateFighter(data: unknown): string[] {
       }
     }
   }
-  if (data.special !== undefined) {
-    checkNumbers(data.special, SPECIAL_NUMBERS, 'special', errors);
-    if (isObj(data.special) && data.special.name !== undefined && typeof data.special.name !== 'string') {
-      errors.push('special.name precisa ser um texto');
-    }
-  }
+  if (data.special !== undefined) checkNumbers(data.special, SPECIAL_NUMBERS, 'special', errors);
   // the other two specials: the rising uppercut and the spinning rush
   checkNumbers(data.rising, ['startup', 'rise', 'damage', 'reach', 'recovery'], 'rising', errors);
   checkNumbers(data.rising, ['invuln', 'forward', 'cooldown', 'push'], 'rising', errors, true);
   checkNumbers(data.rush, ['startup', 'duration', 'speed', 'hits', 'damage', 'reach', 'h'], 'rush', errors);
   checkNumbers(data.rush, ['y', 'recovery', 'cooldown', 'push'], 'rush', errors, true);
-  for (const key of ['rising', 'rush'] as const) {
+  // texts of the three specials ("maxName" is the name of the MAX version)
+  for (const key of ['special', 'rising', 'rush'] as const) {
     const sp = data[key];
     if (isObj(sp)) {
-      for (const f of ['name', 'color']) {
+      for (const f of ['name', 'maxName', 'color', ...(key === 'special' ? ['symbol'] : [])]) {
         if (sp[f] !== undefined && typeof sp[f] !== 'string') errors.push(`${key}.${f} precisa ser um texto`);
       }
     }

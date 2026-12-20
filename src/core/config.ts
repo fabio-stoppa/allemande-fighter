@@ -245,6 +245,28 @@ export const RISING_POWER: Record<'lp' | 'mp' | 'hp', number> = { lp: 0.8, mp: 1
 /** The spinning rush with heavy kick goes further; with light, less. */
 export const RUSH_LENGTH: Record<'lk' | 'mk' | 'hk', number> = { lk: 0.7, mk: 1, hk: 1.3 };
 
+/**
+ * Special meter: fills by fighting and, when full, the special command + punch AND kick together
+ * spends it all on the MAX version. It carries over between rounds (as in Street Fighter).
+ *   hit / block     meter per point of damage dealt: on a hit, on a blocked attack
+ *   taken / guarded meter per point of damage taken or blocked (whoever is losing fills faster)
+ *   window          frames to press the other button after a special came out, to make it MAX
+ */
+export const METER = { max: 100, hit: 0.9, block: 0.45, taken: 0.6, guarded: 0.35, window: 3 } as const;
+
+/**
+ * How much stronger the MAX versions are. The fight freezes for "freeze" frames when one comes out.
+ *   projectile: hits several times (each hit is "damage" × the normal damage), bigger and faster
+ *   rising:     much more damage, rises higher and is invincible the whole way up
+ *   rush:       more hits, each stronger, and goes further
+ */
+export const MAX = {
+  freeze: 32,
+  projectile: { hits: 5, damage: 0.6, size: 1.5, speed: 1.2, rehit: 6 },
+  rising: { damage: 2.6, rise: 1.2 },
+  rush: { hits: 2, damage: 1.3, length: 1.4 },
+} as const;
+
 /** Light (-1) or heavy (+1) version of a medium attack. */
 export function deriveAttack(m: AttackData, dir: -1 | 1): AttackData {
   if (dir < 0) {

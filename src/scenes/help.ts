@@ -27,7 +27,7 @@ export function drawControlsPanel(ctx: Ctx, y: number, kind: ControlsKind, frame
       shadow: false,
       font: 'body',
     });
-    drawText(ctx, 'ESP: tiro · BAIXO+ESP: gancho · LADO+ESP: giro', W / 2, y + 30, {
+    drawText(ctx, 'ESP: tiro · BAIXO+ESP: gancho · LADO+ESP: giro · barra cheia: ESP+SOCO = MAX', W / 2, y + 30, {
       size: 7,
       color: '#e5e5e5',
       shadow: false,
@@ -75,7 +75,8 @@ export function drawControlsPanel(ctx: Ctx, y: number, kind: ControlsKind, frame
     kx += small(ctx, button, kx + 3, y + 49, '#e5e5e5') + 16;
   }
   // crouching changes the attack (sweep, anti-air); up close, light punch + kick throws
-  small(ctx, 'TRÁS defende · BAIXO agacha · SOCO+CHUTE FRACOS agarra', 52, y + 62, '#a1a1aa');
+  // barra MAX: the same commands with punch and kick together
+  small(ctx, 'TRÁS defende · BAIXO agacha · SOCO+CHUTE FRACOS agarra · MAX: + SOCO+CHUTE', 52, y + 62, '#a1a1aa');
 }
 
 /** Small left-aligned text; returns the width. */

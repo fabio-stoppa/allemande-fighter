@@ -8,6 +8,8 @@ import {
   JUMP_LANDING,
   JUMP_SQUAT,
   KNOCKDOWN_FRAMES,
+  MAX,
+  METER,
   RISING_POWER,
   RUSH_LENGTH,
   SPECIAL_SPEED,
@@ -16,6 +18,7 @@ import {
 import type { Controls } from './controls.ts';
 import { directionFrom, MotionBuffer } from './motion.ts';
 import {
+  ATTACKS,
   KICKS,
   PUNCHES,
   type AttackData,
@@ -52,6 +55,8 @@ export interface Arena {
   attackStarted(fighter: Fighter): void;
   /** the uppercut or the spinning rush started (the projectile reports via spawnProjectile) */
   specialStarted(fighter: Fighter, name: string): void;
+  /** a MAX special started (the meter was spent): the fight freezes for a moment */
+  superStarted(fighter: Fighter, name: string): void;
   /** the throw's hand arrived: grabs (true), whiffs or gets broken (false) */
   tryThrow(attacker: Fighter, target: Fighter, dir: 1 | -1): boolean;
 }
@@ -88,6 +93,12 @@ export class Fighter {
   specialKind: SpecialKind = 'projectile';
   /** uppercut strength / rush length (depends on the button: light, medium, heavy) */
   specialPower = 1;
+  /** the current special is the MAX version (spent the full meter) */
+  maxSpecial = false;
+  /** the current special came from the ESP button (then any attack button makes it MAX) */
+  private specialByButton = false;
+  /** special meter, 0 to METER.max; carries over between rounds */
+  meter = 0;
   /** how many times the spinning rush has already hit */
   rushHits = 0;
   /** cooldown of the uppercut and the spinning rush (the projectile's is "cooldown") */
@@ -112,6 +123,16 @@ export class Fighter {
 
   get maxHp(): number {
     return this.def.stats.hp;
+  }
+
+  get meterFull(): boolean {
+    return this.meter >= METER.max;
+  }
+
+  /** Fills the meter (not during a MAX special: it can't pay for the next one). */
+  gainMeter(amount: number): void {
+    if (this.state === 'special' && this.maxSpecial) return;
+    this.meter = Math.min(METER.max, this.meter + Math.max(0, amount));
   }
 
   get airborne(): boolean {
@@ -139,14 +160,28 @@ export class Fighter {
 
   /** Down or getting up: nothing hits (as in Street Fighter). */
   get invulnerable(): boolean {
-    if (this.state === 'special' && this.specialKind === 'rising')
+    if (this.state === 'special' && this.specialKind === 'rising') {
+      // the MAX uppercut is invincible the whole way up
+      if (this.maxSpecial && this.vy > 0) return true;
       return this.t <= this.def.rising.startup + this.def.rising.invuln;
+    }
     return this.state === 'knockdown' || this.state === 'getup';
   }
 
   /** Frames the spinning rush lasts (heavy kick goes further). */
   get rushDuration(): number {
-    return Math.round(this.def.rush.duration * this.specialPower);
+    return Math.round(this.def.rush.duration * this.specialPower * (this.maxSpecial ? MAX.rush.length : 1));
+  }
+
+  /** How many times the spinning rush hits (the MAX one, more). */
+  get rushHitCount(): number {
+    return this.def.rush.hits * (this.maxSpecial ? MAX.rush.hits : 1);
+  }
+
+  /** The name of the current special (the MAX version has its own). */
+  get specialName(): string {
+    const data = this.specialKind === 'projectile' ? this.def.special : this.def[this.specialKind];
+    return this.maxSpecial ? (data.maxName ?? `${data.name} MAX`) : data.name;
   }
 
   /** Is the spinning rush advancing (and hitting) now? */
@@ -281,58 +316,80 @@ export class Fighter {
     this.setState('knockdown');
   }
 
-  /** The projectile (↓ ↘ → + punch). */
-  startSpecial(speed = 1): void {
+  /** The projectile (↓ ↘ → + punch). MAX: hits several times. */
+  startSpecial(speed = 1, arena?: Arena, max = false): void {
     this.specialSpeed = speed;
     this.cooldown = this.def.special.cooldown;
-    this.beginSpecial('projectile', 1);
+    this.beginSpecial('projectile', 1, max, arena);
   }
 
-  /** The rising uppercut (→ ↓ ↘ + punch). */
-  startRising(power = 1, arena?: Arena): void {
+  /** The rising uppercut (→ ↓ ↘ + punch). MAX: much stronger, invincible all the way up. */
+  startRising(power = 1, arena?: Arena, max = false): void {
     this.cooldowns.rising = this.def.rising.cooldown;
-    this.beginSpecial('rising', power);
+    this.beginSpecial('rising', power, max, arena);
     this.attack = {
       startup: 0,
       active: 0,
       recovery: 0,
-      damage: Math.round(this.def.rising.damage * power),
+      damage: Math.round(this.def.rising.damage * power * (max ? MAX.rising.damage : 1)),
       reach: this.def.rising.reach,
       y: Math.round(this.def.height * 0.3),
       h: this.def.height,
       push: this.def.rising.push,
       knockdown: true,
     };
-    arena?.specialStarted(this, this.def.rising.name);
+    if (!max) arena?.specialStarted(this, this.def.rising.name);
   }
 
-  /** The spinning rush (↓ ↙ ← + kick). */
-  startRush(length = 1, arena?: Arena): void {
+  /** The spinning rush (↓ ↙ ← + kick). MAX: more hits, stronger, goes further. */
+  startRush(length = 1, arena?: Arena, max = false): void {
     const r = this.def.rush;
     this.cooldowns.rush = r.cooldown;
-    this.beginSpecial('rush', length);
+    this.beginSpecial('rush', length, max, arena);
     this.rushHits = 0;
     this.attack = {
       startup: 0,
       active: 0,
       recovery: 0,
-      damage: r.damage,
+      damage: Math.round(r.damage * (max ? MAX.rush.damage : 1)),
       reach: r.reach,
       y: r.y,
       h: r.h,
       push: r.push,
     };
-    arena?.specialStarted(this, r.name);
+    if (!max) arena?.specialStarted(this, r.name);
   }
 
-  private beginSpecial(kind: SpecialKind, power: number): void {
+  private beginSpecial(kind: SpecialKind, power: number, max: boolean, arena?: Arena): void {
     this.specialKind = kind;
     this.specialPower = power;
+    this.specialByButton = this.controls.pressed('special');
+    this.maxSpecial = max;
     this.attackHit = false;
     this.vx = 0;
     this.crouching = false;
     this.motion.clear();
     this.setState('special');
+    if (max) {
+      this.meter = 0;
+      arena?.superStarted(this, this.specialName);
+    }
+  }
+
+  /**
+   * Right after a special comes out, pressing the other button (kick after punch, punch after kick;
+   * any attack after ESP) with the meter full turns it into the MAX version: punch and kick rarely
+   * land on the exact same frame.
+   */
+  private upgradeToMax(arena: Arena): boolean {
+    if (this.maxSpecial || !this.meterFull || this.t > METER.window) return false;
+    const c = this.controls;
+    const other = this.specialByButton ? ATTACKS : this.specialKind === 'rush' ? PUNCHES : KICKS;
+    if (!c.pressedAny(other)) return false;
+    if (this.specialKind === 'projectile') this.startSpecial(this.specialSpeed, arena, true);
+    else if (this.specialKind === 'rising') this.startRising(this.specialPower, arena, true);
+    else this.startRush(this.specialPower, arena, true);
+    return true;
   }
 
   update(opponent: Fighter, arena: Arena): void {
@@ -403,6 +460,7 @@ export class Fighter {
   }
 
   private updateSpecial(opponent: Fighter, arena: Arena): void {
+    if (this.upgradeToMax(arena)) return;
     switch (this.specialKind) {
       case 'projectile': {
         const sp = this.def.special;
@@ -414,7 +472,7 @@ export class Fighter {
         const r = this.def.rising;
         if (this.t === r.startup) {
           // leaves the ground; the fall ends in applyPhysics (and then stays still for "recovery" frames)
-          this.vy = r.rise * this.specialPower;
+          this.vy = r.rise * this.specialPower * (this.maxSpecial ? MAX.rising.rise : 1);
           this.vx = this.facing * r.forward;
         }
         // only hits while rising
@@ -427,10 +485,11 @@ export class Fighter {
         if (this.rushing) {
           this.vx = this.facing * r.speed;
           // each hit has its turn; the last one knocks down
-          const every = Math.max(1, Math.floor(duration / r.hits));
+          const hits = this.rushHitCount;
+          const every = Math.max(1, Math.floor(duration / hits));
           if ((this.t - r.startup - 1) % every === 0) this.attackHit = false;
-          if (!this.attackHit && this.rushHits < r.hits) {
-            this.attack!.knockdown = this.rushHits === r.hits - 1;
+          if (!this.attackHit && this.rushHits < hits) {
+            this.attack!.knockdown = this.rushHits === hits - 1;
             arena.tryHit(this, opponent, this.attack!);
             if (this.attackHit) this.rushHits++;
           }
@@ -470,18 +529,28 @@ export class Fighter {
     const kick = [...KICKS].reverse().find(b => c.pressed(b));
     if (!this.airborne) {
       const { rising, rush } = this.cooldowns;
+      // meter full + punch AND kick together: the MAX version (no cooldown: the meter pays for it)
+      if (this.meterFull && this.pressedPunchAndKick()) {
+        const p = punch ?? this.strongestHeld(PUNCHES);
+        const k = kick ?? this.strongestHeld(KICKS);
+        if (this.motion.dragonPunch()) return this.startRising(RISING_POWER[p], arena, true);
+        if (this.motion.quarterCircleForward()) return this.startSpecial(SPECIAL_SPEED[p], arena, true);
+        if (this.motion.quarterCircleBack()) return this.startRush(RUSH_LENGTH[k], arena, true);
+      }
       // → ↓ ↘ before ↓ ↘ →: both end similarly
       if (punch && rising === 0 && this.motion.dragonPunch()) return this.startRising(RISING_POWER[punch], arena);
       if (punch && this.cooldown === 0 && this.motion.quarterCircleForward())
         return this.startSpecial(SPECIAL_SPEED[punch]);
       if (kick && rush === 0 && this.motion.quarterCircleBack()) return this.startRush(RUSH_LENGTH[kick], arena);
       // ESP button (touch and CPU): alone = projectile, with ↓ = uppercut, with ← or → = spinning rush
+      // ESP + any attack button, with the meter full: the MAX version
       if (c.pressed('special')) {
+        const max = this.meterFull && ATTACKS.some(b => c.held[b]);
         if (c.held.down) {
-          if (rising === 0) return this.startRising(1, arena);
+          if (max || rising === 0) return this.startRising(1, arena, max);
         } else if (c.held.left || c.held.right) {
-          if (rush === 0) return this.startRush(1, arena);
-        } else if (this.cooldown === 0) return this.startSpecial();
+          if (max || rush === 0) return this.startRush(1, arena, max);
+        } else if (max || this.cooldown === 0) return this.startSpecial(1, arena, max);
       }
     }
     // throw: light punch + light kick together, standing on the ground
@@ -514,6 +583,17 @@ export class Fighter {
     this.vx = dir * speed * (goingBack ? 0.75 : 1);
     const next: FighterState = dir === 0 ? 'idle' : 'walk';
     if (this.state !== next) this.setState(next);
+  }
+
+  /** A punch and a kick together: one pressed now and the other pressed now or already held. */
+  private pressedPunchAndKick(): boolean {
+    const c = this.controls;
+    const held = (group: readonly AttackName[]) => group.some(b => c.held[b]);
+    return (c.pressedAny(PUNCHES) && held(KICKS)) || (c.pressedAny(KICKS) && held(PUNCHES));
+  }
+
+  private strongestHeld<B extends AttackName>(group: readonly B[]): B {
+    return [...group].reverse().find(b => this.controls.held[b]) ?? group[1];
   }
 
   /** Leaves the ground: the jump arc stays fixed until landing, as in Street Fighter. */

@@ -15,6 +15,9 @@ type Plan =
   | 'special'
   | 'rising'
   | 'rush'
+  | 'maxSpecial'
+  | 'maxRising'
+  | 'maxRush'
   | 'throw'
   | AttackName
   | `c${AttackName}`;
@@ -34,6 +37,9 @@ const TAPS: readonly Plan[] = [
   'special',
   'rising',
   'rush',
+  'maxSpecial',
+  'maxRising',
+  'maxRush',
   'jump',
   'throw',
 ];
@@ -87,8 +93,11 @@ export class CpuControls extends Controls {
       this.antiAired = true;
       // sometimes the rising uppercut (if not on cooldown), otherwise the crouching heavy punch
       // 2 frames: the countdown below takes one this same frame, and the tap must still go out
-      if (this.random() < this.level * 0.7)
-        this.setPlan(me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 2);
+      // with the meter full, sometimes the MAX uppercut (invincible all the way up)
+      if (this.random() < this.level * 0.7) {
+        if (me.meterFull && this.random() < 0.5) this.setPlan('maxRising', 2);
+        else this.setPlan(me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 2);
+      }
     }
     if (!opponent.airborne) this.antiAired = false;
 
@@ -112,6 +121,11 @@ export class CpuControls extends Controls {
     const a = me.def.attacks;
     const close = Math.max(a.lp.reach, a.lk.reach) + 14;
     const far = Math.max(a.hp.reach, a.hk.reach) + 10;
+    // meter full: spends it on a MAX special now and then (from afar the shot, at mid range the spin)
+    if (me.meterFull && r < 0.12 + this.level * 0.15) {
+      if (dist > 140) return this.setPlan('maxSpecial', 1);
+      if (dist > close && dist < 130) return this.setPlan('maxRush', 1);
+    }
     if (dist <= close) {
       // up close: quick attacks, sometimes a heavy one
       if (r < 0.2) this.setPlan('lp', 1);
@@ -162,6 +176,13 @@ export class CpuControls extends Controls {
         return { special: true, down: true };
       case 'rush':
         return { special: true, [forward]: true };
+      // ESP + an attack button: the MAX version
+      case 'maxSpecial':
+        return { special: true, hp: true };
+      case 'maxRising':
+        return { special: true, down: true, hp: true };
+      case 'maxRush':
+        return { special: true, [forward]: true, hk: true };
       case 'lp':
       case 'mp':
       case 'hp':

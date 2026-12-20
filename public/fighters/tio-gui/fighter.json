@@ -31,12 +31,13 @@
   },
   "special": {
     "name": "Acorde Trovão",
+    "maxName": "Acorde Trovão Supremo",
     "startup": 14, "recovery": 22, "cooldown": 100,
     "damage": 14, "speed": 5, "size": 56,
     "symbol": "♫", "color": "#50ff8c"
   },
-  "rising": { "name": "Solo nas Alturas", "color": "#7dffb0" },
-  "rush": { "name": "Distorção Giratória", "color": "#34d399" },
+  "rising": { "name": "Solo nas Alturas", "maxName": "Solo Lendário", "color": "#7dffb0" },
+  "rush": { "name": "Distorção Giratória", "maxName": "Distorção no Talo", "color": "#34d399" },
   "quotes": { "win": "Isso aqui é rock, meu filho!" },
   "sounds": { "select": "sounds/nome.mp3" },
   "hudFace": {"x": 303, "y": 28, "size": 196}

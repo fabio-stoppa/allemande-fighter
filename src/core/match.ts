@@ -1,6 +1,6 @@
 // Fight rules: rounds, time, hits, blocking, projectiles.
 // Doesn't draw or play sound: reports what happened through `events`.
-import { AIR_TUCK, FPS, MARGIN, ROUND_TIME, ROUNDS_TO_WIN, THROW, W } from './config.ts';
+import { AIR_TUCK, FPS, MARGIN, MAX, METER, ROUND_TIME, ROUNDS_TO_WIN, THROW, W } from './config.ts';
 import type { Controls } from './controls.ts';
 import { Fighter, type Arena } from './fighter.ts';
 import { overlaps, type AttackData, type FighterData, type HitLevel, type SpecialData } from './types.ts';
@@ -12,6 +12,7 @@ export type MatchEvent =
   | { type: 'fight' }
   | { type: 'attack'; fighter: Fighter }
   | { type: 'special'; fighter: Fighter; name: string }
+  | { type: 'super'; fighter: Fighter; name: string }
   | { type: 'hit'; target: Fighter; x: number; y: number; damage: number }
   | { type: 'block'; target: Fighter; x: number; y: number }
   | { type: 'throw'; fighter: Fighter; target: Fighter }
@@ -29,6 +30,11 @@ export interface Projectile {
   special: SpecialData;
   t: number;
   dead: boolean;
+  /** hits left (the MAX one hits several times) */
+  hits: number;
+  /** frames standing still on the target before it can hit again */
+  wait: number;
+  max: boolean;
 }
 
 export interface MatchOptions {
@@ -51,6 +57,8 @@ const CHIP = 0.15; // fraction of the damage that goes through a block
 export interface HitInfo {
   level?: HitLevel;
   knockdown?: boolean;
+  /** who hit (fills their meter) */
+  by?: Fighter;
 }
 
 /** States in which you can't be thrown. */
@@ -141,6 +149,11 @@ export class Match implements Arena {
     this.emit({ type: 'special', fighter, name });
   }
 
+  superStarted(fighter: Fighter, name: string): void {
+    this.hitstop = MAX.freeze;
+    this.emit({ type: 'super', fighter, name });
+  }
+
   tryHit(attacker: Fighter, target: Fighter, attack: AttackData): void {
     if (target.state === 'ko' || target.invulnerable) return;
     const box = attacker.hitbox(attack);
@@ -154,7 +167,7 @@ export class Match implements Arena {
       attacker.x,
       target.x - attacker.facing * (target.def.width / 2),
       y,
-      attack,
+      { ...attack, by: attacker },
     );
   }
 
@@ -182,6 +195,8 @@ export class Match implements Arena {
       target.x = attacker.x - attacker.facing * (attacker.def.width / 2 + 4);
     }
     target.hp = Math.max(0, target.hp - THROW.damage);
+    attacker.gainMeter(THROW.damage * METER.hit);
+    target.gainMeter(THROW.damage * METER.taken);
     target.flash = 8;
     this.hitstop = HITSTOP;
     const y = target.def.height * 0.6;
@@ -193,17 +208,26 @@ export class Match implements Arena {
   }
 
   spawnProjectile(owner: Fighter): void {
-    const special = owner.def.special;
+    const max = owner.maxSpecial;
+    const base = owner.def.special;
+    const m = MAX.projectile;
+    // the MAX one: bigger, faster, hits several times (each hit weaker than a normal one)
+    const special = max
+      ? { ...base, damage: Math.max(1, Math.round(base.damage * m.damage)), size: Math.round(base.size * m.size) }
+      : base;
     this.projectiles.push({
       owner,
       x: owner.x + owner.facing * 24,
       y: owner.y + owner.def.height * 0.6,
-      vx: owner.facing * special.speed * owner.specialSpeed,
+      vx: owner.facing * special.speed * owner.specialSpeed * (max ? m.speed : 1),
       special,
       t: 0,
       dead: false,
+      hits: max ? m.hits : 1,
+      wait: 0,
+      max,
     });
-    this.emit({ type: 'special', fighter: owner, name: special.name });
+    this.emit({ type: 'special', fighter: owner, name: owner.specialName });
   }
 
   // ---------- rules ----------
@@ -218,7 +242,10 @@ export class Match implements Arena {
     info: HitInfo = {},
   ): void {
     const dir = fromX < target.x ? 1 : -1;
-    if (target.isBlocking(fromX, info.level)) {
+    const blocked = target.isBlocking(fromX, info.level);
+    info.by?.gainMeter(damage * (blocked ? METER.block : METER.hit));
+    target.gainMeter(damage * (blocked ? METER.guarded : METER.taken));
+    if (blocked) {
       target.hp = Math.max(1, target.hp - Math.ceil(damage * CHIP));
       // blocks low if holding ↙
       target.crouching = !!target.controls.held.down;
@@ -317,14 +344,20 @@ export class Match implements Arena {
 
   private updateProjectiles(): void {
     for (const p of this.projectiles) {
-      p.x += p.vx;
+      // after each hit, the MAX one grinds on the target for a moment before moving on
+      if (p.wait > 0) p.wait--;
+      else p.x += p.vx;
       p.t++;
       const target = this.fighters.find(f => f !== p.owner)!;
       const r = p.special.size * 0.3; // the drawing has tips and a trail: the hit area is the core
       const box = { x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r };
-      if (!p.dead && target.state !== 'ko' && !target.invulnerable && overlaps(box, target.hurtbox())) {
-        p.dead = true;
-        this.applyHit(target, p.special.damage, 2.5, p.x - p.vx * 10, p.x, p.y);
+      if (!p.dead && p.wait === 0 && target.state !== 'ko' && !target.invulnerable && overlaps(box, target.hurtbox())) {
+        p.hits--;
+        p.dead = p.hits <= 0;
+        if (!p.dead) p.wait = MAX.projectile.rehit;
+        // the MAX one doesn't fill its owner's meter; its last hit knocks down
+        const info: HitInfo = p.max ? { knockdown: p.dead } : { by: p.owner };
+        this.applyHit(target, p.special.damage, p.max && !p.dead ? 1 : 2.5, p.x - p.vx * 10, p.x, p.y, info);
       }
     }
     // two projectiles from opposite sides cancel each other out
@@ -338,7 +371,8 @@ export class Match implements Arena {
           Math.abs(p.x - q.x) < 14 &&
           Math.abs(p.y - q.y) < 20
         ) {
-          p.dead = q.dead = true;
+          // each loses one hit: the MAX one beats a normal one and keeps going
+          for (const s of [p, q]) s.dead = --s.hits <= 0;
           this.emit({ type: 'clash', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
         }
       }

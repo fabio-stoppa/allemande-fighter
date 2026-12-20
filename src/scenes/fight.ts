@@ -1,6 +1,6 @@
 import { CpuControls } from '../core/ai.ts';
 import { KICKS, PUNCHES, type Pose } from '../core/types.ts';
-import { H, W } from '../core/config.ts';
+import { H, MAX, METER, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
 import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/match.ts';
 import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
@@ -151,6 +151,11 @@ const STATIC_H = 90;
 const GHOST_STEP = 3;
 /** Frames the stage stays dark when a special comes out. */
 const SPECIAL_DIM = 26;
+/** How dark the stage gets: a normal special, and a MAX one (dark through the whole freeze). */
+const DIM_ALPHA = 0.5;
+const SUPER_DIM_ALPHA = 0.72;
+/** Frames the MAX special's name stays on screen (the freeze, and a bit more). */
+const SUPER_BANNER = MAX.freeze + 36;
 
 /** The camera rises at most this much (game pixels) following a jump. */
 const CAM_Y_MAX = 32;
@@ -184,6 +189,8 @@ export class FightScene implements Scene {
   private hudShake: [number, number] = [0, 0];
   /** stage darkened when a special comes out (1 = start, fades to 0) */
   private dim = 0;
+  /** name of the MAX special that just came out, across the screen */
+  private superBanner = { text: '', side: 0, color: '#fff', life: 0 };
   /** recent positions of each fighter (for the special-move ghosts) */
   private trails: [Ghost[], Ghost[]] = [[], []];
   /** how each fighter was in the previous frame (to kick up dust on jump, landing...) */
@@ -351,6 +358,7 @@ export class FightScene implements Scene {
     this.punchZoom.k = this.punchZoom.k > 0.02 ? this.punchZoom.k * 0.78 : 0;
     this.kick = Math.abs(this.kick) > 0.25 ? this.kick * -0.62 : 0;
     if (this.dim > 0) this.dim = Math.max(0, this.dim - 1 / SPECIAL_DIM);
+    if (this.superBanner.life > 0) this.superBanner.life--;
     if (this.flash > 0) this.flash = Math.max(0, this.flash - 0.08);
     this.shake = this.shake > 0.3 ? this.shake * 0.82 : 0;
   }
@@ -484,6 +492,27 @@ export class FightScene implements Scene {
         this.fx.embers(f.x, chest, specialColor(f), 8, 20);
         this.fx.sparks(f.x, chest, [specialColor(f), '#ffffff'], 18, 3);
         this.fx.ring(f.x, chest, specialColor(f), 34);
+        break;
+      }
+      case 'super': {
+        // MAX special: the fight freezes (in the core), the stage goes dark for the whole freeze,
+        // the fighter flares up in the special's color and the move's name crosses the screen
+        const f = e.fighter;
+        const color = specialColor(f);
+        playSfx(this.loaded(f).audio, 'special', () => energy());
+        comboImpact();
+        this.dim = (SUPER_DIM_ALPHA / DIM_ALPHA) * (1 + MAX.freeze / SPECIAL_DIM);
+        this.flash = Math.max(this.flash, 0.45);
+        this.shake = Math.max(this.shake, 5);
+        this.rumble(f.side, 0.6, 220);
+        const chest = this.floorY(f) - f.def.height * 0.6;
+        this.fx.focusLines(f.x, chest, color, MAX.freeze);
+        this.fx.flare(f.x, chest, color, 96, 18);
+        this.fx.embers(f.x, chest, color, 18, 28);
+        this.fx.sparks(f.x, chest, [color, '#ffffff'], 36, 4.5);
+        this.fx.ring(f.x, chest, color, 60, 20);
+        this.fx.ring(f.x, chest, '#ffffff', 36, 14);
+        this.superBanner = { text: e.name, side: f.side, color, life: SUPER_BANNER };
         break;
       }
       case 'hit': {
@@ -692,7 +721,7 @@ export class FightScene implements Scene {
     this.applyPunch(ctx, cam);
     drawStage(ctx, this.stage, this.t, cam);
     if (this.dim > 0) {
-      ctx.fillStyle = `rgba(6, 4, 16, ${0.5 * this.dim})`;
+      ctx.fillStyle = `rgba(6, 4, 16, ${Math.min(SUPER_DIM_ALPHA, DIM_ALPHA * this.dim)})`;
       ctx.fillRect(-20, -20, W + 40, H + 40);
     }
     ctx.save();
@@ -748,6 +777,7 @@ export class FightScene implements Scene {
     ctx.restore();
 
     this.drawCombos(ctx);
+    this.drawSuperBanner(ctx);
     if (this.invert > 0 && !this.paused) {
       // impact frame: one full-screen 'difference' fill inverts everything
       ctx.save();
@@ -1242,9 +1272,9 @@ export class FightScene implements Scene {
     ctx.restore();
   }
 
-  /** Special meter: fills slowly; when full, blinks "MAX" and glows. */
+  /** Special meter: fills by fighting; when full, blinks "MAX" and glows (a MAX special is ready). */
   private drawMeter(ctx: CanvasRenderingContext2D, f: Fighter, x: number, y: number, left: boolean): void {
-    const charge = Math.max(0, Math.min(1, 1 - f.cooldown / f.def.special.cooldown));
+    const charge = Math.max(0, Math.min(1, f.meter / METER.max));
     const full = charge >= 1;
     const skew = left ? 3 : -3;
     const h = 7;
@@ -1290,6 +1320,35 @@ export class FightScene implements Scene {
     const align = left ? 'left' : 'right';
     if (full) drawText(ctx, 'MAX', lx, y + h / 2, { size: 7, color: this.t % 20 < 10 ? '#facc15' : '#fff', align });
     else drawText(ctx, 'ESPECIAL', lx, y + h / 2, { size: 6, color: '#a1a1aa', align, font: 'body', shadow: false });
+  }
+
+  /** The MAX special's name on a dark band across the screen, sliding in from the attacker's side. */
+  private drawSuperBanner(ctx: CanvasRenderingContext2D): void {
+    const b = this.superBanner;
+    if (b.life <= 0) return;
+    const age = SUPER_BANNER - b.life;
+    const from = b.side === 0 ? -1 : 1;
+    const slide = Math.min(1, age / 7);
+    const fade = Math.min(1, b.life / 10);
+    const y = 112;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const g = ctx.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.2, 'rgba(0,0,0,0.78)');
+    g.addColorStop(0.8, 'rgba(0,0,0,0.78)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    const bandW = W * slide;
+    drawSlant(ctx, from < 0 ? 0 : W - bandW, y - 13, bandW, 26, { skew: from * -6, fill: g });
+    ctx.fillStyle = b.color;
+    ctx.fillRect(from < 0 ? 0 : W - bandW, y - 13, bandW, 1.5);
+    ctx.fillRect(from < 0 ? 0 : W - bandW, y + 11.5, bandW, 1.5);
+    const x = W / 2 + from * (1 - slide) * W * 0.6;
+    const pop = age < 5 ? 1 + (5 - age) * 0.1 : 1;
+    ctx.translate(x, y);
+    ctx.scale(pop, pop);
+    drawText(ctx, b.text.toUpperCase(), 0, 0, { size: 12, color: b.color, outline: '#111' });
+    ctx.restore();
   }
 
   /** Combo counter that slides in from the attacker's side. */

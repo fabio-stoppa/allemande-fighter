@@ -95,6 +95,8 @@ export interface AttackData {
  *   rising     = → ↓ ↘ + punch  (rises with an uppercut; invincible at the start; knocks down jumpers)
  *   rush       = ↓ ↙ ← + kick   (advances spinning and hits several times)
  * The effects (the shot, the trail, the whirlwind) are drawn by the game, not by the sprite.
+ * With the meter full, the same command + punch AND kick together does the much stronger MAX version
+ * (see MAX in config.ts); "maxName" names it (default: the name + " MAX").
  */
 export type SpecialKind = 'projectile' | 'rising' | 'rush';
 export const SPECIAL_KINDS: readonly SpecialKind[] = ['projectile', 'rising', 'rush'];
@@ -102,6 +104,8 @@ export const SPECIAL_KINDS: readonly SpecialKind[] = ['projectile', 'rising', 'r
 /** The "shot" (↓ ↘ → + punch). In fighter.json it's the "special". */
 export interface SpecialData {
   name: string;
+  /** name of the MAX version (meter full); default: name + " MAX" */
+  maxName?: string;
   startup: number;
   recovery: number;
   cooldown: number;
@@ -116,6 +120,8 @@ export interface SpecialData {
 /** Rising uppercut (→ ↓ ↘ + punch). */
 export interface RisingData {
   name: string;
+  /** name of the MAX version (meter full); default: name + " MAX" */
+  maxName?: string;
   /** frames on the ground before rising */
   startup: number;
   /** frames at the start in which nothing hits the attacker */
@@ -138,6 +144,8 @@ export interface RisingData {
 /** Spinning rush (↓ ↙ ← + kick). */
 export interface RushData {
   name: string;
+  /** name of the MAX version (meter full); default: name + " MAX" */
+  maxName?: string;
   startup: number;
   /** frames advancing */
   duration: number;
