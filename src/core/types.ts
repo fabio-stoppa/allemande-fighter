@@ -190,6 +190,8 @@ export interface FighterData {
   /** optional: uses sheet.png instead of one image per pose */
   sheet?: SheetData;
   instrument: string;
+  /** optional: short sobriquet shown under the name on the select screen */
+  nickname?: string;
   height: number;
   width: number;
   spriteHeight: number;

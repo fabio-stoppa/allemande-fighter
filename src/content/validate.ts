@@ -33,6 +33,8 @@ export function validateFighter(data: unknown): string[] {
     errors.push('"name" é obrigatório (o nome que aparece no jogo)');
   checkNumbers(data, ['height', 'width', 'spriteHeight'], 'fighter', errors);
   checkNumbers(data.stats, ['hp', 'speed', 'jump'], 'stats', errors);
+  if (data.nickname !== undefined && typeof data.nickname !== 'string')
+    errors.push('"nickname" precisa ser um texto (o apelido que aparece embaixo do nome)');
   if (data.heightCm !== undefined) {
     const [min, max] = HEIGHT_CM_RANGE;
     if (!isNum(data.heightCm) || data.heightCm < min || data.heightCm > max) {

@@ -108,6 +108,8 @@ describe('validators', () => {
     assert.deepEqual(validateFighter({ name: 'Chamy', heightCm: 182, build: 'big' }), []);
     assert.equal(validateFighter({ name: 'X', heightCm: 1.82 }).length, 1);
     assert.equal(validateFighter({ name: 'X', build: 'gordo' }).length, 1);
+    assert.deepEqual(validateFighter({ name: 'X', nickname: 'Viking de Osasco' }), []);
+    assert.match(validateFighter({ name: 'X', nickname: 7 }).join('\n'), /apelido/);
   });
 
   it('checks the sprite sheet', () => {
