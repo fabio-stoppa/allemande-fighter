@@ -245,6 +245,15 @@ let rimCanvas: HTMLCanvasElement | null = null;
 const RIM_PX = 1.5;
 const RIM_ALPHA = 1;
 const RIM_RISE = 0.6;
+/** the rim fades out between its width and this many times its width */
+const RIM_FEATHER = 1.6;
+/** sideways and up/down shifts of the figure, laid behind it so the outline pixels have color underneath */
+const BLEED: [number, number][] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
 
 /** A canvas at least w×h (kept between calls, only ever grows). */
 function scratch(c: HTMLCanvasElement | null, w: number, h: number): HTMLCanvasElement {
@@ -282,8 +291,12 @@ function addRim(
   r.fillRect(0, 0, cw, ch);
   r.globalCompositeOperation = 'destination-in';
   r.drawImage(img, x, y, w, h, 0, 0, w, h);
+  // full strength for the rim's width, then a softer half-strength step past it (no hard inner cut)
   r.globalCompositeOperation = 'destination-out';
+  r.globalAlpha = 0.5;
   r.drawImage(img, x, y, w, h, dx, dy, w, h);
+  r.globalAlpha = 1;
+  r.drawImage(img, x, y, w, h, dx * RIM_FEATHER, dy * RIM_FEATHER, w, h);
   g.globalCompositeOperation = 'overlay';
   g.globalAlpha = RIM_ALPHA;
   g.drawImage(rimCanvas, 0, 0, cw, ch, 0, 0, cw, ch);
@@ -339,11 +352,32 @@ export function litImage(
   return out;
 }
 
+const opaqueLights = new Map<string, string>();
+/**
+ * `rgba(r,g,b,a)` multiplied in at strength a is the same as multiplying by the opaque color
+ * 1 - a + a·rgb (per channel). Cached by string (the light changes a little as the fighter walks).
+ */
+function opaqueLight(light: string): string {
+  let out = opaqueLights.get(light);
+  if (out) return out;
+  const m = /rgba\(([^)]+)\)/.exec(light);
+  const v = m?.[1].split(',').map(Number);
+  if (!v || v.length !== 4 || v.some(Number.isNaN)) return light;
+  const a = v[3];
+  out = `rgb(${v
+    .slice(0, 3)
+    .map(c => Math.round(255 * (1 - a) + c * a))
+    .join(',')})`;
+  if (opaqueLights.size > 256) opaqueLights.clear();
+  opaqueLights.set(light, out);
+  return out;
+}
+
 /**
  * One cell copied into a scratch canvas at (0, 0), lit by `light` (CSS rgba; the alpha is how strong):
  * the colors are multiplied by it, like a colored lamp (an orange light keeps the reds, dims the blues).
  * With `rim`, adds a rim light on each side (`off`: its width in cell pixels).
- * The light changes as the fighter walks, so this is redone every frame: three cell-sized draws,
+ * The light changes as the fighter walks, so this is redone every frame: seven cell-sized draws (four of them the one-pixel bleed),
  * no canvas filter, cheap. The canvas is reused: draw it before the next call.
  */
 function lit(
@@ -362,16 +396,22 @@ function lit(
   g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, cw, ch);
   g.drawImage(img, x, y, w, h, 0, 0, w, h);
+  // the figure's own colors spread one pixel out, behind it: the half-transparent outline pixels
+  // now sit on their neighbors' colors, so the light and the rim below tint them like the rest of
+  // the body instead of leaving a lighter/colored ring around the figure
+  g.globalCompositeOperation = 'destination-over';
+  for (const [bx, by] of BLEED) g.drawImage(img, x, y, w, h, bx, by, w, h);
+  // the light as an opaque color (same tint): multiply then leaves the alpha alone
   g.globalCompositeOperation = 'multiply';
-  g.fillStyle = light;
+  g.fillStyle = opaqueLight(light);
   g.fillRect(0, 0, cw, ch);
-  // multiply also paints the transparent parts: cut back to the figure's outline
-  g.globalCompositeOperation = 'destination-in';
-  g.drawImage(img, x, y, w, h, 0, 0, w, h);
   if (rim) {
     addRim(g, img, x, y, w, h, rim.left, rim.off, rim.off * RIM_RISE);
     addRim(g, img, x, y, w, h, rim.right, -rim.off, rim.off * RIM_RISE);
   }
+  // cut back to the figure's exact outline (its original anti-aliasing)
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(img, x, y, w, h, 0, 0, w, h);
   g.globalCompositeOperation = 'source-over';
   return c;
 }
