@@ -17,7 +17,8 @@
     "format:check": "prettier --check .",
     "test": "node --test \"tests/**/*.test.ts\"",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include='src/core/**' --test-coverage-include='src/content/validate.ts' --test-coverage-include='src/engine/pitch.ts' --test-coverage-include='src/engine/settings.ts' --test-coverage-lines=80 --test-coverage-branches=80 --test-coverage-functions=80 \"tests/**/*.test.ts\"",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:coverage"
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:coverage",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

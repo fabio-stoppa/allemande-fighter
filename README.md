@@ -27,6 +27,8 @@ npm run dev      # opens the game at http://localhost:5173
 
 Coverage counts the code that can run without a browser: `src/core/`, `src/content/validate.ts`, `src/engine/pitch.ts` and `src/engine/settings.ts`. Screens, canvas drawing and audio are tried by playing the game.
 
+`npm install` also turns on a **pre-push hook** (`.githooks/pre-push`) that runs `npm run check` before every `git push` and aborts the push if anything fails. To skip it once: `git push --no-verify`.
+
 > Opening `index.html` directly (double-clicking it) doesn't work, because the browser blocks loading the JSON files. Always use `npm run dev`.
 
 ## Controls

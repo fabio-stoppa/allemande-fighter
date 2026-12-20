@@ -7,6 +7,7 @@ Browser fighting game, TypeScript + Vite, no engine. Node ≥ 22.18 runs the `.t
 - `npm run check`: typecheck + ESLint + Prettier check + tests with an 80% coverage gate (lines, branches and functions,
   on `src/core/**`, `content/validate.ts`, `engine/pitch.ts`, `engine/settings.ts`). Run it after any code change.
   CI runs the same steps. `npm run format` fixes formatting; Prettier skips `public/` (hand-formatted content).
+- `.githooks/pre-push` runs `npm run check` before every push (`npm install` enables it via `prepare`).
 - New logic in a gated file needs tests, or the coverage gate fails. Browser-only code isn't gated.
 - `npm run dev`: Vite at http://localhost:5173 (opening index.html directly fails: the JSON fetches are blocked).
 - `npm test` also validates everything in `public/` (JSON, images, sounds, announcer lines).

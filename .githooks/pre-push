@@ -1,0 +1,9 @@
+#!/bin/sh
+# Before every push: typecheck, ESLint, Prettier check and the tests with the coverage gate,
+# the same steps CI runs. Enabled by `npm install` (the "prepare" script sets core.hooksPath).
+# Skip it once with: git push --no-verify
+echo "pre-push: npm run check (tsc, eslint, prettier, tests + coverage)"
+if ! npm run --silent check; then
+  echo "pre-push: checks failed, push aborted (npm run format fixes formatting)" >&2
+  exit 1
+fi
