@@ -30,6 +30,8 @@ Coverage counts the code that can run without a browser: `src/core/`, `src/conte
 
 `npm install` also turns on a **pre-push hook** (`.githooks/pre-push`) that runs `npm run check` before every `git push` and aborts the push if anything fails. To skip it once: `git push --no-verify`.
 
+While `npm run dev` runs, saving a code file or anything in `public/` (JSON, images, sounds) reloads the page. The game restarts from the first screen.
+
 > Opening `index.html` directly (double-clicking it) doesn't work, because the browser blocks loading the JSON files. Always use `npm run dev`.
 
 ## Controls
