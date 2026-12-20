@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { sheetFrame } from '../src/core/animation.ts';
 import { DEFAULT_SHEET, withDefaults } from '../src/core/config.ts';
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { Controls, stickDirections } from '../src/core/controls.ts';
 
 const dirs = (x: number, y: number) =>

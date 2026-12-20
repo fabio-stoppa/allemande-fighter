@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { directionFrom, MotionBuffer, type Direction } from '../src/core/motion.ts';
 
 describe('directionFrom', () => {

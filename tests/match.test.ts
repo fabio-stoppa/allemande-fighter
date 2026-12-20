@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { Controls } from '../src/core/controls.ts';
 import { JUMP_LANDING, JUMP_SQUAT } from '../src/core/config.ts';
 import { INTRO_FRAMES, KO_FRAMES, Match } from '../src/core/match.ts';

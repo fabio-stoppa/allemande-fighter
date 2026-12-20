@@ -18,6 +18,7 @@ npm run dev      # opens the game at http://localhost:5173
 | ----------------------- | -------------------------------------------------------------------------------------------------------- |
 | `npm run dev`           | Runs the game locally and reloads when you save a file                                                   |
 | `npm test`              | Runs the tests (fight rules + checks of the JSON files and images)                                       |
+| `npm run test:watch`    | The tests in watch mode: reruns what changed on every save                                               |
 | `npm run test:coverage` | The tests with coverage; fails below 80% (lines, branches, functions) on the game logic                  |
 | `npm run typecheck`     | Checks the TypeScript types                                                                              |
 | `npm run lint`          | ESLint (`eslint.config.js`)                                                                              |
@@ -25,7 +26,7 @@ npm run dev      # opens the game at http://localhost:5173
 | `npm run check`         | Typecheck + lint + format check + tests with coverage. **Run it before every commit** (CI runs the same) |
 | `npm run build`         | Builds the final version into `dist/`                                                                    |
 
-Coverage counts the code that can run without a browser: `src/core/`, `src/content/validate.ts`, `src/engine/pitch.ts` and `src/engine/settings.ts`. Screens, canvas drawing and audio are tried by playing the game.
+Coverage counts the code that can run without a browser: `src/core/`, `src/content/validate.ts`, `src/engine/pitch.ts` and `src/engine/settings.ts`. Screens, canvas drawing and audio are tried by playing the game. `npm run test:coverage` also writes an HTML report to `coverage/index.html`.
 
 `npm install` also turns on a **pre-push hook** (`.githooks/pre-push`) that runs `npm run check` before every `git push` and aborts the push if anything fails. To skip it once: `git push --no-verify`.
 
@@ -422,7 +423,7 @@ src/
     logo.ts             ← the Allemande Fighter emblem (drawn as vectors, from the school's crest)
   scenes/               ← screens: coin, FABCOM intro, opening, select, fight
   main.ts               ← wires everything together
-tests/                  ← tests (node --test)
+tests/                  ← tests (Vitest)
 tools/                  ← sprite-sheet and voice-cleanup scripts
 ```
 

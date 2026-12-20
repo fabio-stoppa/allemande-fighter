@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { unknownImages, validateFighter, validateIndex, validateStage } from '../src/content/validate.ts';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');

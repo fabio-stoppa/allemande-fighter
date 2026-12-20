@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { CpuControls } from '../src/core/ai.ts';
 import { Controls } from '../src/core/controls.ts';
 import { INTRO_FRAMES, Match } from '../src/core/match.ts';

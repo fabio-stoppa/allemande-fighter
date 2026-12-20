@@ -1,6 +1,6 @@
 // The three specials: projectile (↓ ↘ →), rising uppercut (→ ↓ ↘) and spinning rush (↓ ↙ ←).
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { sheetFrame } from '../src/core/animation.ts';
 import { DEFAULT_SHEET, withDefaults } from '../src/core/config.ts';
 import { MotionBuffer, type Direction } from '../src/core/motion.ts';

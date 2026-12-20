@@ -1,6 +1,6 @@
 // Fighter getters the renderer relies on: attack and jump progress, spin frames.
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { hasSpinFrames } from '../src/core/animation.ts';
 import { fightingMatch, placeClose, run } from './helpers.ts';
 

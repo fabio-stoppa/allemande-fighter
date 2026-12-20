@@ -1,6 +1,6 @@
 // Player options: defaults, loading what was saved (and ignoring garbage), saving and notifying.
 import assert from 'node:assert/strict';
-import { afterEach, describe, it } from 'node:test';
+import { afterEach, describe, it, vi } from 'vitest';
 import type * as SettingsModuleNS from '../src/engine/settings.ts';
 
 type SettingsModule = typeof SettingsModuleNS;
@@ -19,11 +19,11 @@ function fakeStorage(initial: Record<string, string> = {}, broken = false) {
   };
 }
 
-let n = 0;
 /** A fresh copy of the module (it reads localStorage once, at import time). */
 async function load(storage: ReturnType<typeof fakeStorage>): Promise<SettingsModule> {
   Object.assign(globalThis, { localStorage: storage });
-  return (await import(`../src/engine/settings.ts?case=${++n}`)) as SettingsModule;
+  vi.resetModules();
+  return await import('../src/engine/settings.ts');
 }
 
 afterEach(() => {

@@ -24,11 +24,6 @@ export default tseslint.config(
     },
   },
   {
-    // node:test's describe/it return promises the runner tracks itself
-    files: ['tests/**/*.ts'],
-    rules: { '@typescript-eslint/no-floating-promises': 'off' },
-  },
-  {
     files: ['**/*.js', '**/*.mjs'],
     extends: [tseslint.configs.disableTypeChecked],
   },

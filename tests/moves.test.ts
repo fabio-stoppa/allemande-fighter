@@ -1,7 +1,7 @@
 // Street Fighter moves: crouching, crouching and air attacks, block heights,
 // sweep, throw and getting up from the floor.
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { sheetFrame } from '../src/core/animation.ts';
 import {
   CROUCH_HEIGHT,
