@@ -164,6 +164,16 @@ describe('validators', () => {
     assert.equal(validateStage({ name: 'X', lore: 42 }).length, 1);
   });
 
+  it('checks the light color', () => {
+    assert.deepEqual(validateStage({ name: 'X', light: '#ff9a5c' }), []);
+    assert.deepEqual(validateStage({ name: 'X', light: ['#ff9a5c', '#FFFFFF', '#5c7aff'] }), []);
+    assert.equal(validateStage({ name: 'X', light: 'laranja' }).length, 1);
+    assert.equal(validateStage({ name: 'X', light: '#fff' }).length, 1);
+    assert.equal(validateStage({ name: 'X', light: [] }).length, 1);
+    assert.equal(validateStage({ name: 'X', light: ['#ff9a5c', 3] }).length, 1);
+    assert.match(validateStage({ name: 'X', light: 'laranja' })[0], /precisa ser uma cor/);
+  });
+
   it('catches a floor outside the screen', () => {
     assert.equal(validateStage({ name: 'X', floor: 500 }).length, 1);
   });

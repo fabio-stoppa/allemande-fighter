@@ -9,6 +9,7 @@ const SPECIAL_NUMBERS = ['startup', 'recovery', 'cooldown', 'damage', 'speed', '
 const IMAGE_FILES = new Set([...[...POSES, ...EXTRA_IMAGES].map(name => `${name}.png`), SHEET_FILE]);
 
 type Obj = Record<string, unknown>;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -182,6 +183,12 @@ export function validateStage(data: unknown): string[] {
   if (data.music !== undefined && typeof data.music !== 'string')
     errors.push('"music" precisa ser o nome de um arquivo');
   if (data.lore !== undefined && typeof data.lore !== 'string') errors.push('"lore" precisa ser um texto');
+  if (data.light !== undefined) {
+    const list = Array.isArray(data.light) ? data.light : [data.light];
+    if (!list.length || !list.every(c => typeof c === 'string' && HEX_COLOR.test(c))) {
+      errors.push('"light" precisa ser uma cor como "#ff9a5c", ou uma lista delas da esquerda para a direita');
+    }
+  }
   return errors;
 }
 

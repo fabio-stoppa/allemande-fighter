@@ -195,6 +195,10 @@ ffmpeg -i ~/Downloads/<id>.mp4 -filter_complex "[0:v]scale=1920:1080:flags=lancz
 - `colors` are only used when the image is missing (and `top` behind the life bars if a jump
   ever reaches past the picture): `bg_frames.py frames` prints a `top` taken from the picture.
 - If the fighters don't stand out, change `BG_TINT` in `src/engine/stage.ts` rather than darkening the image.
+- The fighters are tinted by the room's light, measured from the background's brightest spots. If
+  those are a bright floor or a whiteboard rather than lamps, the tint looks off: set `"light"` to
+  the color of the room's lamps (`"#ff8a5c"`), or a list of colors from left to right. Only the
+  hue counts; `"#ffffff"` means no tint.
 
 `npm test` checks `stage.json` (fields, `width` and `floor` ranges) but not the image or video
 size: check the still is 16:9 with `file public/stages/<id>/background.jpg` and the video is

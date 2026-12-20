@@ -351,10 +351,11 @@ The arcade announcer echo and reverb aren't in the file: the game adds them on t
 
 As in arcade fighting games, the stage is **wider than the screen**. The camera follows the point between the two teachers and the background scrolls left and right. The screen always shows 480×270; the screen edge works as a wall (the two are never more than a screen apart).
 
-| Field   | What it is                                                                          | Default |
-| ------- | ----------------------------------------------------------------------------------- | ------- |
-| `width` | width of the whole stage, in game pixels (480 to 1440). 480 = static camera         | 640     |
-| `floor` | floor height on screen (100 to 270). Adjust until the feet stand on the drawn floor | 240     |
+| Field   | What it is                                                                                                                                                                                          | Default  |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `width` | width of the whole stage, in game pixels (480 to 1440). 480 = static camera                                                                                                                         | 640      |
+| `floor` | floor height on screen (100 to 270). Adjust until the feet stand on the drawn floor                                                                                                                 | 240      |
+| `light` | color of the room's light on the fighters, e.g. `"#ff8a5c"`, or a list spread from the left edge to the right. Only the hue counts. Without it, it's measured from the background's brightest spots | measured |
 
 ### `background.png` spec
 

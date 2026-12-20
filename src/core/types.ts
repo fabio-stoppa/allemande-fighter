@@ -241,6 +241,12 @@ export interface StageData {
   colors: { top: string; bottom: string; floor: string; floorLine: string };
   /** optional: a short paragraph with the stage's story, shown on stage select */
   lore?: string;
+  /**
+   * optional: the color of the room's light on the fighters, instead of measuring it from the
+   * background's brightest spots. One hex color ("#ff9a5c"), or several spread from the stage's left
+   * edge to its right. Only the hue and saturation count: "#ffffff" means no tint.
+   */
+  light?: string | string[];
 }
 
 export interface Box {
