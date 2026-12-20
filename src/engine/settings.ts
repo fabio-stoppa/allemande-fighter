@@ -9,19 +9,22 @@ export interface Settings {
   music: number;
   /** sound-effects and announcer volume, from 0 to VOLUME_STEPS */
   sfx: number;
+  /** FPS counter in the corner (F3) */
+  fps: boolean;
 }
 
 export const VOLUME_STEPS = 10;
 const KEY = 'options';
 
 function load(): Settings {
-  const s: Settings = { crt: true, pixels: true, music: 8, sfx: 8 };
+  const s: Settings = { crt: true, pixels: true, music: 8, sfx: 8, fps: false };
   try {
     // the old 'crt' key came from the C key, before the options screen existed
     if (localStorage.getItem('crt') === 'off') s.crt = false;
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     if (typeof saved.crt === 'boolean') s.crt = saved.crt;
     if (typeof saved.pixels === 'boolean') s.pixels = saved.pixels;
+    if (typeof saved.fps === 'boolean') s.fps = saved.fps;
     for (const k of ['music', 'sfx'] as const) {
       const v = saved[k];
       if (typeof v === 'number' && Number.isFinite(v)) s[k] = Math.max(0, Math.min(VOLUME_STEPS, Math.round(v)));

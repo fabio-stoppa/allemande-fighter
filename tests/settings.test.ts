@@ -33,21 +33,21 @@ afterEach(() => {
 describe('settings', () => {
   it('starts with the defaults when nothing was saved', async () => {
     const s = await load(fakeStorage());
-    assert.deepEqual({ ...s.settings }, { crt: true, pixels: true, music: 8, sfx: 8 });
+    assert.deepEqual({ ...s.settings }, { crt: true, pixels: true, music: 8, sfx: 8, fps: false });
     assert.equal(s.musicLevel(), 0.8);
     assert.equal(s.sfxLevel(), 0.8);
   });
 
   it('loads saved values, clamping and rounding the volumes', async () => {
-    const saved = JSON.stringify({ crt: false, pixels: false, music: 42, sfx: 3.4 });
+    const saved = JSON.stringify({ crt: false, pixels: false, music: 42, sfx: 3.4, fps: true });
     const s = await load(fakeStorage({ options: saved }));
-    assert.deepEqual({ ...s.settings }, { crt: false, pixels: false, music: s.VOLUME_STEPS, sfx: 3 });
+    assert.deepEqual({ ...s.settings }, { crt: false, pixels: false, music: s.VOLUME_STEPS, sfx: 3, fps: true });
   });
 
   it('ignores saved values of the wrong type', async () => {
-    const saved = JSON.stringify({ crt: 'no', pixels: 1, music: 'loud', sfx: null });
+    const saved = JSON.stringify({ crt: 'no', pixels: 1, music: 'loud', sfx: null, fps: 'yes' });
     const s = await load(fakeStorage({ options: saved }));
-    assert.deepEqual({ ...s.settings }, { crt: true, pixels: true, music: 8, sfx: 8 });
+    assert.deepEqual({ ...s.settings }, { crt: true, pixels: true, music: 8, sfx: 8, fps: false });
   });
 
   it('honors the old "crt" key from before the options screen', async () => {

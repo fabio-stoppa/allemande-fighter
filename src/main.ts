@@ -5,6 +5,7 @@ import '@fontsource/alfa-slab-one/400.css';
 import '@fontsource/anton/400.css';
 import pkg from '../package.json';
 import { H, W } from './core/config.ts';
+import { FpsMeter } from './core/fps.ts';
 import { loadContent, type Content } from './content/loader.ts';
 import { initAudio, playMusic } from './engine/audio.ts';
 import { onMenuSound } from './engine/sfx.ts';
@@ -40,10 +41,30 @@ function shown(): HTMLCanvasElement {
   return crtFilter && settings.crt ? screen : canvas;
 }
 
+const fpsMeter = new FpsMeter();
+
 // C toggles the filter (shortcut; also available on the options screen)
 addEventListener('keydown', e => {
   if (e.code === 'KeyC' && !e.repeat) updateSettings({ crt: !settings.crt });
+  // F3: FPS counter (the browser's own F3 is "find next": not useful here)
+  if (e.code === 'F3') {
+    e.preventDefault();
+    if (e.repeat) return;
+    fpsMeter.reset();
+    updateSettings({ fps: !settings.fps });
+  }
 });
+
+/** "60 FPS · 17 ms" in the top-right corner; the worst frame gap shows stutters. Green, yellow, red. */
+function drawFps(): void {
+  const { fps, worstMs } = fpsMeter;
+  const color = fps >= 58 ? '#86efac' : fps >= 45 ? '#fde047' : '#fca5a5';
+  const label = fps ? `${Math.round(fps)} FPS · ${Math.round(worstMs)} ms` : '-- FPS';
+  const w = textWidth(ctx, label, 6, 'body') + 8;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(W - w - 3, 3, w, 11);
+  drawText(ctx, label, W - 7, 9, { size: 6, font: 'body', align: 'right', color, shadow: false });
+}
 
 // The page canvas has the screen's real resolution (size on page x devicePixelRatio).
 // The game always thinks in W x H. In 16-bit it really draws at W x H and the image is scaled up
@@ -337,6 +358,10 @@ async function start(): Promise<void> {
     }
     begin();
     app.draw();
+    if (settings.fps) {
+      fpsMeter.tick(now);
+      drawFps();
+    }
     present(now);
     requestAnimationFrame(frame);
   };
