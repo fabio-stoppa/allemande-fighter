@@ -1,4 +1,4 @@
-// OPÇÕES screen (opened from the title screen): TV filter, 16-bit or HD graphics, volumes and the controls.
+// OPÇÕES screen (opened from the title screen): TV filter, 16-bit or HD graphics, full screen, volumes and the controls.
 // ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
@@ -18,19 +18,31 @@ import {
 } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-type Row = 'crt' | 'pixels' | 'music' | 'sfx' | 'controls' | 'back';
-const ROWS: Row[] = ['crt', 'pixels', 'music', 'sfx', 'controls', 'back'];
+type Row = 'crt' | 'pixels' | 'fullscreen' | 'music' | 'sfx' | 'controls' | 'back';
+/** the full-screen row only shows where the browser allows it (not on iPhone Safari, nor inside some iframes) */
+const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
+const ROWS: Row[] = [
+  'crt',
+  'pixels',
+  ...(canFullscreen ? ['fullscreen' as const] : []),
+  'music',
+  'sfx',
+  'controls',
+  'back',
+];
 const LABELS: Record<Row, string> = {
   crt: 'FILTRO DE TV',
   pixels: 'GRÁFICOS',
+  fullscreen: 'TELA CHEIA',
   music: 'MÚSICA',
   sfx: 'EFEITOS',
   controls: 'CONTROLES',
   back: 'VOLTAR',
 };
 
-const PANEL = { x: W / 2 - 150, y: 72, w: 300, h: 150 };
 const PITCH = 22;
+/** grows with the rows; each extra row also lifts the panel a little so it stays clear of the help line */
+const PANEL = { x: W / 2 - 150, y: 72 - (ROWS.length - 6) * 10, w: 300, h: 18 + ROWS.length * PITCH };
 /** VOLTAR is separated from the options by a trim line */
 const ROW_Y = (i: number) => PANEL.y + 17 + i * PITCH + (ROWS[i] === 'back' ? 8 : 0);
 /** value column: same width and right edge for every row */
@@ -88,7 +100,7 @@ export class OptionsScene implements Scene {
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
       if (row === 'controls') return this.openControls();
-      if (row === 'crt' || row === 'pixels') this.change(row, 1);
+      if (row === 'crt' || row === 'pixels' || row === 'fullscreen') this.change(row, 1);
     }
   }
 
@@ -105,6 +117,10 @@ export class OptionsScene implements Scene {
   private change(row: Row, d: number): void {
     if (row === 'controls') {
       if (d > 0) this.openControls();
+    } else if (row === 'fullscreen') {
+      // not a saved option: browsers only enter full screen right after a key press or touch, never on load
+      toggleFullscreen();
+      blip();
     } else if (row === 'crt' || row === 'pixels') {
       updateSettings({ [row]: !settings[row] });
       blip();
@@ -177,6 +193,8 @@ export class OptionsScene implements Scene {
       drawText(ctx, LABELS[row], LABEL_X + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
       if (row === 'crt') this.drawSegments(ctx, y, ['NÃO', 'SIM'], settings.crt ? 1 : 0, selected);
       else if (row === 'pixels') this.drawSegments(ctx, y, ['16-BIT', 'HD'], settings.pixels ? 0 : 1, selected);
+      else if (row === 'fullscreen')
+        this.drawSegments(ctx, y, ['NÃO', 'SIM'], document.fullscreenElement ? 1 : 0, selected);
       else if (row === 'controls') this.drawOpen(ctx, y, selected);
       else this.drawVolume(ctx, y, settings[row], selected);
     });
@@ -276,4 +294,12 @@ export class OptionsScene implements Scene {
       shadow: false,
     });
   }
+}
+
+/** Enters or leaves full screen (Esc also leaves it; the row reads the browser's state, so it stays right). */
+function toggleFullscreen(): void {
+  // a gamepad press doesn't count as a user gesture, so the browser may refuse: nothing to do then
+  const ignore = () => undefined;
+  if (document.fullscreenElement) document.exitFullscreen().catch(ignore);
+  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(ignore);
 }
