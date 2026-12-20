@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Arruma uma folha de sprites desenhada à mão (ou por IA) para o jogo usar.
+"""Cleans up a hand-drawn (or AI-drawn) sprite sheet for the game to use.
 
-Uso:  python3 tools/repack_sheet.py ENTRADA.png public/fighters/<id>/sheet.png [--cols 4] [--rows 5] [--jump 7] [--each]
+Usage:  python3 tools/repack_sheet.py INPUT.png public/fighters/<id>/sheet.png [--cols 4] [--rows 5] [--jump 7] [--each]
 
-O jogo precisa de uma grade exata (a largura e a altura divididas pelas colunas e
-linhas dão número inteiro) e dos pés de cada quadro na base da célula. Folhas
-geradas quase nunca saem assim: as células têm tamanhos quebrados e efeitos
-(como a rajada do especial) invadem a célula vizinha.
+The game needs an exact grid (width and height divided by the columns and
+rows give whole numbers) and each frame's feet at the cell's base. Generated
+sheets almost never come out like that: the cells have uneven sizes and effects
+(like the special's blast) spill into the neighboring cell.
 
-O script acha cada figura pelos pixels não transparentes (manchas ligadas), põe
-cada uma na célula onde está o seu centro (pedacinhos soltos, como faíscas, vão
-para a figura mais próxima), alinha os pés de cada linha na base da célula e
-mantém a posição horizontal original em relação ao centro da célula. O quadro do
-pulo (--jump) fica com a altura que tinha, acima do chão.
+The script finds each figure by its non-transparent pixels (connected blobs), puts
+each one in the cell where its center is (small loose bits, like sparks, go
+to the nearest figure), aligns the feet of each row at the cell's base and
+keeps the original horizontal position relative to the cell's center. The jump
+frame (--jump) keeps the height it had, above the floor.
 
-Depois de rodar, ajuste "spriteHeight" no fighter.json (a altura da célula em
-pixels de jogo) para o lutador ficar do tamanho certo. Precisa só do Pillow.
+After running, adjust "spriteHeight" in fighter.json (the cell height in
+game pixels) so the fighter is the right size. Only needs Pillow.
 """
 import argparse
 from collections import deque
@@ -26,9 +26,9 @@ ap.add_argument('src')
 ap.add_argument('dst')
 ap.add_argument('--cols', type=int, default=4)
 ap.add_argument('--rows', type=int, default=5)
-ap.add_argument('--jump', type=int, default=7, help='índice do quadro de pulo (-1 se não houver)')
+ap.add_argument('--jump', type=int, default=7, help='index of the jump frame (-1 if there is none)')
 ap.add_argument('--each', action='store_true',
-                help='cada quadro com o pixel mais baixo na base da célula, até os do ar (o jogo sobe o lutador)')
+                help='each frame with its lowest pixel at the cell base, even air frames (the game raises the fighter)')
 args = ap.parse_args()
 COLS, ROWS, JUMP = args.cols, args.rows, args.jump
 
@@ -37,7 +37,7 @@ W, H = im.size
 cw, ch = W / COLS, H / ROWS
 A = im.getchannel('A').load()
 
-# máscara pela metade do tamanho: rápido o bastante em Python puro
+# mask at half size: fast enough in pure Python
 D = 2
 mw, mh = W // D, H // D
 mask = [[any(A[x * D + i, y * D + j] > 8 for i in range(D) for j in range(D)) for x in range(mw)] for y in range(mh)]
@@ -84,7 +84,7 @@ for pix in comps:
         big.append((bbox(pix), cell))
         members.setdefault(cell, []).append(pix)
 if not big:
-    raise SystemExit('nenhuma figura encontrada (a imagem tem fundo transparente?)')
+    raise SystemExit('no figures found (does the image have a transparent background?)')
 for pix in comps:
     if len(pix) < 400:
         b = bbox(pix)
@@ -95,12 +95,12 @@ for cell, cs in members.items():
     x0, y0, x1, y1 = zip(*(bbox(c) for c in cs))
     frames[cell] = (min(x0) * D, min(y0) * D, (max(x1) + 1) * D, (max(y1) + 1) * D)
 
-# linha do chão de cada linha da folha: o pé mais baixo (sem contar o pulo)
+# floor line of each sheet row: the lowest foot (not counting the jump)
 base = {}
 for r in range(ROWS):
     feet = [frames[c][3] for c in frames if c // COLS == r and c != JUMP]
     base[r] = max(feet) if feet else (r + 1) * ch
-# com --each, cada quadro tem o seu chão: o próprio pixel mais baixo
+# with --each, each frame has its own floor: its own lowest pixel
 floor_of = (lambda c: frames[c][3]) if args.each else (lambda c: base[c // COLS])
 
 center = lambda c: (c % COLS + 0.5) * cw
@@ -128,6 +128,6 @@ for cell, cs in members.items():
 out.save(args.dst, optimize=True)
 
 idle = frames.get(0)
-print(f'{len(frames)} quadros, células de {cellW}x{cellH}, folha {out.width}x{out.height}')
+print(f'{len(frames)} frames, {cellW}x{cellH} cells, sheet {out.width}x{out.height}')
 if idle:
-    print(f'a pose parada ocupa {idle[3] - idle[1]} de {cellH} px de altura da célula')
+    print(f'the idle pose fills {idle[3] - idle[1]} of {cellH} px of cell height')

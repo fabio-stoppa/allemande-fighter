@@ -1,7 +1,7 @@
-// Vinheta "FABCOM", antes da abertura: o letreiro azul com contorno dourado aparece no preto,
-// um brilho passa por ele, toca um sininho e tudo apaga. É uma brincadeira com as vinhetas
-// das fabricantes de fliperama dos anos 90. Qualquer botão pula direto para o título —
-// menos o primeiro aperto com o som ainda bloqueado: ele liga o som e recomeça a vinheta.
+// "FABCOM" intro, before the opening: the blue lettering with a gold outline appears on black,
+// a glint passes over it, a chime plays and everything fades. It's a nod to the intros
+// of 90s arcade manufacturers. Any button skips straight to the title —
+// except the first press while sound is still blocked: it turns sound on and restarts the intro.
 import { H, W } from '../core/config.ts';
 import { PUNCHES } from '../core/types.ts';
 import { audioReady } from '../engine/audio.ts';
@@ -12,9 +12,9 @@ import { drawText } from '../engine/render.ts';
 import { drawSoundHint } from './help.ts';
 import type { Game, Scene } from './scene.ts';
 
-const IN = [16, 46] as const; // o letreiro chega
-const SHINE = [58, 92] as const; // brilho atravessa
-const OUT = [150, 172] as const; // apaga
+const IN = [16, 46] as const; // the lettering arrives
+const SHINE = [58, 92] as const; // glint crosses
+const OUT = [150, 172] as const; // fades out
 const END = 180;
 
 const phase = (t: number, [a, b]: readonly [number, number]) => Math.max(0, Math.min(1, (t - a) / (b - a)));
@@ -23,7 +23,7 @@ export class SplashScene implements Scene {
   private readonly game: Game;
   private t = 0;
   private done = false;
-  /** o som estava bloqueado ao abrir: o primeiro aperto (ou toque) liga o som e recomeça a vinheta */
+  /** sound was blocked on open: the first press (or touch) turns sound on and restarts the intro */
   private soundRetry = !audioReady();
 
   constructor(game: Game) {
@@ -77,18 +77,18 @@ export class SplashScene implements Scene {
   }
 }
 
-/** O letreiro FABCOM centrado em (0, 0). `shine` de 0 a 1: posição do brilho (0 ou 1 = fora). */
+/** The FABCOM lettering centered at (0, 0). `shine` from 0 to 1: glint position (0 or 1 = outside). */
 function drawFabcom(ctx: CanvasRenderingContext2D, shine: number): void {
   const text = 'FABCOM';
   ctx.save();
-  ctx.transform(1, 0, -0.08, 1, 0, 0); // levemente inclinado
+  ctx.transform(1, 0, -0.08, 1, 0, 0); // slightly slanted
   ctx.font = `52px ${IMPACT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   if ('letterSpacing' in ctx) (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '3px';
 
-  // contorno: azul-escuro grosso por fora, dourado por dentro
+  // outline: thick dark blue outside, gold inside
   ctx.strokeStyle = '#0b1640';
   ctx.lineWidth = 10;
   ctx.strokeText(text, 0, 0);
@@ -100,7 +100,7 @@ function drawFabcom(ctx: CanvasRenderingContext2D, shine: number): void {
   ctx.lineWidth = 5;
   ctx.strokeText(text, 0, 0);
 
-  // recheio azul, mais claro em cima
+  // blue fill, lighter on top
   const blue = ctx.createLinearGradient(0, -24, 0, 24);
   blue.addColorStop(0, '#7db3ff');
   blue.addColorStop(0.45, '#2563eb');
@@ -109,7 +109,7 @@ function drawFabcom(ctx: CanvasRenderingContext2D, shine: number): void {
   ctx.fillStyle = blue;
   ctx.fillText(text, 0, 0);
 
-  // brilho diagonal que atravessa as letras
+  // diagonal glint crossing the letters
   if (shine > 0 && shine < 1) {
     const w = ctx.measureText(text).width;
     const x = -w / 2 - 30 + shine * (w + 60);

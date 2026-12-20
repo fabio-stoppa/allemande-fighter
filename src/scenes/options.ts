@@ -1,5 +1,5 @@
-// Tela de OPÇÕES (aberta pela tela de título): filtro de TV, gráficos 16 bits ou HD, volumes e os controles.
-// ↑ ↓ escolhe a linha, ← → muda o valor, soco/START confirma, chute volta.
+// OPÇÕES screen (opened from the title screen): TV filter, 16-bit or HD graphics, volumes and the controls.
+// ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { drawText } from '../engine/render.ts';
@@ -31,20 +31,20 @@ const LABELS: Record<Row, string> = {
 
 const PANEL = { x: W / 2 - 150, y: 72, w: 300, h: 150 };
 const PITCH = 22;
-/** VOLTAR fica separado das opções por um filete */
+/** VOLTAR is separated from the options by a trim line */
 const ROW_Y = (i: number) => PANEL.y + 17 + i * PITCH + (ROWS[i] === 'back' ? 8 : 0);
-/** coluna dos valores: mesma largura e borda direita para todas as linhas */
+/** value column: same width and right edge for every row */
 const VALUE_W = 104;
 const VALUE_RIGHT = PANEL.x + PANEL.w - 22;
 const LABEL_X = PANEL.x + 24;
-/** segura ← → para o volume andar sozinho: espera REPEAT_DELAY quadros, depois um passo a cada REPEAT_EVERY */
+/** hold ← → for the volume to move on its own: waits REPEAT_DELAY frames, then one step every REPEAT_EVERY */
 const REPEAT_DELAY = 18;
 const REPEAT_EVERY = 5;
 
 export interface OptionsOptions {
-  /** o que fazer ao sair (padrão: voltar para a tela de título) */
+  /** what to do on exit (default: return to the title screen) */
   onBack?: () => void;
-  /** desenhada por cima de outra tela (a pausa da luta): sem o fundo próprio */
+  /** drawn on top of another screen (the fight's pause): without its own background */
   overlay?: boolean;
 }
 
@@ -54,9 +54,9 @@ export class OptionsScene implements Scene {
   private t = 0;
   private row = 0;
   private held = 0;
-  /** posição da faixa de destaque, que desliza até a linha escolhida */
+  /** position of the highlight band, which slides to the selected row */
   private hy = ROW_Y(0);
-  /** aberto o quadro dos controles (a linha CONTROLES); qualquer botão fecha */
+  /** the controls panel is open (the CONTROLES row); any button closes it */
   private showControls = false;
 
   constructor(game: Game, o: OptionsOptions = {}) {
@@ -112,7 +112,7 @@ export class OptionsScene implements Scene {
       const v = Math.max(0, Math.min(VOLUME_STEPS, settings[row] + d));
       if (v === settings[row]) return;
       updateSettings({ [row]: v });
-      // os efeitos dão uma amostra do novo volume (a música já muda tocando)
+      // the effects play a sample of the new volume (the music already changes while playing)
       if (row === 'sfx') punch(0.4, 0.5);
       else blip();
     }
@@ -126,23 +126,23 @@ export class OptionsScene implements Scene {
 
   draw(ctx: CanvasRenderingContext2D): void {
     if (!this.o.overlay) this.drawBackground(ctx);
-    // o quadro treme como imagem de TV de tubo, igual às artes dos professores (o fundo fica firme)
+    // the frame shakes like a tube-TV picture, same as the teachers' art (the background stays steady)
     drawShakenScene(ctx, this.t, 0, g => this.drawUI(g));
   }
 
   private drawUI(ctx: CanvasRenderingContext2D): void {
     if (this.showControls) return this.drawControls(ctx);
 
-    // título com um filete amarelo curto embaixo
+    // title with a short yellow underline
     drawMenuTitle(ctx, 'OPÇÕES', PANEL.y - 30);
 
     drawFrameBack(ctx, PANEL);
-    // destaque e filetes ficam dentro do quadro
+    // highlight and trims stay inside the frame
     ctx.save();
     slantPath(ctx, PANEL.x + 1, PANEL.y + 1, PANEL.w - 2, PANEL.h - 2, SKEW);
     ctx.clip();
 
-    // faixa de destaque: desliza até a linha escolhida, com um filete amarelo na frente
+    // highlight band: slides to the selected row, with a yellow trim in front
     const target = ROW_Y(this.row);
     this.hy += (target - this.hy) * 0.35;
     if (Math.abs(target - this.hy) < 0.2) this.hy = target;
@@ -153,11 +153,11 @@ export class OptionsScene implements Scene {
     g.addColorStop(1, 'rgba(250,204,21,0.02)');
     ctx.fillStyle = g;
     ctx.fillRect(hx, this.hy - 9, hw, 18);
-    // filete amarelo na frente, acompanhando a borda inclinada
+    // yellow trim in front, following the slanted edge
     const edge = PANEL.x + 1 + ((PANEL.y + PANEL.h - this.hy) * SKEW) / PANEL.h;
     drawSlant(ctx, edge - (9 * SKEW) / PANEL.h, this.hy - 9, 2.5, 18, { skew: (18 * SKEW) / PANEL.h, fill: '#facc15' });
 
-    // filetes entre as linhas
+    // trims between the rows
     ctx.fillStyle = 'rgba(255,255,255,0.06)';
     for (let i = 1; i < ROWS.length - 1; i++) ctx.fillRect(PANEL.x, ROW_Y(i) - PITCH / 2, PANEL.w, 1);
     ctx.fillStyle = 'rgba(255,255,255,0.14)';
@@ -189,7 +189,7 @@ export class OptionsScene implements Scene {
     drawText(ctx, help, W / 2, H - 22, { size: 6, font: 'body', color: '#71717a', shadow: false });
   }
 
-  /** O quadro dos controles (o mesmo que ficava na tela de título), no lugar da lista. */
+  /** The controls panel (the same one that used to be on the title screen), in place of the list. */
   private drawControls(ctx: CanvasRenderingContext2D): void {
     const top = (H - CONTROLS_PANEL_H) / 2 + 4;
     drawMenuTitle(ctx, 'CONTROLES', top - 32);
@@ -205,7 +205,7 @@ export class OptionsScene implements Scene {
     });
   }
 
-  /** Botão "VER" na coluna dos valores (abre uma tela por cima). */
+  /** "VER" button in the value column (opens a screen on top). */
   private drawOpen(ctx: CanvasRenderingContext2D, y: number, selected: boolean): void {
     const h = 12;
     const x0 = VALUE_RIGHT - VALUE_W;
@@ -219,14 +219,14 @@ export class OptionsScene implements Scene {
     drawText(ctx, 'VER', x0 + VALUE_W / 2, y + 0.5, { size: 6, color: selected ? '#111' : '#a1a1aa', shadow: false });
   }
 
-  /** Fundo: o vídeo da escola em loop, escurecido (sem vídeo, só o preto). */
+  /** Background: the school's video looping, darkened (without video, just black). */
   private drawBackground(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#07040a';
     ctx.fillRect(0, 0, W, H);
     drawMenuVideo(ctx, this.game.content.menuVideo, { veil: 0.6, t: this.t });
   }
 
-  /** Seletor de duas (ou mais) opções lado a lado na coluna dos valores; a ativa fica acesa. */
+  /** Selector of two (or more) options side by side in the value column; the active one is lit. */
   private drawSegments(
     ctx: CanvasRenderingContext2D,
     y: number,
@@ -255,7 +255,7 @@ export class OptionsScene implements Scene {
     });
   }
 
-  /** Medidor de volume com VOLUME_STEPS blocos e o número à direita, na coluna dos valores. */
+  /** Volume meter with VOLUME_STEPS blocks and the number on the right, in the value column. */
   private drawVolume(ctx: CanvasRenderingContext2D, y: number, value: number, selected: boolean): void {
     const numW = 26;
     const gap = 1.5;

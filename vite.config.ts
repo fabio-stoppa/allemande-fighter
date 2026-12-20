@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  // Caminhos relativos: funciona no GitHub Pages em qualquer subpasta.
+  // Relative paths: works on GitHub Pages in any subfolder.
   base: './',
   build: {
     outDir: 'dist',

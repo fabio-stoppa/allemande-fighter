@@ -1,33 +1,33 @@
-// Escolhe qual quadro da folha de sprites mostrar. Não desenha nada (dá para testar no Node).
+// Picks which sprite-sheet frame to show. Draws nothing (testable in Node).
 import { MOVES, PUNCHES, type Pose, type SheetData } from './types.ts';
 
-/** Quadros do jogo em cada quadro de giro do avanço girando (gira bem mais rápido que o "fps" da folha). */
+/** Game frames per spin frame of the spinning rush (spins much faster than the sheet's "fps"). */
 const RUSH_SPIN = 4;
 
-/** O avanço girando tem quadros de giro próprios? (sem eles, o jogo espelha o sprite para parecer que gira) */
+/** Does the spinning rush have its own spin frames? (without them, the game mirrors the sprite to look like it's spinning) */
 export function hasSpinFrames(sheet: SheetData | undefined): boolean {
   const rush = sheet?.frames.rush;
   return Array.isArray(rush) && rush.length >= 3;
 }
 
-/** Poses que repetem a animação sem parar. As outras tocam uma vez e ficam no último quadro. */
+/** Poses that loop the animation nonstop. The others play once and hold on the last frame. */
 const LOOPING: readonly Pose[] = ['idle', 'walk'];
 
 const isPunch = (p: string) => (PUNCHES as readonly string[]).includes(p.replace(/^[cj]/, ''));
 
-/** A pose geral de um golpe: lp/clp/jlp... viram "punch", lk/clk/jlk... viram "kick". */
+/** The general pose of an attack: lp/clp/jlp... become "punch", lk/clk/jlk... become "kick". */
 export function poseFamily(pose: Pose): Pose {
   if (!(MOVES as readonly string[]).includes(pose)) return pose;
   return isPunch(pose) ? 'punch' : 'kick';
 }
 
-/** Poses do corpo agachado. Se faltar o desenho, o jogo achata a pose em pé no lugar. */
+/** Crouching body poses. If the drawing is missing, the game squashes the standing pose instead. */
 const CROUCHED: readonly Pose[] = ['crouch', 'crouchHit', 'crouchBlock', 'clp', 'cmp', 'chp', 'clk', 'cmk', 'chk'];
 export const isCrouchedPose = (pose: Pose) => CROUCHED.includes(pose);
 
 /**
- * Que poses usar, em ordem, quando falta o desenho de uma. A última é sempre "idle".
- * Ex.: soco médio agachado → cmp, soco médio em pé, soco, parado.
+ * Which poses to use, in order, when one's drawing is missing. The last is always "idle".
+ * E.g.: crouching medium punch → cmp, standing medium punch, punch, idle.
  */
 export function poseFallbacks(pose: Pose): Pose[] {
   const list: Pose[] = [pose];
@@ -41,7 +41,7 @@ export function poseFallbacks(pose: Pose): Pose[] {
       knockdown: ['ko'],
       getup: ['crouch'],
       throw: ['hp', 'punch'],
-      // sem desenho próprio: o gancho usa o soco forte agachado; o giro, o chute forte
+      // without its own drawing: the uppercut uses the crouching heavy punch; the spin, the heavy kick
       rising: ['chp', 'hp', 'punch'],
       rush: ['hk', 'kick'],
     };
@@ -55,15 +55,15 @@ const isAttackPose = (pose: Pose) => ['punch', 'kick', 'special', 'rising', 'rus
 
 export interface SheetFrame {
   frame: number;
-  /** qual pose da folha foi usada (a própria ou uma parecida, veja poseFallbacks) */
+  /** which sheet pose was used (its own or a similar one, see poseFallbacks) */
   used: Pose;
-  /** a pose não tem quadro (nem uma parecida): está usando o da pose parada */
+  /** the pose has no frame (not even a similar one): using the idle pose's */
   missing: boolean;
-  /** pose agachada desenhada com uma pose em pé: achatar na altura */
+  /** crouching pose drawn with a standing pose: squash in height */
   squash: boolean;
 }
 
-/** A primeira pose da lista que existe (na folha, ou entre as imagens soltas). */
+/** The first pose in the list that exists (in the sheet, or among the loose images). */
 export function pickPose(pose: Pose, has: (p: Pose) => boolean): { used: Pose; missing: boolean; squash: boolean } {
   const chain = poseFallbacks(pose);
   const used = chain.find(has) ?? 'idle';
@@ -72,8 +72,8 @@ export function pickPose(pose: Pose, has: (p: Pose) => boolean): { used: Pose; m
 }
 
 /**
- * @param t quadros (do jogo, 60 por segundo) desde que a pose começou
- * @param progress 0 durante o preparo do golpe, 1 quando ele já está valendo; no pulo, a fase do pulo (0 a 1)
+ * @param t frames (game frames, 60 per second) since the pose started
+ * @param progress 0 during the attack's windup, 1 once it's active; in a jump, the jump phase (0 to 1)
  */
 export function sheetFrame(sheet: SheetData, pose: Pose, t: number, progress = 1): SheetFrame {
   const { used, missing, squash } = pickPose(pose, p => sheet.frames[p] !== undefined);
@@ -85,13 +85,13 @@ export function sheetFrame(sheet: SheetData, pose: Pose, t: number, progress = 1
   if (n === 1) i = 0;
   else if (missing || LOOPING.includes(used)) i = step % n;
   else if (pose === 'jump') i = jumpIndex(n, progress);
-  // gancho: progress 0 preparando, 0,5 subindo, 1 caindo
+  // uppercut: progress 0 winding up, 0.5 rising, 1 falling
   else if (pose === 'rising' && used === 'rising') i = Math.min(n - 1, Math.round(progress * (n - 1)));
-  // avanço girando com quadros de giro: o primeiro é o preparo; avançando, gira pelos outros
+  // spinning rush with spin frames: the first is the windup; while advancing, it cycles through the others
   else if (pose === 'rush' && used === 'rush' && n >= 3)
     i = progress >= 1 ? 1 + (Math.floor(t / RUSH_SPIN) % (n - 1)) : 0;
   else if (isAttackPose(used) && isAttackPose(pose)) {
-    // o último quadro é o do golpe valendo; os anteriores são o preparo
+    // the last frame is the active attack; the earlier ones are the windup
     i = progress >= 1 ? n - 1 : Math.min(step, n - 2);
   } else i = Math.min(step, n - 1);
 
@@ -99,8 +99,8 @@ export function sheetFrame(sheet: SheetData, pose: Pose, t: number, progress = 1
 }
 
 /**
- * Pulo: o primeiro quadro na subida, o último só perto de chegar ao chão,
- * e os do meio (encolhido) no alto.
+ * Jump: the first frame on the way up, the last only near landing,
+ * and the middle ones (tucked) at the top.
  */
 function jumpIndex(n: number, progress: number): number {
   if (n === 2) return progress < 0.8 ? 0 : 1;

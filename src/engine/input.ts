@@ -1,15 +1,15 @@
-// Teclado, controle (gamepad) e botões de toque, unificados por jogador.
+// Keyboard, gamepad and touch buttons, unified per player.
 import { Controls, stickDirections } from '../core/controls.ts';
 import { ATTACKS, type Button, type ButtonState } from '../core/types.ts';
 import { unlockAudio } from './audio.ts';
 
 const BUTTONS: Button[] = ['left', 'right', 'up', 'down', ...ATTACKS, 'special', 'start'];
 
-// Seis botões em duas fileiras, socos em cima e chutes embaixo (fraco, médio, forte da esquerda para a direita).
-// Sem tecla de especial no teclado: ele sai com ↓ ↘ → + soco (no controle, o LT solta direto).
+// Six buttons in two rows, punches on top and kicks below (light, medium, heavy from left to right).
+// No special key on the keyboard: it comes out with ↓ ↘ → + punch (on the gamepad, LT fires it directly).
 export const KEYS: [Record<Button, string[]>, Record<Button, string[]>] = [
   {
-    // Jogador 1: WASD + R T Y / F G H
+    // Player 1: WASD + R T Y / F G H
     left: ['KeyA'],
     right: ['KeyD'],
     up: ['KeyW'],
@@ -24,7 +24,7 @@ export const KEYS: [Record<Button, string[]>, Record<Button, string[]>] = [
     start: ['Enter', 'Space'],
   },
   {
-    // Jogador 2: setas + teclado numérico 4 5 6 / 1 2 3 (ou I O P / K L Ç)
+    // Player 2: arrows + numpad 4 5 6 / 1 2 3 (or I O P / K L Ç)
     left: ['ArrowLeft'],
     right: ['ArrowRight'],
     up: ['ArrowUp'],
@@ -40,7 +40,7 @@ export const KEYS: [Record<Button, string[]>, Record<Button, string[]>] = [
   },
 ];
 
-/** Botões do layout padrão (navigator.getGamepads, mapping 'standard'). */
+/** Buttons of the standard layout (navigator.getGamepads, mapping 'standard'). */
 const PAD = {
   a: 0,
   b: 1,
@@ -58,7 +58,7 @@ const PAD = {
   right: 15,
 } as const;
 
-/** Na luta: X Y RB = socos, A B RT = chutes, LB = agarrão (soco + chute fracos), LT = especial. */
+/** In the fight: X Y RB = punches, A B RT = kicks, LB = throw (light punch + kick), LT = special. */
 const FIGHT_PAD: [number, Button[]][] = [
   [PAD.x, ['lp']],
   [PAD.y, ['mp']],
@@ -70,7 +70,7 @@ const FIGHT_PAD: [number, Button[]][] = [
   [PAD.lt, ['special']],
   [PAD.start, ['start']],
 ];
-/** Nos menus as telas confirmam com soco e voltam com chute: no controle, A confirma e B (ou BACK) volta. */
+/** In menus the screens confirm with punch and go back with kick: on the gamepad, A confirms and B (or BACK) goes back. */
 const MENU_PAD: [number, Button[]][] = [
   [PAD.a, ['lp']],
   [PAD.x, ['lp']],
@@ -82,26 +82,26 @@ const MENU_PAD: [number, Button[]][] = [
 export class Input {
   readonly players: [Controls, Controls] = [new Controls(), new Controls()];
   /**
-   * Menu (A confirma, B volta) ou luta (layout de seis botões). main.ts troca a cada quadro.
-   * Botões do controle que estavam apertados na troca ficam ignorados até soltar,
-   * para o A que escolheu o lutador não sair como chute.
+   * Menu (A confirms, B goes back) or fight (six-button layout). main.ts switches it every frame.
+   * Gamepad buttons held during the switch are ignored until released,
+   * so the A that picked the fighter doesn't come out as a kick.
    */
   menu = true;
-  /** aviso de controle ligado/desligado (main.ts desenha; life em quadros) */
+  /** gamepad connected/disconnected notice (main.ts draws it; life in frames) */
   notice: { text: string; life: number } | null = null;
   private keys = new Set<string>();
-  /** teclas apertadas desde o último quadro (um toque rápido não se perde) */
+  /** keys pressed since the last frame (a quick tap isn't lost) */
   private tapped = new Set<string>();
-  /** as teclas apertadas neste quadro (para teclas que não são botões, como o Esc) */
+  /** the keys pressed this frame (for keys that aren't buttons, like Esc) */
   private justTapped = new Set<string>();
   private touch: ButtonState = {};
   private touchTapped: ButtonState = {};
-  /** índice (em getGamepads) do controle de cada jogador: na ordem em que foram ligados */
+  /** index (in getGamepads) of each player's gamepad: in the order they were connected */
   private pads: number[] = [];
   private padMenu = new Map<number, boolean>();
-  /** botões ignorados até soltar, por controle */
+  /** buttons ignored until released, per gamepad */
   private latched = new Map<number, Set<number>>();
-  /** o que cada controle apertava no quadro anterior, e se apertou algo novo neste */
+  /** what each gamepad was pressing in the previous frame, and whether it pressed something new in this one */
   private padPrev: [ButtonState, ButtonState] = [{}, {}];
   private padTapped = [false, false];
 
@@ -121,7 +121,7 @@ export class Input {
     addEventListener('gamepadconnected', e => {
       const { index } = e.gamepad;
       if (!this.pads.includes(index)) this.pads.push(index);
-      // o botão que acordou o controle não vale como aperto
+      // the button that woke the gamepad doesn't count as a press
       this.padMenu.delete(index);
       this.say(`CONTROLE ${this.pads.indexOf(index) + 1}P CONECTADO`);
     });
@@ -140,17 +140,17 @@ export class Input {
     this.notice = { text, life: 150 };
   }
 
-  /** Quantos controles estão ligados. */
+  /** How many gamepads are connected. */
   get padCount(): number {
     return this.pads.length;
   }
 
-  /** O jogador (0 = 1P, 1 = 2P) tem um controle? */
+  /** Does the player (0 = 1P, 1 = 2P) have a gamepad? */
   hasPad(player: number): boolean {
     return this.pads[player] !== undefined;
   }
 
-  /** Vibra o controle do jogador (se ele tiver um e o navegador deixar). strength de 0 a 1. */
+  /** Rumbles the player's gamepad (if they have one and the browser allows it). strength from 0 to 1. */
   rumble(player: number, strength: number, ms: number): void {
     const index = this.pads[player];
     if (index === undefined) return;
@@ -163,8 +163,8 @@ export class Input {
   }
 
   /**
-   * Vibração leve de menu, só no controle de quem acabou de apertar algo
-   * (a roleta de cenário e a escolha da CPU fazem bipe sozinhas e não vibram).
+   * Light menu rumble, only on the gamepad of whoever just pressed something
+   * (the stage roulette and the CPU's pick blip by themselves and don't rumble).
    */
   menuRumble(kind: 'move' | 'confirm'): void {
     this.padTapped.forEach((tapped, i) => {
@@ -190,7 +190,7 @@ export class Input {
     });
   }
 
-  /** Os botões que o controle do jogador aperta agora. */
+  /** The buttons the player's gamepad is pressing now. */
   private readPad(player: number, pads: readonly (Gamepad | null)[]): ButtonState {
     const index = this.pads[player];
     const gp = index === undefined ? null : pads[index];
@@ -198,7 +198,7 @@ export class Input {
     const down = (n: number) => !!gp.buttons[n]?.pressed || (gp.buttons[n]?.value ?? 0) > 0.5;
     let latched = this.latched.get(index) ?? new Set<number>();
     if (this.padMenu.get(index) !== this.menu) {
-      // trocou de menu para luta (ou o contrário): o que está apertado espera soltar
+      // switched from menu to fight (or the other way around): whatever is held waits to be released
       latched = new Set(gp.buttons.flatMap((_, n) => (down(n) ? [n] : [])));
       this.padMenu.set(index, this.menu);
     }
@@ -215,10 +215,10 @@ export class Input {
     return s;
   }
 
-  /** Lê tudo uma vez por quadro. */
+  /** Reads everything once per frame. */
   update(): void {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    // controles que já estavam ligados antes da página abrir (alguns navegadores não avisam)
+    // gamepads that were already connected before the page opened (some browsers don't notify)
     for (const gp of pads) if (gp?.connected && !this.pads.includes(gp.index)) this.pads.push(gp.index);
     if (this.notice && --this.notice.life <= 0) this.notice = null;
     this.players.forEach((player, i) => {
@@ -235,7 +235,7 @@ export class Input {
     this.touchTapped = {};
   }
 
-  /** A tecla (código, ex.: 'Escape') foi apertada neste quadro. */
+  /** The key (code, e.g. 'Escape') was pressed this frame. */
   keyPressed(code: string): boolean {
     return this.justTapped.has(code);
   }

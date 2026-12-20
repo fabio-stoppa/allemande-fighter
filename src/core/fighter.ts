@@ -1,4 +1,4 @@
-// Um lutador: estados, movimento e golpes. Não desenha nada.
+// A fighter: states, movement and attacks. Draws nothing.
 import {
   CROUCH_HEIGHT,
   GETUP_FRAMES,
@@ -44,21 +44,21 @@ export type FighterState =
   | 'win';
 export type Side = 0 | 1;
 
-/** O que o lutador precisa da luta (implementado por Match). */
+/** What the fighter needs from the fight (implemented by Match). */
 export interface Arena {
   readonly locked: boolean;
   tryHit(attacker: Fighter, target: Fighter, attack: AttackData): void;
   spawnProjectile(owner: Fighter): void;
   attackStarted(fighter: Fighter): void;
-  /** começou o gancho ou o avanço girando (o tiro avisa em spawnProjectile) */
+  /** the uppercut or the spinning rush started (the projectile reports via spawnProjectile) */
   specialStarted(fighter: Fighter, name: string): void;
-  /** a mão do agarrão chegou: pega (true), erra ou se solta (false) */
+  /** the throw's hand arrived: grabs (true), whiffs or gets broken (false) */
   tryThrow(attacker: Fighter, target: Fighter, dir: 1 | -1): boolean;
 }
 
 const HEAVY_FIRST: readonly AttackName[] = ['hp', 'hk', 'mp', 'mk', 'lp', 'lk'];
 const FREE_STATES: readonly FighterState[] = ['idle', 'walk', 'jump', 'crouch'];
-/** Estados em que dá para defender (segurando para trás). */
+/** States in which blocking is possible (holding back). */
 const GUARD_STATES: readonly FighterState[] = ['idle', 'walk', 'crouch', 'block'];
 
 export class Fighter {
@@ -69,39 +69,39 @@ export class Fighter {
   roundsWon = 0;
 
   x = 0;
-  /** altura acima do chão (0 = no chão) */
+  /** height above the floor (0 = on the floor) */
   y = 0;
   vx = 0;
   vy = 0;
   facing: 1 | -1 = 1;
   hp = 0;
   state: FighterState = 'idle';
-  /** quadros desde que entrou no estado atual */
+  /** frames since entering the current state */
   t = 0;
   attack: AttackData | null = null;
   attackName: MoveName = 'mp';
-  /** agachado (parado, defendendo, apanhando ou num golpe agachado): o corpo fica mais baixo */
+  /** crouching (idle, blocking, getting hit or in a crouching attack): the body is lower */
   crouching = false;
-  /** velocidade do especial atual (soco fraco = devagar, forte = rápido) */
+  /** speed of the current special (light punch = slow, heavy = fast) */
   specialSpeed = 1;
-  /** qual dos três especiais está fazendo */
+  /** which of the three specials is being done */
   specialKind: SpecialKind = 'projectile';
-  /** força do gancho / comprimento do avanço (depende do botão: fraco, médio, forte) */
+  /** uppercut strength / rush length (depends on the button: light, medium, heavy) */
   specialPower = 1;
-  /** quantas vezes o avanço girando já acertou */
+  /** how many times the spinning rush has already hit */
   rushHits = 0;
-  /** recarga do gancho e do avanço girando (a do tiro é "cooldown") */
+  /** cooldown of the uppercut and the spinning rush (the projectile's is "cooldown") */
   cooldowns = { rising: 0, rush: 0 };
   attackHit = false;
   stun = 0;
   cooldown = 0;
-  /** quadros de "pisca" depois de apanhar (só visual) */
+  /** "flash" frames after getting hit (visual only) */
   flash = 0;
-  /** direção do pulo atual: -1 esquerda, 0 reto para cima, 1 direita */
+  /** current jump direction: -1 left, 0 straight up, 1 right */
   jumpDir: -1 | 0 | 1 = 0;
-  /** velocidade com que saiu do chão (para saber em que parte do pulo está) */
+  /** speed when leaving the ground (to know which part of the jump it's in) */
   private jumpV0 = 0;
-  /** quadros parado depois de cair de um pulo */
+  /** frames standing still after landing from a jump */
   landLag = 0;
 
   constructor(def: FighterData, controls: Controls, side: Side) {
@@ -137,19 +137,19 @@ export class Fighter {
     }
   }
 
-  /** Caído ou levantando: nada acerta (como no Street Fighter). */
+  /** Down or getting up: nothing hits (as in Street Fighter). */
   get invulnerable(): boolean {
     if (this.state === 'special' && this.specialKind === 'rising')
       return this.t <= this.def.rising.startup + this.def.rising.invuln;
     return this.state === 'knockdown' || this.state === 'getup';
   }
 
-  /** Quadros que o avanço girando dura (o chute forte vai mais longe). */
+  /** Frames the spinning rush lasts (heavy kick goes further). */
   get rushDuration(): number {
     return Math.round(this.def.rush.duration * this.specialPower);
   }
 
-  /** O avanço girando está avançando (e acertando) agora? */
+  /** Is the spinning rush advancing (and hitting) now? */
   get rushing(): boolean {
     const r = this.def.rush;
     return (
@@ -160,22 +160,22 @@ export class Fighter {
     );
   }
 
-  /** Em que parte do pulo está: 0 agachando para sair do chão, 0,5 no alto, 1 chegando ao chão. */
+  /** Which part of the jump it's in: 0 crouching to take off, 0.5 at the top, 1 landing. */
   get jumpProgress(): number {
     if (!this.airborne || this.jumpV0 <= 0) return 0;
     return Math.min(1, Math.max(0, (this.jumpV0 - this.vy) / (2 * this.jumpV0)));
   }
 
-  /** 0 durante o "preparo" do golpe, 1 quando ele já está valendo. */
+  /** 0 during the attack's "windup", 1 once it's active. */
   get attackProgress(): number {
     if (this.state === 'attack' && this.attack) return this.t > this.attack.startup ? 1 : 0;
-    // agarrão: esticando a mão e puxando; o quadro de jogar só aparece se pegou
+    // throw: reaching out and pulling; the throwing frame only shows if it grabbed
     if (this.state === 'throw') return this.throwHit ? 1 : 0;
     if (this.state === 'special') {
       switch (this.specialKind) {
         case 'projectile':
           return this.t >= this.def.special.startup ? 1 : 0;
-        // gancho: preparando no chão, subindo, caindo
+        // uppercut: winding up on the ground, rising, falling
         case 'rising':
           return this.t < this.def.rising.startup ? 0 : this.vy > 0 ? 0.5 : 1;
         case 'rush':
@@ -218,15 +218,15 @@ export class Fighter {
     return { x1: this.x - half, x2: this.x + half, y1: this.y, y2: this.y + height };
   }
 
-  /** Área do golpe atual no mundo. */
+  /** The current attack's area in the world. */
   hitbox(attack: AttackData): Box {
     const x1 = this.facing === 1 ? this.x : this.x - attack.reach;
     return { x1, x2: x1 + attack.reach, y1: this.y + attack.y, y2: this.y + attack.y + attack.h };
   }
 
   /**
-   * Está segurando para trás em relação a quem bate, na altura certa?
-   * Golpe baixo só se defende agachado (↙); golpe do alto (pulando) só em pé.
+   * Is it holding back relative to the attacker, at the right height?
+   * A low attack can only be blocked crouching (↙); a high one (jumping) only standing.
    */
   isBlocking(attackerX: number, level: HitLevel = 'mid'): boolean {
     if (this.airborne || this.landLag > 0 || !GUARD_STATES.includes(this.state)) return false;
@@ -243,7 +243,7 @@ export class Fighter {
     return (h.right ? 1 : 0) - (h.left ? 1 : 0);
   }
 
-  /** O botão vira o golpe certo: em pé, agachado (segurando ↓) ou no ar. */
+  /** The button becomes the right attack: standing, crouching (holding ↓) or in the air. */
   moveFor(button: AttackName): MoveName {
     if (this.airborne) return `j${button}`;
     return this.controls.held.down ? `c${button}` : button;
@@ -260,7 +260,7 @@ export class Fighter {
     arena.attackStarted(this);
   }
 
-  /** o agarrão atual pegou (senão, errou e fica aberto um tempo) */
+  /** the current throw grabbed (otherwise, it whiffed and stays open for a while) */
   throwHit = false;
 
   startThrow(): void {
@@ -271,7 +271,7 @@ export class Fighter {
     this.setState('throw');
   }
 
-  /** Cai no chão (rasteira, agarrão ou golpe no ar). Levanta sozinho depois. */
+  /** Falls to the floor (sweep, throw or air hit). Gets up on its own afterward. */
   knockDown(vx: number, vy: number): void {
     this.crouching = false;
     this.attack = null;
@@ -281,14 +281,14 @@ export class Fighter {
     this.setState('knockdown');
   }
 
-  /** O tiro (↓ ↘ → + soco). */
+  /** The projectile (↓ ↘ → + punch). */
   startSpecial(speed = 1): void {
     this.specialSpeed = speed;
     this.cooldown = this.def.special.cooldown;
     this.beginSpecial('projectile', 1);
   }
 
-  /** O gancho subindo (→ ↓ ↘ + soco). */
+  /** The rising uppercut (→ ↓ ↘ + punch). */
   startRising(power = 1, arena?: Arena): void {
     this.cooldowns.rising = this.def.rising.cooldown;
     this.beginSpecial('rising', power);
@@ -306,7 +306,7 @@ export class Fighter {
     arena?.specialStarted(this, this.def.rising.name);
   }
 
-  /** O avanço girando (↓ ↙ ← + chute). */
+  /** The spinning rush (↓ ↙ ← + kick). */
   startRush(length = 1, arena?: Arena): void {
     const r = this.def.rush;
     this.cooldowns.rush = r.cooldown;
@@ -351,7 +351,7 @@ export class Fighter {
         this.updateFree(arena);
         break;
       case 'attack': {
-        // apertou soco fraco e, logo depois, chute fraco (ou o contrário): vira agarrão
+        // pressed light punch and, right after, light kick (or the other way around): becomes a throw
         const other = this.attackName === 'lp' ? 'lk' : this.attackName === 'lk' ? 'lp' : null;
         if (other && this.t <= THROW.window && this.controls.pressed(other)) {
           this.startThrow();
@@ -366,7 +366,7 @@ export class Fighter {
       }
       case 'throw':
         if (this.t === THROW.startup) {
-          // segurando para trás, joga para trás; senão, para a frente
+          // holding back, throws backward; otherwise, forward
           const h = this.controls.held;
           const back = this.facing === 1 ? h.left && !h.right : h.right && !h.left;
           this.throwHit = arena.tryThrow(this, opponent, (back ? -this.facing : this.facing) as 1 | -1);
@@ -383,7 +383,7 @@ export class Fighter {
         if (this.stun <= 0 && !this.airborne) this.setState(this.crouching ? 'crouch' : 'idle');
         break;
       case 'knockdown':
-        // o tempo deitado só conta depois de chegar ao chão
+        // time lying down only counts after reaching the floor
         this.vx *= this.airborne ? 0.98 : 0.8;
         if (!this.airborne && --this.stun <= 0) this.setState('getup');
         break;
@@ -413,11 +413,11 @@ export class Fighter {
       case 'rising': {
         const r = this.def.rising;
         if (this.t === r.startup) {
-          // sai do chão; a queda termina em applyPhysics (e aí fica parado "recovery" quadros)
+          // leaves the ground; the fall ends in applyPhysics (and then stays still for "recovery" frames)
           this.vy = r.rise * this.specialPower;
           this.vx = this.facing * r.forward;
         }
-        // só acerta subindo
+        // only hits while rising
         if (this.t >= r.startup && this.vy > 0 && !this.attackHit) arena.tryHit(this, opponent, this.attack!);
         break;
       }
@@ -426,7 +426,7 @@ export class Fighter {
         const duration = this.rushDuration;
         if (this.rushing) {
           this.vx = this.facing * r.speed;
-          // cada acerto tem a sua vez; o último derruba
+          // each hit has its turn; the last one knocks down
           const every = Math.max(1, Math.floor(duration / r.hits));
           if ((this.t - r.startup - 1) % every === 0) this.attackHit = false;
           if (!this.attackHit && this.rushHits < r.hits) {
@@ -452,30 +452,30 @@ export class Fighter {
       return;
     }
 
-    // agachando para pular: ainda no chão, sem poder fazer outra coisa
+    // crouching to jump: still on the ground, can't do anything else
     if (this.state === 'jump' && !this.airborne) {
       this.vx = 0;
       if (this.t >= JUMP_SQUAT) this.launch();
       return;
     }
-    // acabou de cair de um pulo
+    // just landed from a jump
     if (this.landLag > 0) {
       this.landLag--;
       this.vx = 0;
       return;
     }
 
-    // os especiais; a força do botão muda cada um (velocidade, altura, distância)
+    // the specials; the button strength changes each one (speed, height, distance)
     const punch = [...PUNCHES].reverse().find(b => c.pressed(b));
     const kick = [...KICKS].reverse().find(b => c.pressed(b));
     if (!this.airborne) {
       const { rising, rush } = this.cooldowns;
-      // → ↓ ↘ antes de ↓ ↘ →: os dois terminam parecido
+      // → ↓ ↘ before ↓ ↘ →: both end similarly
       if (punch && rising === 0 && this.motion.dragonPunch()) return this.startRising(RISING_POWER[punch], arena);
       if (punch && this.cooldown === 0 && this.motion.quarterCircleForward())
         return this.startSpecial(SPECIAL_SPEED[punch]);
       if (kick && rush === 0 && this.motion.quarterCircleBack()) return this.startRush(RUSH_LENGTH[kick], arena);
-      // botão ESP (toque e CPU): sozinho = tiro, com ↓ = gancho, com ← ou → = avanço girando
+      // ESP button (touch and CPU): alone = projectile, with ↓ = uppercut, with ← or → = spinning rush
       if (c.pressed('special')) {
         if (c.held.down) {
           if (rising === 0) return this.startRising(1, arena);
@@ -484,16 +484,16 @@ export class Fighter {
         } else if (this.cooldown === 0) return this.startSpecial();
       }
     }
-    // agarrão: soco fraco + chute fraco juntos, em pé no chão
+    // throw: light punch + light kick together, standing on the ground
     const lightPair = (c.pressed('lp') && c.held.lk) || (c.pressed('lk') && c.held.lp);
     if (lightPair && !this.airborne && !c.held.down) return this.startThrow();
     const dir = this.inputDirection();
-    // se apertar dois juntos, vale o mais forte
+    // if two are pressed together, the stronger one wins
     const attack = HEAVY_FIRST.find(b => c.pressed(b));
     if (attack) return this.startAttack(attack, arena);
     if (this.airborne) return;
 
-    // agachado: não anda, e segurando para trás defende embaixo
+    // crouching: doesn't walk, and holding back blocks low
     if (c.held.down) {
       this.vx = 0;
       this.crouching = true;
@@ -504,7 +504,7 @@ export class Fighter {
 
     const { speed } = this.def.stats;
     if (c.held.up) {
-      // a direção de quando apertou vale, a não ser que mude durante a agachada
+      // the direction at press time counts, unless it changes during the crouch
       this.jumpDir = Math.sign(dir) as -1 | 0 | 1;
       this.vx = 0;
       this.setState('jump');
@@ -516,7 +516,7 @@ export class Fighter {
     if (this.state !== next) this.setState(next);
   }
 
-  /** Sai do chão: o arco do pulo fica fixo até cair, como no Street Fighter. */
+  /** Leaves the ground: the jump arc stays fixed until landing, as in Street Fighter. */
   private launch(): void {
     const dir = this.inputDirection();
     if (dir !== 0) this.jumpDir = Math.sign(dir) as -1 | 1;
@@ -534,7 +534,7 @@ export class Fighter {
         this.y = 0;
         this.vy = 0;
         if (this.state === 'special' && this.specialKind === 'rising') {
-          // gancho errado: fica um tempo parado (e sem defender) ao cair
+          // whiffed uppercut: stays stuck for a while (and can't block) on landing
           this.landLag = this.def.rising.recovery;
           this.vx = 0;
           this.setState('idle');

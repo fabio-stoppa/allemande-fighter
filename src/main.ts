@@ -23,21 +23,21 @@ import { IntroScene } from './scenes/intro.ts';
 import { SplashScene } from './scenes/splash.ts';
 import { StartScene } from './scenes/start.ts';
 
-// O canvas da página mostra o jogo passando pelo filtro de TV de tubo (crt.ts, WebGL).
-// O jogo em si desenha num canvas escondido, com 2D normal. Sem WebGL, desenha direto na página.
+// The page canvas shows the game through the tube-TV filter (crt.ts, WebGL).
+// The game itself draws on a hidden canvas, with plain 2D. Without WebGL, it draws directly on the page.
 const screen = document.querySelector<HTMLCanvasElement>('#game')!;
 const crtFilter = Crt.create(screen);
 const canvas = crtFilter ? document.createElement('canvas') : screen;
 const ctx = canvas.getContext('2d')!;
 
-// C liga e desliga o filtro (atalho; também dá na tela de opções)
+// C toggles the filter (shortcut; also available on the options screen)
 addEventListener('keydown', e => {
   if (e.code === 'KeyC' && !e.repeat) updateSettings({ crt: !settings.crt });
 });
 
-// O canvas da página tem a resolução real da tela (tamanho na página x devicePixelRatio).
-// O jogo sempre pensa em W x H. Em 16 bits ele desenha em W x H mesmo e a imagem é ampliada
-// em blocos, como num console; em HD desenha direto na resolução da tela.
+// The page canvas has the screen's real resolution (size on page x devicePixelRatio).
+// The game always thinks in W x H. In 16-bit it really draws at W x H and the image is scaled up
+// in blocks, like a console; in HD it draws directly at screen resolution.
 function resize(): void {
   const cssWidth = screen.getBoundingClientRect().width || W * 2;
   const real = Math.max(1, (cssWidth * (window.devicePixelRatio || 1)) / W);
@@ -52,7 +52,7 @@ function resize(): void {
   crt = null;
 }
 
-/** Mostra o quadro desenhado: pelo filtro WebGL ou, sem ele, com linhas de varredura simples por cima. */
+/** Shows the drawn frame: through the WebGL filter or, without it, with simple scanlines on top. */
 function present(now: number): void {
   if (crtFilter) return crtFilter.render(canvas, now);
   if (!settings.crt) return;
@@ -60,7 +60,7 @@ function present(now: number): void {
   ctx.drawImage(crtOverlay(), 0, 0);
 }
 
-// Plano B sem WebGL: linhas de varredura leves e cantos escurecidos, prontos num canvas e colados por cima.
+// Fallback without WebGL: light scanlines and darkened corners, prepared on a canvas and pasted on top.
 let crt: HTMLCanvasElement | null = null;
 function crtOverlay(): HTMLCanvasElement {
   if (crt) return crt;
@@ -68,7 +68,7 @@ function crtOverlay(): HTMLCanvasElement {
   crt.width = canvas.width;
   crt.height = canvas.height;
   const c = crt.getContext('2d')!;
-  const k = canvas.height / H; // pixels reais por pixel de jogo
+  const k = canvas.height / H; // real pixels per game pixel
   c.fillStyle = 'rgba(0,0,0,0.16)';
   for (let y = 0; y < H; y++) c.fillRect(0, Math.round((y + 0.55) * k), crt.width, Math.max(1, Math.round(k * 0.4)));
   const g = c.createRadialGradient(
@@ -87,7 +87,7 @@ function crtOverlay(): HTMLCanvasElement {
 }
 resize();
 new ResizeObserver(resize).observe(screen);
-window.addEventListener('resize', resize); // zoom do navegador / troca de monitor
+window.addEventListener('resize', resize); // browser zoom / monitor change
 onSettingsChange(resize);
 
 function begin(): void {
@@ -97,7 +97,7 @@ function begin(): void {
   ctx.imageSmoothingEnabled = false;
 }
 
-// Troca de tela: duas lâminas inclinadas fecham, a tela muda, e elas abrem de novo.
+// Screen transition: two slanted blades close, the screen changes, and they open again.
 const WIPE = 14;
 interface Wipe {
   t: number;
@@ -105,11 +105,11 @@ interface Wipe {
 }
 
 function drawWipe(w: Wipe): void {
-  // 0 → fechando, WIPE → fechada (troca), 2*WIPE → aberta
+  // 0 → closing, WIPE → closed (switch), 2*WIPE → open
   const p = w.t < WIPE ? w.t / WIPE : 1 - (w.t - WIPE) / WIPE;
   const e = 1 - (1 - p) ** 3;
   const reach = (W + 60) * e;
-  const dir = w.t < WIPE ? 1 : -1; // abre para o outro lado
+  const dir = w.t < WIPE ? 1 : -1; // opens the other way
   for (const [top, from] of [
     [0, -1],
     [H / 2, 1],
@@ -130,7 +130,7 @@ function drawWipe(w: Wipe): void {
     }
     ctx.closePath();
     ctx.fill();
-    // filete amarelo na ponta da lâmina
+    // yellow trim on the blade's edge
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -145,7 +145,7 @@ function drawWipe(w: Wipe): void {
   }
 }
 
-/** "BETA v0.1.0" no canto de baixo à esquerda. A versão vem do package.json. */
+/** "BETA v0.1.0" in the bottom-left corner. The version comes from package.json. */
 const VERSION_LABEL = `BETA v${pkg.version}`;
 function drawVersion(): void {
   drawText(ctx, VERSION_LABEL, 5, H - 5, {
@@ -157,7 +157,7 @@ function drawVersion(): void {
   });
 }
 
-/** "CONTROLE 1P CONECTADO", no alto da tela por uns segundos. */
+/** "CONTROLE 1P CONECTADO", at the top of the screen for a few seconds. */
 function drawPadNotice(): void {
   const n = input.notice;
   if (!n) return;
@@ -176,7 +176,7 @@ touchRoot.hidden = !touch;
 
 const input = new Input();
 input.bindTouch(touchRoot);
-// bipe de menu = vibração leve no controle de quem apertou
+// menu blip = light rumble on the gamepad of whoever pressed
 onMenuSound(kind => input.menuRumble(kind));
 
 function message(lines: string[], color = '#fff'): void {
@@ -203,14 +203,14 @@ class App implements Game {
 
   constructor(content: Content) {
     this.content = content;
-    // começa no "INSIRA UMA FICHA": o aperto libera o som para as vinhetas.
-    // a música do menu entra na abertura ("Allemande apresenta"), depois da vinheta FABCOM
+    // starts at "INSIRA UMA FICHA": the press unlocks sound for the intros.
+    // the menu music comes in with the intro ("Allemande apresenta"), after the FABCOM intro
     this.scene = new StartScene(this);
   }
 
-  /** Troca de tela com a transição; a tela nova só é criada no meio dela (com a tela coberta). */
+  /** Changes screen with the transition; the new screen is only created halfway through (with the screen covered). */
   private go(next: () => Scene): void {
-    if (this.wipe?.next) return; // já está trocando
+    if (this.wipe?.next) return; // already switching
     this.wipe = { t: 0, next };
   }
 
@@ -218,7 +218,7 @@ class App implements Game {
     this.scene = new SplashScene(this);
   }
 
-  /** Da vinheta FABCOM para a abertura: as duas terminam/começam no preto, então troca direto. */
+  /** From the FABCOM intro to the opening: both end/start on black, so it switches directly. */
   goIntro(): void {
     this.scene = new IntroScene(this);
   }
@@ -246,7 +246,7 @@ class App implements Game {
     this.go(() => new FightScene(this, fighters, stage));
   }
 
-  /** O controle está num menu (A confirma, B volta) ou lutando (seis botões)? */
+  /** Is the gamepad in a menu (A confirms, B goes back) or fighting (six buttons)? */
   get inMenu(): boolean {
     return !(this.scene instanceof FightScene) || !!this.wipe || this.scene.inMenu;
   }
@@ -260,13 +260,13 @@ class App implements Game {
       w.next = null;
     }
     if (w.t >= WIPE * 2) this.wipe = null;
-    // a tela nova já anda enquanto abre; a velha fica parada enquanto fecha
+    // the new screen already runs while opening; the old one stays frozen while closing
     else if (!w.next) this.scene.update();
   }
 
   draw(): void {
     this.scene.draw(ctx);
-    // versão no canto, fora das lutas
+    // version in the corner, outside of fights
     if (!(this.scene instanceof FightScene)) drawVersion();
     if (this.wipe) drawWipe(this.wipe);
     drawPadNotice();
@@ -296,7 +296,7 @@ async function start(): Promise<void> {
   }
   document.title = content.game.title;
   const app = new App(content);
-  (window as unknown as { game: App }).game = app; // útil para depurar no console
+  (window as unknown as { game: App }).game = app; // handy for debugging in the console
 
   const STEP = 1000 / 60;
   let last = performance.now();

@@ -8,21 +8,21 @@ const dirs = (x: number, y: number) =>
     .map(([k]) => k)
     .sort();
 
-test('analógico solto (dentro da zona morta) não aperta nada', () => {
+test('released stick (inside the dead zone) presses nothing', () => {
   assert.deepEqual(dirs(0, 0), []);
   assert.deepEqual(dirs(0.2, -0.25), []);
 });
 
-test('analógico dá as quatro direções retas', () => {
+test('stick gives the four straight directions', () => {
   assert.deepEqual(dirs(1, 0), ['right']);
   assert.deepEqual(dirs(-1, 0), ['left']);
   assert.deepEqual(dirs(0, -1), ['up']);
   assert.deepEqual(dirs(0, 1), ['down']);
-  // um pouco torto ainda é reto
+  // slightly off-axis is still straight
   assert.deepEqual(dirs(0.95, 0.3), ['right']);
 });
 
-test('analógico dá as diagonais (para ↓ ↘ → e ↙ de defesa)', () => {
+test('stick gives the diagonals (for ↓ ↘ → and ↙ blocking)', () => {
   assert.deepEqual(dirs(0.7, 0.7), ['down', 'right']);
   assert.deepEqual(dirs(-0.7, 0.7), ['down', 'left']);
   assert.deepEqual(dirs(-0.7, -0.7), ['left', 'up']);

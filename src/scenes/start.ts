@@ -1,5 +1,5 @@
-// Primeira tela: "INSIRA UMA FICHA". Existe porque o navegador só libera o som depois de uma
-// tecla ou toque; assim as vinhetas que vêm depois já tocam com som.
+// First screen: "INSIRA UMA FICHA" (insert coin). It exists because the browser only unlocks sound after a
+// key or touch; that way the intros that follow already play with sound.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { drawText } from '../engine/render.ts';
@@ -10,7 +10,7 @@ export class StartScene implements Scene {
   private readonly game: Game;
   private t = 0;
   private pressed = false;
-  /** quadros desde o aperto (a tela pisca e apaga antes de seguir) */
+  /** frames since the press (the screen blinks and fades before moving on) */
   private leaving = -1;
   private readonly onAny = () => {
     this.pressed = true;
@@ -25,7 +25,7 @@ export class StartScene implements Scene {
   update(): void {
     this.t++;
     if (this.leaving >= 0) {
-      // o som do aperto: espera o navegador ligar o áudio (leva um instante depois do toque)
+      // the press sound: waits for the browser to turn audio on (takes a moment after the touch)
       if (this.leaving === 2) hit(0.4);
       if (++this.leaving === 30) this.game.goSplash();
       return;
@@ -41,7 +41,7 @@ export class StartScene implements Scene {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
     const leaving = this.leaving >= 0;
-    // depois do aperto o texto pisca rápido e some
+    // after the press the text blinks fast and disappears
     const on = leaving
       ? this.leaving < 20 && Math.floor(this.leaving / 3) % 2 === 0
       : Math.floor(this.t / 32) % 2 === 0;

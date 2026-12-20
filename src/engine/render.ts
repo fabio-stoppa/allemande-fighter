@@ -1,5 +1,5 @@
-// Desenho no canvas. Se não houver imagem, desenha um boneco provisório
-// com as cores do fighter.json, para dar para jogar desde o primeiro dia.
+// Canvas drawing. If there's no image, draws a placeholder figure
+// with the colors from fighter.json, so the game is playable from day one.
 import { pickPose, poseFallbacks, poseFamily, sheetFrame } from '../core/animation.ts';
 import type { Projectile } from '../core/match.ts';
 import type { Pose } from '../core/types.ts';
@@ -14,11 +14,11 @@ export interface TextOptions {
   size?: number;
   color?: string | CanvasGradient;
   align?: CanvasTextAlign;
-  /** sombra preta deslocada, como nos fliperamas (padrão: sim) */
+  /** offset black shadow, as in the arcades (default: yes) */
   shadow?: boolean;
-  /** contorno (para letreiros grandes) */
+  /** outline (for large banners) */
   outline?: string | null;
-  /** arcade: fonte de pixel dos letreiros; body: pixel estreita, para textos pequenos; logo: letreiro do título */
+  /** arcade: pixel font for banners; body: narrow pixel font, for small text; logo: title lettering */
   font?: TextFont;
 }
 
@@ -28,7 +28,7 @@ export function fontFor(font: TextFont, size: number): string {
   return `${size}px ${DISPLAY}`;
 }
 
-/** Largura do texto na fonte dada, em pixels de jogo. */
+/** Text width in the given font, in game pixels. */
 export function textWidth(ctx: Ctx, text: string, size: number, font: TextFont = 'arcade'): number {
   ctx.save();
   ctx.font = fontFor(font, size);
@@ -44,7 +44,7 @@ export function drawText(ctx: Ctx, text: string, x: number, y: number, o: TextOp
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  // a Press Start 2P fica um pouco acima do meio; desce para alinhar com o resto
+  // Press Start 2P sits a bit above the middle; move it down to line up with the rest
   if (font === 'arcade') y += size * 0.06;
   const d = Math.max(1, Math.round(size / 9));
   const line = Math.max(2, size / 4);
@@ -73,17 +73,17 @@ export interface SpriteOptions {
   alpha?: number;
   scale?: number;
   pixelArt?: boolean;
-  /** pisca em branco (acabou de apanhar) */
+  /** flashes white (just got hit) */
   flash?: boolean;
-  /** brilho atrás do lutador (cor), por exemplo durante o especial */
+  /** glow behind the fighter (color), e.g. during the special */
   glow?: string;
-  /** filtro do canvas (ex.: os fantasmas dos especiais) */
+  /** canvas filter (e.g. the special-move ghosts) */
   filter?: string;
 }
 
-/** Pose agachada sem desenho próprio: a pose em pé fica com esta fração da altura. */
+/** Crouching pose without its own drawing: the standing pose at this fraction of the height. */
 const CROUCH_SQUASH = 0.7;
-/** Poses que o boneco provisório sabe desenhar. */
+/** Poses the placeholder figure knows how to draw. */
 const PLACEHOLDER_POSES: readonly Pose[] = [
   'idle',
   'walk',
@@ -97,14 +97,14 @@ const PLACEHOLDER_POSES: readonly Pose[] = [
   'win',
 ];
 
-/** Para os movimentos de "faltou a imagem" (deitar no K.O., inclinar ao apanhar): a pose parecida mais próxima. */
+/** For "missing image" moves (lying down on K.O., leaning when hit): the closest similar pose. */
 function motionPose(pose: Pose, used: Pose, missing: boolean): Pose {
   if (!missing) return poseFamily(used);
   const chain = poseFallbacks(pose);
   return poseFamily(chain[Math.max(0, chain.length - 2)]);
 }
 
-/** Desenha o lutador com os pés em (x, y). */
+/** Draws the fighter with the feet at (x, y). */
 export function drawFighterSprite(
   ctx: Ctx,
   f: LoadedFighter,
@@ -144,11 +144,11 @@ export function drawFighterSprite(
     const left = (-cw * k) / 2;
     const top = -(ch - sheet.feet) * k;
     if (still && general === 'idle') {
-      // respira: o tronco sobe 1 pixel e volta, devagar; pernas paradas e nada esticado
+      // breathing: the torso rises 1 pixel and back, slowly; legs still and nothing stretched
       pickSmoothing(ctx, k, o.pixelArt ?? true);
       const lift = breathLift(t);
       const waist = Math.round(ch * 0.55);
-      const row = 1 / k; // 1 pixel de jogo, em pixels da folha
+      const row = 1 / k; // 1 game pixel, in sheet pixels
       ctx.drawImage(
         sheetImg,
         sx,
@@ -185,29 +185,29 @@ export function drawFighterSprite(
 export interface ShadowOptions {
   t?: number;
   progress?: number;
-  /** altura do lutador acima do chão (pulo), em pixels de jogo */
+  /** fighter's height above the ground (jump), in game pixels */
   air?: number;
 }
 
-/** A sombra é montada em pixels de jogo, para ficar "em blocos" como os sprites. */
+/** The shadow is built in game pixels, so it looks "blocky" like the sprites. */
 const SHADOW_W = 240;
 const SHADOW_H = 44;
-/** onde ficam os pés dentro da sombra */
+/** where the feet sit inside the shadow */
 const SHADOW_X = 100;
 const SHADOW_Y = 36;
-/** quanto da altura do corpo vira comprimento da sombra no chão (para trás) */
+/** how much of the body height becomes shadow length on the floor (backward) */
 const SHADOW_SQUASH = 0.2;
-/** inclinação da sombra: a luz vem da frente e um pouco da esquerda */
+/** shadow slant: the light comes from the front and a little from the left */
 const SHADOW_SKEW = 1.1;
-/** opacidade de cada parte (0 a 255): a silhueta e a mancha em volta dos pés, e o miolo embaixo deles */
+/** opacity of each part (0 to 255): the silhouette and the blob around the feet, and the core under them */
 const SHADOW_SOFT = 150;
 const SHADOW_CORE = 255;
 let shadowCanvas: HTMLCanvasElement | null = null;
 
 /**
- * Sombra no chão: o próprio quadro do lutador deitado para trás (segue chutes, capa, queda),
- * uma mancha em volta dos pés e um miolo mais escuro bem embaixo deles. Tudo com bordas
- * duras, em pixels de jogo. Diminui e clareia no pulo. (x, y) é o ponto do chão embaixo das solas.
+ * Floor shadow: the fighter's own frame laid down backward (follows kicks, cape, falls),
+ * a blob around the feet and a darker core right under them. All with hard
+ * edges, in game pixels. Shrinks and fades during a jump. (x, y) is the floor point under the soles.
  */
 export function drawFighterShadow(
   ctx: Ctx,
@@ -239,7 +239,7 @@ export function drawFighterShadow(
     const kv = k * (squash ? CROUCH_SQUASH : 1);
     s.save();
     s.translate(SHADOW_X, SHADOW_Y);
-    // a altura vira distância no chão: a cabeça fica para trás (acima na tela) e de lado
+    // height becomes distance on the floor: the head goes back (up on screen) and sideways
     s.transform(facing * k, 0, -SHADOW_SKEW * SHADOW_SQUASH * kv, SHADOW_SQUASH * kv, 0, 0);
     s.drawImage(img, (frame % sheet.cols) * cw, Math.floor(frame / sheet.cols) * ch, cw, ch, -cw / 2, -ch, cw, ch);
     s.restore();
@@ -273,10 +273,10 @@ export function drawFighterShadow(
 }
 
 /**
- * Pixel art só fica bonita "em blocos" quando cada pixel da imagem vira um número inteiro
- * de pixels da tela (2, 3, 4...). Fora disso, o modo em blocos duplica umas linhas e some
- * com outras, e a imagem parece borrada e "tremendo" (principalmente na respiração).
- * Então: blocos só na escala inteira; no resto, suavização de alta qualidade.
+ * Pixel art only looks good "blocky" when each image pixel becomes a whole number
+ * of screen pixels (2, 3, 4...). Otherwise, blocky mode duplicates some lines and drops
+ * others, and the image looks blurry and "shaky" (especially when breathing).
+ * So: blocky only at integer scale; otherwise, high-quality smoothing.
  */
 function pickSmoothing(ctx: Ctx, k: number, pixelArt: boolean): void {
   const m = ctx.getTransform();
@@ -288,15 +288,15 @@ function pickSmoothing(ctx: Ctx, k: number, pixelArt: boolean): void {
   if (!blocks) ctx.imageSmoothingQuality = 'high';
 }
 
-/** Uma respiração a cada ~1,7 s (o jogo roda a 60 quadros por segundo). */
+/** One breath every ~1.7 s (the game runs at 60 frames per second). */
 const BREATH_SPEED = 0.06;
 
-/** Quanto o tronco sobe na respiração, em pixels de jogo: 0 ou 1, sem meio-termo. */
+/** How far the torso rises when breathing, in game pixels: 0 or 1, no in-between. */
 function breathLift(t: number): number {
   return Math.sin(t * BREATH_SPEED) > 0 ? 1 : 0;
 }
 
-/** Movimento extra para imagens paradas: respiração, balanço ao andar e poses que faltam. */
+/** Extra motion for still images: breathing, walking sway and missing poses. */
 function poseMotion(ctx: Ctx, pose: Pose, t: number, still: boolean, missing: boolean): void {
   if (missing && pose === 'ko') {
     ctx.translate(0, -12);
@@ -310,7 +310,7 @@ function poseMotion(ctx: Ctx, pose: Pose, t: number, still: boolean, missing: bo
   }
   if (!still) return;
   if (pose === 'idle') {
-    // respira: estica de leve para cima, com os pés parados no chão
+    // breathing: stretches slightly upward, with the feet planted on the floor
     const breath = Math.sin(t * BREATH_SPEED);
     ctx.scale(1 - breath * 0.004, 1 + breath * 0.008);
   } else if (pose === 'walk') {
@@ -346,7 +346,7 @@ function drawPlaceholder(ctx: Ctx, f: LoadedFighter, pose: Pose, t: number, prog
     ctx.rotate(-0.12);
   }
 
-  // pernas
+  // legs
   const shoe = '#1a1a1a';
   if (pose === 'kick' && progress >= 1) {
     R(c.pants, -9, -30, 7, 30);
@@ -372,7 +372,7 @@ function drawPlaceholder(ctx: Ctx, f: LoadedFighter, pose: Pose, t: number, prog
         : 0;
   ctx.translate(0, bob);
 
-  // tronco e cabeça
+  // torso and head
   R(c.shirt, -10, -58, 20, 30);
   R('rgba(0,0,0,0.25)', -10, -34, 20, 4);
   R(c.skin, -7, -74, 14, 16);
@@ -380,7 +380,7 @@ function drawPlaceholder(ctx: Ctx, f: LoadedFighter, pose: Pose, t: number, prog
   R(c.hair, -8, -74, 4, 7);
   R('#111', 3, -69, 2, 2);
 
-  // braços
+  // arms
   switch (pose) {
     case 'punch':
       if (progress >= 1) {
@@ -417,26 +417,26 @@ function drawPlaceholder(ctx: Ctx, f: LoadedFighter, pose: Pose, t: number, prog
   }
 }
 
-/** Efeito de um especial, desenhado pelo jogo (fica fora do sprite). */
+/** A special-move effect, drawn by the game (lives outside the sprite). */
 export interface SpecialFx {
   kind: 'rising' | 'rush';
-  /** quadros desde que o golpe começou a valer */
+  /** frames since the attack became active */
   t: number;
   color: string;
-  /** altura do corpo e alcance do golpe, em pixels de jogo */
+  /** body height and attack reach, in game pixels */
   height: number;
   reach: number;
-  /** altura acima do chão (o gancho sobe) */
+  /** height above the floor (the uppercut rises) */
   air: number;
-  /** opacidade (o efeito some aos poucos no fim) */
+  /** opacity (the effect fades out at the end) */
   alpha: number;
 }
 
 /**
- * Gancho: uma coluna de fogo da cor do especial, do chão até o punho.
- * Avanço girando: um redemoinho na cintura, com riscos de velocidade atrás.
- * Com rising-fx.png / rush-fx.png na pasta do professor, usa essas imagens no lugar.
- * (x, y) são os pés do lutador na tela.
+ * Uppercut: a column of fire in the special's color, from the floor to the fist.
+ * Spinning rush: a whirlwind at the waist, with speed streaks behind.
+ * With rising-fx.png / rush-fx.png in the teacher's folder, uses those images instead.
+ * (x, y) are the fighter's feet on screen.
  */
 export function drawSpecialFx(
   ctx: Ctx,
@@ -451,7 +451,7 @@ export function drawSpecialFx(
   ctx.save();
   ctx.globalAlpha *= fx.alpha;
   ctx.imageSmoothingEnabled = !pixelArt;
-  const B = 3; // tamanho do "pixel" dos efeitos
+  const B = 3; // size of the effects' "pixel"
   const block = (px: number, py: number, size: number, color: string) => {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
@@ -471,7 +471,7 @@ export function drawSpecialFx(
     } else {
       const len = floor - top;
       for (let j = 0; j <= len; j += B) {
-        const k = j / len; // 0 no chão, 1 no punho
+        const k = j / len; // 0 at the floor, 1 at the fist
         const wob = Math.sin(j * 0.25 - fx.t * 0.7) * 3 * (1 - k);
         const w = Math.round((3 + k * 7) / B) * B;
         ctx.globalAlpha = fx.alpha * (0.15 + k * 0.7);
@@ -490,21 +490,21 @@ export function drawSpecialFx(
     const ry = Math.max(4, fx.height * 0.12);
     const img = f.images['rush-fx'];
     if (img) {
-      // gira: espelha a imagem a cada poucos quadros
+      // spins: mirrors the image every few frames
       const w = rx * 2;
       const h = (img.height / img.width) * w;
       ctx.translate(x, cy);
       ctx.scale(Math.floor(fx.t / 4) % 2 ? -1 : 1, 1);
       ctx.drawImage(img, -w / 2, -h / 2, w, h);
     } else {
-      // riscos de velocidade atrás
+      // speed streaks behind
       ctx.fillStyle = fx.color;
       for (let i = 0; i < 3; i++) {
         const lx = x - facing * (rx + 6 + ((fx.t * 5 + i * 11) % 22));
         ctx.globalAlpha = fx.alpha * 0.5;
         ctx.fillRect(Math.round(Math.min(lx, lx - facing * 14)), Math.round(cy - ry + i * ry), 14, 2);
       }
-      // redemoinho: pontos numa elipse girando; os da frente mais fortes
+      // whirlwind: dots on a spinning ellipse; the front ones stronger
       for (let i = 0; i < 18; i++) {
         const a = (i / 18) * Math.PI * 2 + fx.t * 0.55 * facing;
         const front = Math.sin(a) > 0;

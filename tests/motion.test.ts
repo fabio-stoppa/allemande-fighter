@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { directionFrom, MotionBuffer, type Direction } from '../src/core/motion.ts';
 
 describe('directionFrom', () => {
-  it('converte botões em direção relativa a quem está virado para a direita', () => {
+  it('converts buttons into a direction relative to someone facing right', () => {
     assert.equal(directionFrom({}, 1), 5);
     assert.equal(directionFrom({ right: true }, 1), 6);
     assert.equal(directionFrom({ left: true }, 1), 4);
@@ -11,13 +11,13 @@ describe('directionFrom', () => {
     assert.equal(directionFrom({ up: true }, 1), 8);
   });
 
-  it('inverte frente e trás quando o lutador está virado para a esquerda', () => {
+  it('swaps forward and back when the fighter faces left', () => {
     assert.equal(directionFrom({ left: true }, -1), 6);
     assert.equal(directionFrom({ down: true, left: true }, -1), 3);
     assert.equal(directionFrom({ right: true }, -1), 4);
   });
 
-  it('esquerda e direita juntas se anulam', () => {
+  it('left and right together cancel out', () => {
     assert.equal(directionFrom({ left: true, right: true }, 1), 5);
   });
 });
@@ -28,28 +28,28 @@ function buffer(...codes: Direction[]): MotionBuffer {
   return b;
 }
 
-describe('meia-lua para frente (↓ ↘ →)', () => {
-  it('reconhece o comando completo', () => {
+describe('quarter-circle forward (↓ ↘ →)', () => {
+  it('recognizes the full command', () => {
     assert.ok(buffer(5, 2, 2, 3, 6).quarterCircleForward());
   });
 
-  it('aceita pular a diagonal (↓ →)', () => {
+  it('accepts skipping the diagonal (↓ →)', () => {
     assert.ok(buffer(2, 2, 5, 6).quarterCircleForward());
   });
 
-  it('não aceita só ir para frente', () => {
+  it('does not accept just going forward', () => {
     assert.ok(!buffer(5, 6, 6, 6).quarterCircleForward());
   });
 
-  it('não aceita a ordem errada (→ ↓)', () => {
+  it('does not accept the wrong order (→ ↓)', () => {
     assert.ok(!buffer(6, 5, 2).quarterCircleForward());
   });
 
-  it('expira se o → foi há muito tempo', () => {
+  it('expires if the → was long ago', () => {
     assert.ok(!buffer(2, 3, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5).quarterCircleForward());
   });
 
-  it('esquece comandos antigos depois de clear()', () => {
+  it('forgets old commands after clear()', () => {
     const b = buffer(2, 3, 6);
     b.clear();
     assert.ok(!b.quarterCircleForward());

@@ -1,8 +1,8 @@
-// Emblema "Allemande Fighter": o brasão da escola (círculo listrado, clave de sol, louros e faixa)
-// redesenhado em vetor, com o FIGHTER embaixo.
-// Tudo é desenhado em "unidades do emblema": o círculo tem raio 60 e centro em (0, 0).
-// Quem chama escolhe onde e em que escala (drawEmblem). A abertura (intro.ts) monta o emblema
-// aos poucos, mexendo nos valores de EmblemState.
+// "Allemande Fighter" emblem: the school's crest (striped circle, treble clef, laurels and banner)
+// redrawn as vectors, with FIGHTER underneath.
+// Everything is drawn in "emblem units": the circle has radius 60 and center at (0, 0).
+// The caller picks where and at what scale (drawEmblem). The intro (intro.ts) assembles the emblem
+// gradually, by changing the EmblemState values.
 import { SLAB, IMPACT } from './fonts.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -16,27 +16,27 @@ export const PALETTE = {
   gold: '#fcd34d',
 };
 
-/** Quanto de cada parte já apareceu (0 a 1). Com tudo em 1 é o emblema pronto. */
+/** How much of each part has appeared (0 to 1). With everything at 1 it's the finished emblem. */
 export interface EmblemState {
-  /** quadros desde o começo: brilho e balanço */
+  /** frames since the start: glint and sway */
   t: number;
-  /** o círculo listrado crescendo */
+  /** the striped circle growing */
   badge: number;
-  /** as folhas dos louros, de baixo para cima */
+  /** the laurel leaves, bottom to top */
   laurel: number;
-  /** a clave sendo desenhada, como uma caneta */
+  /** the clef being drawn, like a pen */
   clef: number;
-  /** a faixa ALLEMANDE abrindo do centro para os lados */
+  /** the ALLEMANDE banner opening from the center outward */
   banner: number;
-  /** o FIGHTER caindo do alto (1 = no lugar) */
+  /** FIGHTER dropping from above (1 = in place) */
   title: number;
-  /** clarão branco por cima de tudo (0 = nenhum) */
+  /** white flash over everything (0 = none) */
   flash: number;
 }
 
 export const EMBLEM_DONE: Readonly<EmblemState> = { t: 0, badge: 1, laurel: 1, clef: 1, banner: 1, title: 1, flash: 0 };
 
-/** Limites verticais do emblema, em unidades (para encaixar na tela). */
+/** Vertical bounds of the emblem, in units (to fit it on screen). */
 export const EMBLEM_TOP = -76;
 export const EMBLEM_BOTTOM = 110;
 
@@ -49,7 +49,7 @@ export const easeBack = (p: number) => {
 };
 
 /**
- * Desenha o emblema com o centro do círculo em (x, y). `scale` = pixels de jogo por unidade.
+ * Draws the emblem with the circle's center at (x, y). `scale` = game pixels per unit.
  */
 export function drawEmblem(ctx: Ctx, x: number, y: number, scale: number, s: EmblemState): void {
   ctx.save();
@@ -63,7 +63,7 @@ export function drawEmblem(ctx: Ctx, x: number, y: number, scale: number, s: Emb
     drawLaurel(ctx, -1, s.laurel);
     drawLaurel(ctx, 1, s.laurel);
   }
-  // a haste da clave desce por trás da faixa, para o nome ficar legível em tamanho pequeno
+  // the clef's stem goes down behind the banner, so the name stays readable at small size
   if (s.clef > 0) drawClef(ctx, s.clef);
   if (s.banner > 0) drawBanner(ctx, s.banner, s.t);
   if (s.title > 0) drawFighter(ctx, s.title, s.t);
@@ -78,18 +78,18 @@ export function drawEmblem(ctx: Ctx, x: number, y: number, scale: number, s: Emb
   ctx.restore();
 }
 
-// ---------- círculo ----------
+// ---------- circle ----------
 
 function drawBadge(ctx: Ctx, k: number): void {
   const r = 60 * k;
   if (r <= 0.5) return;
   ctx.save();
-  // sombra
+  // shadow
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.beginPath();
   ctx.arc(2, 4, r + 4, 0, Math.PI * 2);
   ctx.fill();
-  // anel externo vermelho e filete creme
+  // red outer ring and cream trim
   ctx.fillStyle = PALETTE.deep;
   ctx.beginPath();
   ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
@@ -103,7 +103,7 @@ function drawBadge(ctx: Ctx, k: number): void {
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
 
-  // miolo creme com listras finas, como no brasão
+  // cream core with thin stripes, as in the crest
   ctx.beginPath();
   ctx.arc(0, 0, r - 3, 0, Math.PI * 2);
   ctx.clip();
@@ -114,18 +114,18 @@ function drawBadge(ctx: Ctx, k: number): void {
   ctx.fillRect(-r, -r, r * 2, r * 2);
   ctx.fillStyle = PALETTE.stripe;
   for (let yy = -r; yy < r; yy += 3.2) ctx.fillRect(-r, yy, r * 2, 1.1);
-  // metade de baixo em vermelho, como o sol nascendo atrás da faixa
+  // bottom half in red, like the sun rising behind the banner
   ctx.fillStyle = PALETTE.red;
   ctx.fillRect(-r, 30 * k, r * 2, r);
   ctx.restore();
 }
 
-// ---------- louros ----------
+// ---------- laurels ----------
 
-/** Um ramo de louro de cada lado, por fora do círculo, subindo do pé da faixa até perto do topo. */
+/** One laurel branch on each side, outside the circle, rising from the banner's foot to near the top. */
 function drawLaurel(ctx: Ctx, side: -1 | 1, p: number): void {
   const R = 72;
-  const from = Math.PI * 0.62; // ângulo (com y para baixo) medido a partir de "para cima", para o lado
+  const from = Math.PI * 0.62; // angle (y pointing down) measured from "up", sideways
   const to = Math.PI * 0.09;
   const leaves = 9;
   ctx.save();
@@ -134,7 +134,7 @@ function drawLaurel(ctx: Ctx, side: -1 | 1, p: number): void {
   ctx.strokeStyle = PALETTE.red;
   ctx.lineWidth = 2.2;
 
-  // galho
+  // branch
   const point = (a: number, rr = R): [number, number] => [-Math.sin(a) * rr, -Math.cos(a) * rr];
   const stemEnd = from + (to - from) * easeOut(p);
   ctx.beginPath();
@@ -152,12 +152,12 @@ function drawLaurel(ctx: Ctx, side: -1 | 1, p: number): void {
     const k = easeBack(appear);
     const a = from + (to - from) * ((i + 0.6) / leaves);
     const [px, py] = point(a);
-    // o galho sobe no sentido do ângulo -a (na tela); as folhas saem inclinadas para fora e para dentro
+    // the branch rises in the direction of angle -a (on screen); the leaves come out slanted outward and inward
     const size = (12.5 - i * 0.5) * k;
     leaf(ctx, px, py, -a - 0.62, size);
     leaf(ctx, px, py, -a + 0.5, size * 0.78);
   }
-  // folha da ponta
+  // tip leaf
   if (p >= 1) {
     const [px, py] = point(to);
     leaf(ctx, px, py, -to, 11);
@@ -165,7 +165,7 @@ function drawLaurel(ctx: Ctx, side: -1 | 1, p: number): void {
   ctx.restore();
 }
 
-/** Folha em forma de amêndoa, com a base em (x, y), apontando para o ângulo `dir`. */
+/** Almond-shaped leaf, with its base at (x, y), pointing at angle `dir`. */
 function leaf(ctx: Ctx, x: number, y: number, dir: number, len: number): void {
   if (len <= 0.3) return;
   const w = len * 0.36;
@@ -180,12 +180,12 @@ function leaf(ctx: Ctx, x: number, y: number, dir: number, len: number): void {
   ctx.restore();
 }
 
-// ---------- clave de sol ----------
+// ---------- treble clef ----------
 
-// O traço da clave, como uma caneta faria: começa no miolo do caracol, abre a barriga,
-// sobe grosso pela esquerda até a ponta, desce pela haste fina e termina no gancho com a bolinha.
-// Cada trecho: [x0,y0, c1x,c1y, c2x,c2y, x1,y1] e a espessura no começo e no fim.
-// Unidades da clave: 100 de altura (y de -50 a 50), tirado do desenho clássico do símbolo.
+// The clef's stroke, as a pen would draw it: starts at the curl's core, opens the belly,
+// rises thick on the left to the tip, comes down the thin stem and ends at the hook with the dot.
+// Each segment: [x0,y0, c1x,c1y, c2x,c2y, x1,y1] and the thickness at the start and end.
+// Clef units: 100 tall (y from -50 to 50), taken from the classic drawing of the symbol.
 const CLEF: { c: number[]; w: [number, number] }[] = [
   { c: [1.3, 19.2, -3, 18, -5, 13, -4, 9.3], w: [1.2, 3] },
   { c: [-4, 9.3, -3, 2, 2, -3, 7.5, -2.7], w: [3, 3.6] },
@@ -233,7 +233,7 @@ function clefStroke(): StrokePoint[] {
   return pts;
 }
 
-/** Traço de espessura variável: um polígono com as bordas esquerda e direita do traço. */
+/** Variable-width stroke: a polygon with the left and right edges of the stroke. */
 function variableStroke(ctx: Ctx, pts: StrokePoint[], count: number): void {
   if (count < 2) return;
   const left: [number, number][] = [];
@@ -256,7 +256,7 @@ function variableStroke(ctx: Ctx, pts: StrokePoint[], count: number): void {
   for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
   ctx.closePath();
   ctx.fill();
-  // pontas arredondadas
+  // rounded ends
   for (const i of [0, count - 1]) {
     ctx.beginPath();
     ctx.arc(pts[i].x, pts[i].y, pts[i].w / 2, 0, Math.PI * 2);
@@ -271,13 +271,13 @@ function drawClef(ctx: Ctx, p: number): void {
   const g = ctx.createLinearGradient(-20, -70, 20, 60);
   g.addColorStop(0, '#9f1528');
   g.addColorStop(1, PALETTE.wine);
-  // contorno creme para destacar a clave do fundo listrado e da faixa vermelha
+  // cream outline to set the clef apart from the striped background and the red banner
   ctx.fillStyle = PALETTE.cream;
   const fat = pts.map(q => ({ ...q, w: q.w + 3 }));
   variableStroke(ctx, fat, count);
   ctx.fillStyle = g;
   variableStroke(ctx, pts, count);
-  // a bolinha do fim
+  // the final dot
   if (count === pts.length) {
     const bx = CLEF_BALL.x * CLEF_SCALE;
     const by = CLEF_BALL.y * CLEF_SCALE + CLEF_Y;
@@ -291,7 +291,7 @@ function drawClef(ctx: Ctx, p: number): void {
     ctx.arc(bx, by, br, 0, Math.PI * 2);
     ctx.fill();
   }
-  // ponto de luz da caneta enquanto desenha
+  // pen's point of light while drawing
   if (p < 1 && p > 0) {
     const tip = pts[count - 1];
     const glow = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, 10);
@@ -305,7 +305,7 @@ function drawClef(ctx: Ctx, p: number): void {
   ctx.restore();
 }
 
-// ---------- faixa ALLEMANDE ----------
+// ---------- ALLEMANDE banner ----------
 
 const BANNER_Y = 30;
 const BANNER_H = 26;
@@ -318,7 +318,7 @@ function drawBanner(ctx: Ctx, p: number, t: number): void {
   const bot = BANNER_Y + BANNER_H;
   ctx.save();
 
-  // pontas dobradas atrás (aparecem no fim)
+  // folded ends behind (appear at the end)
   const tails = clamp01((p - 0.7) / 0.3);
   if (tails > 0) {
     for (const side of [-1, 1]) {
@@ -335,7 +335,7 @@ function drawBanner(ctx: Ctx, p: number, t: number): void {
       ctx.lineTo(x0, bot + 7);
       ctx.closePath();
       ctx.fill();
-      // dobra (triângulo escuro entre a faixa e a ponta)
+      // fold (dark triangle between the banner and the end)
       ctx.fillStyle = '#2e0309';
       ctx.beginPath();
       ctx.moveTo(BANNER_W / 2 - 14, bot);
@@ -347,7 +347,7 @@ function drawBanner(ctx: Ctx, p: number, t: number): void {
     }
   }
 
-  // sombra e faixa
+  // shadow and banner
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
   ctx.fillRect(-half + 2, top + 3, half * 2, BANNER_H);
   const g = ctx.createLinearGradient(0, top, 0, bot);
@@ -356,12 +356,12 @@ function drawBanner(ctx: Ctx, p: number, t: number): void {
   g.addColorStop(1, '#a3172a');
   ctx.fillStyle = g;
   ctx.fillRect(-half, top, half * 2, BANNER_H);
-  // filetes creme em cima e embaixo
+  // cream trims above and below
   ctx.fillStyle = PALETTE.cream;
   ctx.fillRect(-half, top + 2.5, half * 2, 1.2);
   ctx.fillRect(-half, bot - 3.7, half * 2, 1.2);
 
-  // letras: aparecem do centro para fora conforme a faixa abre
+  // letters: appear from the center outward as the banner opens
   ctx.beginPath();
   ctx.rect(-half, top, half * 2, BANNER_H);
   ctx.clip();
@@ -375,7 +375,7 @@ function drawBanner(ctx: Ctx, p: number, t: number): void {
   ctx.fillText('ALLEMANDE', lx + 1.2, ty + 1.6);
   ctx.fillStyle = PALETTE.cream;
   ctx.fillText('ALLEMANDE', lx, ty);
-  // brilho que atravessa a faixa de tempos em tempos
+  // glint crossing the banner every so often
   const sweep = ((t + 90) % 240) / 50;
   if (sweep < 1 && p >= 1) {
     const sx = -BANNER_W / 2 - 20 + sweep * (BANNER_W + 40);
@@ -395,7 +395,7 @@ function drawBanner(ctx: Ctx, p: number, t: number): void {
 const FIGHTER_Y = 84;
 
 function drawFighter(ctx: Ctx, p: number, t: number): void {
-  // cai de cima, grande, e bate no lugar
+  // drops from above, big, and slams into place
   const k = easeOut(p);
   const zoom = 1 + (1 - k) * 2.2;
   const alpha = clamp01(p * 3);
@@ -403,14 +403,14 @@ function drawFighter(ctx: Ctx, p: number, t: number): void {
   ctx.globalAlpha *= alpha;
   ctx.translate(0, FIGHTER_Y);
   ctx.scale(zoom, zoom);
-  ctx.transform(1, 0, -0.2, 1, 0, 0); // itálico
+  ctx.transform(1, 0, -0.2, 1, 0, 0); // italic
   ctx.font = `46px ${IMPACT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   setSpacing(ctx, '2px');
   const text = 'FIGHTER';
 
-  // riscos de velocidade atrás das letras
+  // speed streaks behind the letters
   const w = ctx.measureText(text).width;
   ctx.fillStyle = PALETTE.red;
   for (const [dy, len, off] of [
@@ -423,7 +423,7 @@ function drawFighter(ctx: Ctx, p: number, t: number): void {
     ctx.fillRect(x0, dy, lw, 2.2);
   }
 
-  // contornos em camadas: preto grosso, vinho, creme fino
+  // layered outlines: thick black, wine, thin cream
   ctx.lineJoin = 'round';
   ctx.strokeStyle = '#0c0306';
   ctx.lineWidth = 9;
@@ -436,7 +436,7 @@ function drawFighter(ctx: Ctx, p: number, t: number): void {
   ctx.lineWidth = 2.4;
   ctx.strokeText(text, 0, 0);
 
-  // recheio: dourado no alto, vermelho embaixo, com uma faixa de brilho no meio (metal)
+  // fill: gold on top, red at the bottom, with a highlight band in the middle (metal)
   const fill = ctx.createLinearGradient(0, -22, 0, 22);
   fill.addColorStop(0, '#fff7d6');
   fill.addColorStop(0.3, PALETTE.gold);
@@ -446,7 +446,7 @@ function drawFighter(ctx: Ctx, p: number, t: number): void {
   ctx.fillStyle = fill;
   ctx.fillText(text, 0, 0);
 
-  // brilho que passa pelas letras
+  // glint sweeping across the letters
   const sweep = (t % 240) / 45;
   if (sweep < 1 && p >= 1) {
     const gx = -w / 2 - 20 + sweep * (w + 40);

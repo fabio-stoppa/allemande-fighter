@@ -1,5 +1,5 @@
-// Confere os JSON de professores e cenários e devolve uma lista de problemas em português.
-// Usado pelos testes (npm test) para pegar erros antes de publicar.
+// Checks the teacher and stage JSON files and returns a list of problems (in Portuguese, for the content authors).
+// Used by the tests (npm test) to catch errors before publishing.
 import { HIT_LEVELS, MOVES } from '../core/types.ts';
 import { BUILD_WIDTH, EXTRA_IMAGES, HEIGHT_CM_RANGE, POSES, SHEET_FILE, STAGE_W_RANGE } from '../core/config.ts';
 
@@ -52,12 +52,12 @@ export function validateFighter(data: unknown): string[] {
     if (!isObj(data.attacks)) errors.push('"attacks" precisa ser um objeto');
     else {
       for (const name of Object.keys(data.attacks)) {
-        // "punch" e "kick" são do formato antigo (viram o soco e o chute médios)
+        // "punch" and "kick" are from the old format (they become the medium punch and kick)
         if (![...MOVES, 'punch', 'kick'].includes(name)) {
           errors.push(`attacks.${name} não existe (use ${MOVES.map(a => `"${a}"`).join(', ')})`);
           continue;
         }
-        // "y" pode ser negativo (golpes no ar acertam abaixo dos pés)
+        // "y" can be negative (air attacks hit below the feet)
         checkNumbers(
           data.attacks[name],
           ATTACK_FIELDS.filter(f => f !== 'y'),
@@ -82,7 +82,7 @@ export function validateFighter(data: unknown): string[] {
       errors.push('special.name precisa ser um texto');
     }
   }
-  // os outros dois especiais: o gancho subindo e o avanço girando
+  // the other two specials: the rising uppercut and the spinning rush
   checkNumbers(data.rising, ['startup', 'rise', 'damage', 'reach', 'recovery'], 'rising', errors);
   checkNumbers(data.rising, ['invuln', 'forward', 'cooldown', 'push'], 'rising', errors, true);
   checkNumbers(data.rush, ['startup', 'duration', 'speed', 'hits', 'damage', 'reach', 'h'], 'rush', errors);
@@ -174,7 +174,7 @@ export function validateStage(data: unknown): string[] {
   return errors;
 }
 
-/** Acha imagens com nome errado (ex.: "Soco.png" ou "punch.PNG"), que o jogo ignoraria. */
+/** Finds images with the wrong name (e.g. "Soco.png" or "punch.PNG"), which the game would ignore. */
 export function unknownImages(fileNames: string[]): string[] {
   return fileNames
     .filter(f => /\.(png|jpe?g|webp|gif)$/i.test(f))
@@ -182,7 +182,7 @@ export function unknownImages(fileNames: string[]): string[] {
     .map(f => `${f} não é um nome reconhecido (use: ${[...IMAGE_FILES].join(', ')})`);
 }
 
-/** Confere se a lista do index.json só tem nomes de pasta simples. */
+/** Checks that the index.json list only has simple folder names. */
 export function validateIndex(data: unknown, what: string): string[] {
   if (!Array.isArray(data)) return [`${what}/index.json precisa ser uma lista, ex.: ["chamy", "tio-gui"]`];
   const errors: string[] = [];

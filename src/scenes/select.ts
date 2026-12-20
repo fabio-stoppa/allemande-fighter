@@ -20,45 +20,45 @@ import type { Game, Scene } from './scene.ts';
 
 const CARD = 34;
 const GAP = 4;
-/** colunas da grade de retratos; com menos professores, a fileira fica completa com casas vazias */
+/** columns of the portrait grid; with fewer teachers, the row is filled out with empty slots */
 const COLS = 6;
-/** centro vertical da grade */
+/** vertical center of the grid */
 const GRID_CY = 205;
-/** cover flow de cenários: capas 16:9; centro vertical das capas (no meio da tela) */
+/** stage cover flow: 16:9 covers; vertical center of the covers (middle of the screen) */
 const FLOW_CW = 160;
 const FLOW_CH = 90;
 const FLOW_CY = 124;
-/** distância da capa do centro até a primeira do lado, e entre as seguintes */
+/** distance from the center cover to the first one on the side, and between the following ones */
 const FLOW_SIDE = 128;
 const FLOW_STEP = 52;
-/** quanto as capas laterais vão para o fundo (ficam menores) e a distância da "câmera" */
+/** how far the side covers recede (get smaller) and the "camera" distance */
 const FLOW_DEPTH = 90;
 const FLOW_EYE = 320;
-/** quanto cada fileira depois da primeira vai mais para o fundo (fração de FLOW_DEPTH) */
+/** how much further back each row after the first goes (fraction of FLOW_DEPTH) */
 const FLOW_FARTHER = 0.8;
-/** inclinação das capas, como as placas e retratos do resto da interface */
+/** slant of the covers, like the plates and portraits in the rest of the interface */
 const FLOW_SKEW = 14;
-/** espessura do contorno branco das capas */
+/** thickness of the covers' white outline */
 const FLOW_BORDER = 3;
-/** quantas capas aparecem de cada lado (a faixa é infinita: depois da última vem a primeira) */
+/** how many covers show on each side (the strip is endless: after the last comes the first) */
 const FLOW_REACH = 3;
-/** nome do cenário, no rodapé */
+/** stage name, at the bottom */
 const STAGE_TITLE_Y = 212;
 const STAGE_TITLE_SIZE = 28;
-/** parágrafo com a história do cenário (lore do stage.json), embaixo do nome */
+/** paragraph with the stage's story (lore from stage.json), below the name */
 const LORE_Y = 232;
 const LORE_W = 320;
 const LORE_SIZE = 7;
 const LORE_LEAD = 10;
 const LORE_LINES = 3;
 const RANDOM_LORE = 'Não sabe onde lutar? Deixe a roleta escolher o palco.';
-/** título da tela, no alto */
+/** screen title, at the top */
 const STAGE_HEAD_Y = 22;
 const STAGE_HEAD_SIZE = 10;
-/** roleta do aleatório: em que quadro para no sorteado e em que quadro começa a luta */
+/** random roulette: on which frame it stops on the pick and on which frame the fight starts */
 const ROLL_LAND = 48;
 const ROLL_END = 80;
-/** centro de cada arte grande (distância da borda da tela) */
+/** center of each large art (distance from the screen edge) */
 const ART_X = 112;
 const COLORS = ['#ef4444', '#38bdf8'];
 const TINTS = ['rgba(220,38,38,0.35)', 'rgba(37,99,235,0.35)'];
@@ -68,31 +68,31 @@ export class SelectScene implements Scene {
   private cursor: [number, number];
   private locked: [boolean, boolean] = [false, false];
   private phase: 'fighters' | 'stage' = 'fighters';
-  /** casa escolhida na grade de cenários; a última (= número de cenários) é a "aleatório" */
+  /** selected slot in the stage grid; the last one (= number of stages) is "random" */
   private stageIndex = 0;
-  /** quadros da roleta do cenário aleatório depois de confirmar; -1 = sem roleta */
+  /** frames of the random-stage roulette after confirming; -1 = no roulette */
   private stageRoll = -1;
-  /** cenário sorteado pela roleta */
+  /** stage picked by the roulette */
   private stageResult = 0;
-  /** quadros desde que o cursor de cenário mudou (entrada da prévia) */
+  /** frames since the stage cursor changed (preview entry) */
   private stageT = 99;
-  /** posição suavizada do cursor na faixa de cenários (desliza entre as casas) */
+  /** smoothed cursor position on the stage strip (slides between slots) */
   private stageCur = 0;
-  /** posição sem volta da faixa infinita (stageIndex é ela no módulo do número de casas) */
+  /** unwrapped position on the endless strip (stageIndex is it modulo the number of slots) */
   private stageGoal = 0;
-  /** lado da última troca de cenário (-1 esquerda, 1 direita): de onde chega a sombra da capa */
+  /** side of the last stage change (-1 left, 1 right): where the cover's shadow comes from */
   private stageDir = 1;
-  /** cenário que o fundo está mostrando e há quantos quadros (para o "soco" de zoom ao trocar) */
+  /** stage the background is showing and for how many frames (for the zoom "punch" on change) */
   private lastShown = -1;
   private shownT = 99;
   private cpuRoll = 0;
   private readyT = 0;
   private t = 0;
-  /** quadros que faltam do aviso "NOVO DESAFIANTE!" */
+  /** frames left of the "NOVO DESAFIANTE!" notice */
   private challenger = 0;
-  /** quadros desde que o cursor de cada lado mudou de professor (entrada da arte) */
+  /** frames since each side's cursor changed teacher (art entry) */
   private artT: [number, number] = [99, 99];
-  /** quadros desde que cada lado confirmou (clarão da arte) */
+  /** frames since each side confirmed (art flash) */
   private lockT: [number, number] = [99, 99];
 
   constructor(game: Game) {
@@ -114,8 +114,8 @@ export class SelectScene implements Scene {
     this.stageT++;
     this.shownT++;
     if (this.challenger > 0) this.challenger--;
-    // contra a CPU, o 2º jogador entra a qualquer momento apertando o START dele
-    // (o mesmo aperto não pode já confirmar o professor dele, então o quadro para aqui)
+    // against the CPU, player 2 joins any time by pressing their START
+    // (the same press can't also confirm their teacher, so the frame stops here)
     if (this.game.mode === 'cpu' && this.game.input.players[1].pressed('start')) return this.join();
     if (this.phase === 'fighters') this.updateFighters();
     else this.updateStage();
@@ -137,12 +137,12 @@ export class SelectScene implements Scene {
       }
     }
 
-    // a CPU "sorteia" um professor depois que o jogador 1 escolhe
+    // the CPU "draws" a teacher after player 1 picks
     if (mode === 'cpu' && this.locked[0] && !this.locked[1]) {
       if (this.cpuRoll === 0) this.cpuRoll = 40;
       if (--this.cpuRoll % 4 === 0) {
         this.cursor[1] = (this.cursor[1] + 1) % this.count;
-        this.artT[1] = 3; // na roleta, só um piscar curto (do zero ela nem chega a aparecer)
+        this.artT[1] = 3; // during the roulette, just a short blink (from zero it wouldn't even show)
       }
       if (this.cpuRoll <= 0) {
         const options = [...Array(this.count).keys()].filter(i => i !== this.cursor[0] || this.count === 1);
@@ -162,7 +162,7 @@ export class SelectScene implements Scene {
     }
   }
 
-  /** O 2º jogador assume o lugar da CPU: o lado direito fica livre para ele escolher. */
+  /** Player 2 takes the CPU's place: the right side is free for them to pick. */
   private join(): void {
     this.game.mode = 'versus';
     this.locked[1] = false;
@@ -187,11 +187,11 @@ export class SelectScene implements Scene {
     this.lockT[player] = 0;
     const f = this.game.content.fighters[this.cursor[player]];
     if (f.nameVoice) {
-      // o locutor fala o nome do professor, com o eco de fliperama
+      // the announcer says the teacher's name, with the arcade echo
       confirmHit();
       announce({ clip: f.nameVoice });
     } else {
-      // o som pode ser o do professor (arquivo próprio): a vibração vem de qualquer jeito
+      // the sound may be the teacher's own (custom file): the rumble happens either way
       menuFeedback('confirm');
       playSfx(f.audio, 'select', confirmHit);
     }
@@ -200,10 +200,10 @@ export class SelectScene implements Scene {
   private updateStage(): void {
     const { input, content } = this.game;
     const n = content.stages.length;
-    const slots = n + 1; // + aleatório
+    const slots = n + 1; // + random
 
     if (this.stageRoll >= 0) {
-      // roleta do aleatório: gira, desacelera, para no sorteado e vai para a luta
+      // random roulette: spins, slows down, stops on the pick and goes to the fight
       this.stageRoll++;
       if (this.stageRoll === ROLL_LAND) {
         confirmHit();
@@ -251,17 +251,17 @@ export class SelectScene implements Scene {
     this.game.goFight([f[this.cursor[0]], f[this.cursor[1]]], content.stages[stage]);
   }
 
-  /** Que cenário a roleta mostra no quadro dado: troca rápido no começo e cada vez mais devagar. */
+  /** Which stage the roulette shows on a given frame: switches fast at first and slower and slower. */
   private rollIndex(frame: number): number {
     const n = this.game.content.stages.length;
     if (frame >= ROLL_LAND) return this.stageResult;
     const steps = Math.floor(Math.sqrt(Math.max(0, frame)) * 2.6);
-    // termina exatamente no sorteado
+    // ends exactly on the pick
     const total = Math.floor(Math.sqrt(ROLL_LAND) * 2.6);
     return (((this.stageResult - (total - steps)) % n) + n) % n;
   }
 
-  /** O cenário mostrado agora: o do cursor, ou, no aleatório, um que vai passando (ou o da roleta). */
+  /** The stage shown now: the cursor's, or, on random, one passing by (or the roulette's). */
   private shownStage(): number | null {
     const n = this.game.content.stages.length;
     if (this.stageRoll >= 0) return this.rollIndex(this.stageRoll);
@@ -275,7 +275,7 @@ export class SelectScene implements Scene {
     if (this.challenger > 0) this.drawChallenger(ctx);
   }
 
-  /** Faixa "NOVO DESAFIANTE!" atravessando a tela quando o 2º jogador entra. */
+  /** "NOVO DESAFIANTE!" band crossing the screen when player 2 joins. */
   private drawChallenger(ctx: CanvasRenderingContext2D): void {
     const age = 100 - this.challenger;
     const open = Math.min(1, age / 8, this.challenger / 12);
@@ -301,8 +301,8 @@ export class SelectScene implements Scene {
     const { fighters, stages, game: info } = this.game.content;
     const both = this.locked[0] && this.locked[1];
 
-    // fundo: o palco escuro, o lado do 1P puxado para o vermelho e o do 2P para o azul, cortados na diagonal
-    // (tudo tremendo como TV de tubo)
+    // background: the dark stage, the 1P side tinted red and the 2P side blue, split diagonally
+    // (all shaking like a tube TV)
     drawShakenScene(ctx, this.t, 0, g => {
       drawStage(g, stages[0], this.t);
       g.fillStyle = 'rgba(4,3,8,0.86)';
@@ -315,7 +315,7 @@ export class SelectScene implements Scene {
         this.halfPath(g, p);
         g.fill();
       }
-      // facho de luz no meio, atrás da grade
+      // light beam in the middle, behind the grid
       const beam = g.createLinearGradient(W / 2 - 46, 0, W / 2 + 46, 0);
       beam.addColorStop(0, 'rgba(147,197,253,0)');
       beam.addColorStop(0.5, 'rgba(191,219,254,0.09)');
@@ -324,7 +324,7 @@ export class SelectScene implements Scene {
       g.fillRect(W / 2 - 46, 0, 92, H);
     });
 
-    // nome gigante e apagado atrás de cada professor, cortado na metade dele
+    // giant faded name behind each teacher, cut at their midpoint
     for (const p of [0, 1] as const) {
       const f = fighters[this.cursor[p]];
       ctx.save();
@@ -344,7 +344,7 @@ export class SelectScene implements Scene {
       ctx.restore();
     }
 
-    // arte grande, parada; o movimento fica todo na sombra colorida atrás dela
+    // large art, still; all the motion is in the colored shadow behind it
     const hasArt: [boolean, boolean] = [false, false];
     for (const p of [0, 1] as const) {
       const f = fighters[this.cursor[p]];
@@ -359,7 +359,7 @@ export class SelectScene implements Scene {
         mirror: p === 1,
         alpha: enter,
         echo: this.locked[p] ? '#facc15' : COLORS[p],
-        // ao trocar, a sombra chega de longe e assenta atrás da figura
+        // on change, the shadow arrives from afar and settles behind the figure
         echoOffset: 5 + (1 - settle) * 22,
         glow,
         sweep: this.locked[p] ? Math.min(1, lockAge / 18) : sweepT / 50,
@@ -368,7 +368,7 @@ export class SelectScene implements Scene {
         layer: p,
       });
       if (!hasArt[p]) {
-        // sem art.png: o sprite do jogo, maior
+        // no art.png: the game sprite, bigger
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.beginPath();
         ctx.ellipse(x, 236, (f.width * 1.8) / FIGHTER_SCALE, 8, 0, 0, Math.PI * 2);
@@ -381,7 +381,7 @@ export class SelectScene implements Scene {
       }
     }
 
-    // véu escuro por cima de tudo (fundo e artes); só a grade e os textos ficam por cima dele
+    // dark veil over everything (background and art); only the grid and text sit above it
     ctx.fillStyle = 'rgba(0,0,0,0.12)';
     ctx.fillRect(0, 0, W, H);
     const dark = ctx.createLinearGradient(0, 0, 0, H);
@@ -392,7 +392,7 @@ export class SelectScene implements Scene {
     dark.addColorStop(1, 'rgba(0,0,0,0.95)');
     ctx.fillStyle = dark;
     ctx.fillRect(0, 0, W, H);
-    // e mais nas bordas, por baixo do nome e das informações (redondo, sem linha dura)
+    // and more at the edges, under the name and info (round, no hard line)
     for (const p of [0, 1] as const) {
       const cx = p === 0 ? 0 : W;
       const g = ctx.createRadialGradient(cx, 204, 0, cx, 204, 160);
@@ -413,7 +413,7 @@ export class SelectScene implements Scene {
 
     this.drawGrid(ctx);
 
-    // carimbo "PRONTO!" no peito de quem confirmou
+    // "PRONTO!" stamp on the chest of whoever confirmed
     for (const p of [0, 1] as const) {
       if (!this.locked[p]) continue;
       const pop = Math.max(0, 1 - this.lockT[p] / 6);
@@ -426,7 +426,7 @@ export class SelectScene implements Scene {
       ctx.restore();
     }
 
-    // VS no meio quando os dois escolheram
+    // VS in the middle when both have picked
     if (both) {
       const pop = Math.max(0, 1 - this.readyT / 8);
       ctx.save();
@@ -438,7 +438,7 @@ export class SelectScene implements Scene {
     }
   }
 
-  /** Metade da tela de cada jogador, cortada na diagonal. */
+  /** Each player's half of the screen, split diagonally. */
   private halfPath(ctx: CanvasRenderingContext2D, p: 0 | 1): void {
     ctx.beginPath();
     if (p === 0) {
@@ -454,7 +454,7 @@ export class SelectScene implements Scene {
     }
   }
 
-  /** Nome e ficha do professor na borda de fora: etiquetas coloridas com o valor embaixo. */
+  /** Teacher's name and stats on the outer edge: colored tags with the value below. */
   private drawInfo(ctx: CanvasRenderingContext2D, p: 0 | 1): void {
     const f = this.game.content.fighters[this.cursor[p]];
     const left = p === 0;
@@ -497,15 +497,15 @@ export class SelectScene implements Scene {
     };
     if (f.instrument) row('INSTRUMENTO', f.instrument);
     if (f.heightCm) row('ALTURA', `${f.heightCm} cm`);
-    // os três especiais não cabem juntos: um de cada vez, trocando a cada 2 segundos
+    // the three specials don't fit together: one at a time, switching every 2 seconds
     const specials = [f.special.name, f.rising.name, f.rush.name];
     row('GOLPES ESPECIAIS', specials[Math.floor(this.t / 120) % specials.length]);
     bar('VIDA', f.stats.hp / 120);
     bar('VELOCIDADE', f.stats.speed / 3);
-    bar('PULO', f.stats.jump / Math.sqrt(FIGHTER_SCALE) / 9); // sem a escala da luta
+    bar('PULO', f.stats.jump / Math.sqrt(FIGHTER_SCALE) / 9); // without the fight scale
   }
 
-  /** Nome no estilo do FIGHTER do logotipo: itálico, contornos em camadas e recheio de metal com brilho. */
+  /** Name styled like the logo's FIGHTER: italic, layered outlines and a shiny metal fill. */
   private drawName(
     ctx: CanvasRenderingContext2D,
     text: string,
@@ -517,10 +517,10 @@ export class SelectScene implements Scene {
     flat?: string,
   ): void {
     const k = size / 28;
-    const dev = ctx.getTransform().a; // pixels reais por pixel de jogo (o desfoque do canvas conta em pixels reais)
+    const dev = ctx.getTransform().a; // real pixels per game pixel (canvas blur counts in real pixels)
     ctx.save();
     ctx.translate(x, y);
-    ctx.transform(1, 0, -0.2, 1, 0, 0); // itálico
+    ctx.transform(1, 0, -0.2, 1, 0, 0); // italic
     ctx.scale(k, k);
     ctx.font = `28px ${IMPACT}`;
     ctx.textAlign = align;
@@ -529,8 +529,8 @@ export class SelectScene implements Scene {
     const w = ctx.measureText(text).width;
     const x0 = align === 'left' ? 0 : align === 'right' ? -w : -w / 2;
     if (flat) {
-      // versão de uma cor só (o nome gigante do fundo), com os mesmos efeitos da sombra das artes:
-      // brilho que pulsa, cópia deslocada para trás (que chega de longe ao trocar) e faixa de luz
+      // single-color version (the giant background name), with the same effects as the art shadow:
+      // pulsing glow, copy offset behind (which arrives from afar on change) and light band
       const settle = 1 - (1 - Math.min(1, this.artT[p] / 14)) ** 3;
       const pulse = (Math.sin(this.t * 0.06 + p * 2) + 1) / 2;
       const glow = this.locked[p] ? 0.6 + Math.max(0, 1 - this.lockT[p] / 20) * 0.4 : 0.25 + pulse * 0.25;
@@ -578,7 +578,7 @@ export class SelectScene implements Scene {
     [0, 0.3, 0.5, 0.52, 1].forEach((at, i) => fill.addColorStop(at, stops[i]));
     ctx.fillStyle = fill;
     ctx.fillText(text, 0, 0);
-    // brilho que passa pelas letras
+    // highlight sweeping across the letters
     const sweep = ((this.t + p * 120) % 240) / 45;
     if (sweep < 1) {
       const gx = x0 - 20 + sweep * (w + 40);
@@ -592,7 +592,7 @@ export class SelectScene implements Scene {
     ctx.restore();
   }
 
-  /** Grade de retratos no centro, por cima das artes. */
+  /** Portrait grid in the center, over the art. */
   private drawGrid(ctx: CanvasRenderingContext2D): void {
     const { fighters, game: info } = this.game.content;
     const n = fighters.length;
@@ -610,7 +610,7 @@ export class SelectScene implements Scene {
     const cardXY = (i: number): [number, number] => slotXY(i + offset);
 
     drawSlant(ctx, x0 - 12, y0 - 6, gw + 24, gh + 12, { skew: 10, fill: 'rgba(0,0,0,0.55)' });
-    // casas vazias
+    // empty slots
     for (let s = 0; s < slots; s++) {
       if (s >= offset && s < offset + n) continue;
       const [x, y] = slotXY(s);
@@ -656,7 +656,7 @@ export class SelectScene implements Scene {
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.restore();
-      // etiqueta em cima da carta: 1P à esquerda, 2P à direita
+      // tag above the card: 1P on the left, 2P on the right
       const tag = p === 1 && this.game.mode === 'cpu' ? 'CPU' : `${p + 1}P`;
       const tx = x + CARD / 2 + (p === 0 ? -6 : 10);
       const ty = y - 8 + Math.sin(this.t * 0.15 + p * 2);
@@ -673,7 +673,7 @@ export class SelectScene implements Scene {
     const random = this.stageIndex === n;
     const landed = this.stageRoll >= ROLL_LAND;
 
-    // fundo: o cenário inteiro, com o mesmo véu escuro da escolha de professores
+    // background: the whole stage, with the same dark veil as fighter select
     if (shown !== this.lastShown) {
       this.lastShown = shown ?? -1;
       this.shownT = 0;
@@ -692,7 +692,7 @@ export class SelectScene implements Scene {
       g.fillStyle = dark;
       g.fillRect(0, 0, W, H);
     });
-    // troca de cenário: um clarão rápido com chiado de TV
+    // stage change: a quick flash with TV noise
     const blink = Math.max(0, 1 - this.stageT / 8);
     if (random && this.stageRoll < 0 && this.t % 40 < 6) this.drawStatic(ctx, 0.5 * (1 - (this.t % 40) / 6));
     if (this.stageRoll >= 0 && !landed && this.rollIndex(this.stageRoll) !== this.rollIndex(this.stageRoll - 1))
@@ -704,7 +704,7 @@ export class SelectScene implements Scene {
 
     drawMenuTitle(ctx, 'ESCOLHA O CENÁRIO', STAGE_HEAD_Y, STAGE_HEAD_SIZE);
 
-    // nome do cenário e um parágrafo com a história dele, entrando de lado a cada troca
+    // stage name and a paragraph with its story, sliding in from the side on each change
     const enter = 1 - (1 - Math.min(1, this.stageT / 10)) ** 3;
     const title = random && this.stageRoll < 0 ? '???' : stage.name.toUpperCase();
     ctx.save();
@@ -712,7 +712,7 @@ export class SelectScene implements Scene {
     this.drawName(ctx, title, W / 2 + (1 - enter) * 14, STAGE_TITLE_Y, 'center', 0, STAGE_TITLE_SIZE);
     const lore = random && !landed ? RANDOM_LORE : stage.lore;
     if (lore && !(random && this.stageRoll >= 0 && !landed)) {
-      // o texto chega um pouco depois do nome
+      // the text arrives a little after the name
       const late = 1 - (1 - Math.max(0, Math.min(1, (this.stageT - 4) / 10))) ** 3;
       ctx.globalAlpha = late;
       wrapText(ctx, lore, LORE_W, LORE_SIZE)
@@ -731,17 +731,17 @@ export class SelectScene implements Scene {
   }
 
   /**
-   * O cenário do fundo, vivo: a câmera passeia de um lado a outro e o zoom respira devagar;
-   * ao trocar de cenário, um "soco" de zoom; de tempos em tempos, um glitch digital
-   * (blocos da imagem pulam para o lado e passam faixas vermelha e ciano).
+   * The live background stage: the camera wanders side to side and the zoom breathes slowly;
+   * on stage change, a zoom "punch"; every so often, a digital glitch
+   * (image blocks jump sideways and red and cyan bands pass).
    */
   private drawLiveStage(g: CanvasRenderingContext2D, stage: LoadedStage): void {
     const t = this.t;
-    // tudo devagar: a câmera leva ~40 s para ir de um lado ao outro e voltar
+    // all slow: the camera takes ~40 s to go from one side to the other and back
     const punch = (1 - Math.min(1, this.shownT / 30)) ** 3;
     const zoom = 1.06 + Math.sin(t * 0.0035) * 0.015 + punch * 0.05;
     const camX = ((Math.sin(t * 0.0016) + 1) / 2) * cameraRange(stage);
-    // o ponto de zoom também passeia um pouco
+    // the zoom point also wanders a bit
     const fx = W / 2 + Math.sin(t * 0.0022) * 16;
     const fy = H / 2 + Math.cos(t * 0.0018) * 6;
     g.save();
@@ -755,7 +755,7 @@ export class SelectScene implements Scene {
       g.fillRect(0, 0, W, H);
     }
 
-    // glitch: ~a cada 2,5 s, 8 quadros
+    // glitch: ~every 2.5 s, 8 frames
     const cycle = Math.floor(t / 150);
     const phase = t % 150;
     if (phase >= 8) return;
@@ -785,7 +785,7 @@ export class SelectScene implements Scene {
     g.restore();
   }
 
-  /** Chiado de TV: riscos horizontais claros espalhados pela tela. */
+  /** TV noise: light horizontal streaks scattered over the screen. */
   private drawStatic(ctx: CanvasRenderingContext2D, alpha: number): void {
     ctx.save();
     for (let i = 0; i < 60; i++) {
@@ -801,24 +801,24 @@ export class SelectScene implements Scene {
   }
 
   /**
-   * Cover flow de cenários: a capa escolhida fica de frente, no meio; as outras ficam de frente, menores, dos
-   * lados e mais ao fundo, umas sobre as outras.
-   * O cursor suavizado faz as capas deslizarem ao trocar.
+   * Stage cover flow: the selected cover faces front, in the middle; the others also face front, smaller, on the
+   * sides and further back, overlapping each other.
+   * The smoothed cursor makes the covers slide on change.
    */
   private drawStageStrip(ctx: CanvasRenderingContext2D, shown: number | null): void {
     const { stages } = this.game.content;
     const n = stages.length;
     const count = n + 1;
-    // a faixa não tem fim: o cursor anda sem dar a volta e cada posição mostra a casa do módulo
+    // the strip has no end: the cursor moves without wrapping and each position shows the slot modulo
     const goal = this.stageGoal;
     this.stageCur += (goal - this.stageCur) * 0.22;
     if (Math.abs(goal - this.stageCur) < 0.001) this.stageCur = goal;
     const dev = ctx.getTransform().a;
 
-    // efeitos da capa escolhida, como os do retrato na escolha de professores:
-    // ao trocar, ela dá um pulinho e a sombra dourada chega do lado de onde veio e assenta atrás;
-    // a sombra brilha pulsando, uma faixa de luz passa de tempos em tempos e a moldura pulsa.
-    // Confirmada (a roleta), tudo fica firme e aceso, com um clarão quando para no sorteado.
+    // effects of the selected cover, like those of the portrait in fighter select:
+    // on change, it does a little hop and the gold shadow arrives from the side it came from and settles behind;
+    // the shadow glows pulsing, a light band passes every so often and the frame pulses.
+    // Once confirmed (the roulette), everything stays steady and lit, with a flash when it stops on the pick.
     const locked = this.stageRoll >= 0;
     const landed = this.stageRoll >= ROLL_LAND;
     const settle = 1 - (1 - Math.min(1, this.stageT / 14)) ** 3;
@@ -833,7 +833,7 @@ export class SelectScene implements Scene {
       flash: landed ? Math.max(0, 1 - this.stageT / 10) : 0,
     };
 
-    // de trás para a frente: as mais longe do cursor primeiro
+    // back to front: the ones furthest from the cursor first
     const base = Math.round(this.stageCur);
     const slots: number[] = [];
     for (let j = base - FLOW_REACH; j <= base + FLOW_REACH; j++) slots.push(j);
@@ -843,17 +843,17 @@ export class SelectScene implements Scene {
       if (Math.abs(d) > FLOW_REACH) continue;
       const near = Math.min(1, Math.abs(d));
       const ease = near * near * (3 - 2 * near);
-      // a do meio ganha os mesmos efeitos do retrato na escolha de professores
+      // the middle one gets the same effects as the portrait in fighter select
       const hi = j === base ? 1 - ease : 0;
       const face = this.flowFace(((j % count) + count) % count, dev, shown, ease, hi > 0 ? fx : null);
       ctx.save();
-      // as da ponta aparecem e somem aos poucos
+      // the ones at the ends fade in and out
       ctx.globalAlpha = Math.min(1, FLOW_REACH - Math.abs(d));
       this.drawFlowCard(ctx, face, d, ease, hi > 0 ? { ...fx, hi } : null);
       ctx.restore();
     }
 
-    // setas nas laterais, por cima das capas
+    // arrows on the sides, over the covers
     const bob = Math.sin(this.t * 0.15) * 1.5;
     ctx.save();
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
@@ -873,10 +873,10 @@ export class SelectScene implements Scene {
     ctx.restore();
   }
 
-  /** telas das capas, reaproveitadas de quadro em quadro */
+  /** cover canvases, reused frame to frame */
   private faces: HTMLCanvasElement[] = [];
 
-  /** Desenha a capa `i` (cenário ou aleatório) numa tela à parte. */
+  /** Draws cover `i` (stage or random) on a separate canvas. */
   private flowFace(i: number, dev: number, shown: number | null, dim: number, fx: FlowFx | null): HTMLCanvasElement {
     const { stages } = this.game.content;
     const n = stages.length;
@@ -906,7 +906,7 @@ export class SelectScene implements Scene {
     if (i < n) {
       thumb(i);
     } else {
-      // aleatório: fundo escuro e, quando escolhido, o cenário da vez passando por trás
+      // random: dark background and, when selected, the current stage passing behind
       if (i === this.stageIndex && shown !== null) {
         thumb(shown);
         g.fillStyle = 'rgba(0,0,0,0.6)';
@@ -919,14 +919,14 @@ export class SelectScene implements Scene {
       g.fillRect(0, 0, FLOW_CW, FLOW_CH);
       this.drawName(g, '?', FLOW_CW / 2, FLOW_CH / 2 + 1, 'center', 0, FLOW_CH * 0.62);
     }
-    // brilho de vidro em cima e véu nas que estão de lado
+    // glass highlight on top and veil on the side ones
     const gloss = g.createLinearGradient(0, 0, 0, FLOW_CH);
     gloss.addColorStop(0, 'rgba(255,255,255,0.16)');
     gloss.addColorStop(0.45, 'rgba(255,255,255,0)');
     g.fillStyle = gloss;
     g.fillRect(0, 0, FLOW_CW, FLOW_CH);
     if (fx && fx.sweep >= 0 && fx.sweep <= 1) {
-      // faixa de luz na diagonal, atravessando a capa
+      // diagonal light band crossing the cover
       const sx = -FLOW_CW * 0.4 + fx.sweep * FLOW_CW * 1.8;
       const band = g.createLinearGradient(sx - 26, 0, sx + 26, FLOW_CH);
       band.addColorStop(0, 'rgba(255,255,255,0)');
@@ -953,8 +953,8 @@ export class SelectScene implements Scene {
   }
 
   /**
-   * Uma capa a `d` posições do cursor: desliza para o lado e vai para o fundo (fica menor),
-   * sempre de frente, sem girar.
+   * A cover `d` positions from the cursor: slides sideways and recedes (gets smaller),
+   * always facing front, without rotating.
    */
   private drawFlowCard(
     ctx: CanvasRenderingContext2D,
@@ -965,7 +965,7 @@ export class SelectScene implements Scene {
   ): void {
     const side = Math.sign(d);
     const off = Math.abs(d) <= 1 ? d * FLOW_SIDE : side * (FLOW_SIDE + (Math.abs(d) - 1) * FLOW_STEP);
-    // cada fileira para fora vai mais para o fundo, então fica menor que a de dentro
+    // each row further out recedes more, so it's smaller than the inner one
     const depth = FLOW_DEPTH * (ease + Math.max(0, Math.abs(d) - 1) * FLOW_FARTHER);
     const s = (FLOW_EYE / (FLOW_EYE + depth)) * (1 + (fx ? fx.pop * fx.hi : 0));
     const cw = FLOW_CW * s;
@@ -973,7 +973,7 @@ export class SelectScene implements Scene {
     const x = W / 2 + off - cw / 2;
     const y = FLOW_CY - ch / 2;
     if (fx) {
-      // sombra preta atrás e um pouco abaixo, deslocada para o lado de onde a capa veio
+      // black shadow behind and a bit below, offset toward the side the cover came from
       ctx.save();
       ctx.globalAlpha *= 0.8 * fx.hi;
       ctx.shadowColor = '#000';
@@ -988,7 +988,7 @@ export class SelectScene implements Scene {
     ctx.drawImage(face, x, y, cw, ch);
     ctx.restore();
     if (fx) {
-      // moldura que pulsa em volta (firme quando confirmada)
+      // frame pulsing around it (steady once confirmed)
       const pad = 2 + fx.frame;
       ctx.save();
       ctx.globalAlpha *= fx.hi;
@@ -1001,25 +1001,25 @@ export class SelectScene implements Scene {
   }
 }
 
-/** Efeitos da capa escolhida no cover flow de cenários. */
+/** Effects of the selected cover in the stage cover flow. */
 interface FlowFx {
-  /** 0..1, quanto a capa está no meio (os efeitos somem enquanto ela sai) */
+  /** 0..1, how centered the cover is (the effects fade while it leaves) */
   hi: number;
-  /** quanto a capa cresce no pulinho da troca */
+  /** how much the cover grows in the change hop */
   pop: number;
-  /** deslocamento da sombra preta (com sinal: o lado de onde a capa veio) */
+  /** black shadow offset (signed: the side the cover came from) */
   echo: number;
-  /** 0..1, brilho da sombra */
+  /** 0..1, shadow glow */
   glow: number;
-  /** quanto a moldura se abre no pulso */
+  /** how much the frame opens on the pulse */
   frame: number;
-  /** 0..1, posição da faixa de luz; fora disso, sem faixa */
+  /** 0..1, light band position; outside that, no band */
   sweep: number;
-  /** 0..1, clarão branco por cima */
+  /** 0..1, white flash on top */
   flash: number;
 }
 
-/** Quebra o texto em linhas de até `maxW` pixels de jogo, na fonte de texto miúdo. */
+/** Wraps text into lines of up to `maxW` game pixels, in the small body font. */
 function wrapText(ctx: CanvasRenderingContext2D, text: string, maxW: number, size: number): string[] {
   const lines: string[] = [];
   let line = '';

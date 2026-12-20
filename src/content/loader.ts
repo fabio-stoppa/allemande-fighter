@@ -1,4 +1,4 @@
-// Carrega game.json, professores e cenários (no navegador).
+// Loads game.json, teachers and stages (in the browser).
 import {
   BUILD_WIDTH,
   DEFAULT_SHEET,
@@ -22,27 +22,27 @@ export interface GameInfo {
   title: string;
   subtitle: string;
   pixelArt: boolean;
-  /** música das telas de menu (título e seleção), relativa a public/ */
+  /** music for the menu screens (title and select), relative to public/ */
   music: string;
-  /** vídeo em loop no fundo do título e das opções, relativo a public/ (sem som), ex.: menu/background.mp4 */
+  /** looping video behind the title and options, relative to public/ (no sound), e.g. menu/background.mp4 */
   menuVideo: string;
 }
 
 export interface LoadedFighter extends FighterData {
   id: string;
   images: Partial<Record<ImageName, HTMLImageElement>>;
-  /** sheet.png, quando o fighter.json tem "sheet" */
+  /** sheet.png, when fighter.json has "sheet" */
   sheetImage: HTMLImageElement | null;
-  /** sons já carregados (os caminhos ficam em `sounds`) */
+  /** already-loaded sounds (the paths live in `sounds`) */
   audio: Partial<Record<SoundKey, HTMLAudioElement>>;
-  /** o som "select" (o nome do professor) já decodificado, para o locutor falar com eco */
+  /** the "select" sound (the teacher's name) already decoded, so the announcer can say it with echo */
   nameVoice: AudioBuffer | null;
 }
 
 export interface LoadedStage extends StageData {
   id: string;
   background: HTMLImageElement | null;
-  /** background.mp4: fundo animado (em loop, sem som); a imagem fica de reserva até o vídeo carregar */
+  /** background.mp4: animated background (looping, no sound); the image is the fallback until the video loads */
   backgroundVideo: HTMLVideoElement | null;
   musicAudio: HTMLAudioElement | null;
 }
@@ -53,7 +53,7 @@ export interface Content {
   menuVideo: HTMLVideoElement | null;
   fighters: LoadedFighter[];
   stages: LoadedStage[];
-  /** falas gravadas do locutor (public/announcer/announcer.json) */
+  /** recorded announcer lines (public/announcer/announcer.json) */
   announcer: AnnouncerClips;
 }
 
@@ -85,20 +85,20 @@ function loadAudio(src: string): HTMLAudioElement {
 function loadVideo(src: string): HTMLVideoElement {
   const video = document.createElement('video');
   video.src = src;
-  video.muted = true; // sem som, o navegador deixa tocar sozinho
+  video.muted = true; // without sound, the browser lets it autoplay
   video.loop = true;
   video.playsInline = true;
   video.preload = 'auto';
   return video;
 }
 
-/** Como loadVideo, mas espera saber se o arquivo existe: null se não existir ou não abrir. */
+/** Like loadVideo, but waits to know whether the file exists: null if it doesn't exist or won't open. */
 function probeVideo(src: string): Promise<HTMLVideoElement | null> {
   return new Promise(resolve => {
     const video = loadVideo(src);
     video.addEventListener('loadedmetadata', () => resolve(video), { once: true });
     video.addEventListener('error', () => resolve(null), { once: true });
-    // navegador que não responde (economia de dados etc.): segue sem o vídeo, não trava o carregamento
+    // browser that doesn't respond (data saver etc.): continue without the video, don't stall loading
     setTimeout(() => resolve(null), 8000);
   });
 }
@@ -135,7 +135,7 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
   return { ...def, id, images, sheetImage, audio, nameVoice };
 }
 
-/** heightCm e build viram spriteHeight, height e width (o que o JSON informar direto continua valendo). */
+/** heightCm and build become spriteHeight, height and width (whatever the JSON sets directly still applies). */
 function applySize(
   def: FighterData,
   raw: Record<string, unknown>,
@@ -144,7 +144,7 @@ function applySize(
 ): void {
   if (def.build && raw.width === undefined) def.width = BUILD_WIDTH[def.build];
   if (!def.heightCm) return;
-  let figure = 0.85; // sem imagem: um palpite razoável
+  let figure = 0.85; // no image: a reasonable guess
   if (def.sheet && sheetImage) {
     const list = def.sheet.frames.idle ?? 0;
     const frame = Array.isArray(list) ? (list[0] ?? 0) : list;
@@ -161,7 +161,7 @@ function applySize(
   if (raw.height === undefined) def.height = size.height;
 }
 
-/** Quanto da altura do recorte (0 a 1) é ocupado por pixels não transparentes, medido de cima até a base. */
+/** How much of the crop's height (0 to 1) is filled by non-transparent pixels, measured from the top to the base. */
 function figureFraction(img: HTMLImageElement, sx: number, sy: number, sw: number, sh: number): number | null {
   const w = Math.max(1, Math.round(sw));
   const h = Math.max(1, Math.round(sh));
@@ -192,7 +192,7 @@ async function loadStage(id: string): Promise<LoadedStage> {
   };
 }
 
-/** Falas do locutor: announcer.json diz o arquivo de cada frase. Sem a pasta, o locutor fica em silêncio. */
+/** Announcer lines: announcer.json names the file for each line. Without the folder, the announcer stays silent. */
 async function loadAnnouncer(): Promise<AnnouncerClips> {
   const base = 'announcer/';
   let list: unknown;

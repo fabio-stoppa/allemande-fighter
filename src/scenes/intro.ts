@@ -1,7 +1,7 @@
-// Abertura: "Escola de Música Allemande apresenta", depois o emblema se monta peça por peça —
-// pauta, clave de sol desenhada como uma caneta, círculo, louros, faixa — e o FIGHTER cai
-// com um tranco. Pronto, o emblema sobe um pouco e aparece o menu JOGAR / OPÇÕES
-// (← → escolhe, soco/START confirma). Durante a montagem, qualquer botão pula direto para o jogo.
+// Intro: "Escola de Música Allemande apresenta", then the emblem assembles piece by piece —
+// staff, treble clef drawn like a pen, circle, laurels, banner — and FIGHTER drops
+// with a jolt. Once done, the emblem rises a bit and the JOGAR / OPÇÕES menu appears
+// (← → picks, punch/START confirms). During assembly, any button skips straight to the game.
 import { H, W } from '../core/config.ts';
 import { PUNCHES } from '../core/types.ts';
 import { audioReady, playMusic } from '../engine/audio.ts';
@@ -17,30 +17,30 @@ const MENU: { item: TitleItem; label: string }[] = [
   { item: 'options', label: 'OPÇÕES' },
 ];
 
-// quadros (60 por segundo)
-// SLOW estica a abertura toda (1 = o ritmo original, mais rápido); os clarões e o tranco não mudam.
+// frames (60 per second)
+// SLOW stretches the whole intro (1 = the original, faster pace); the flashes and the jolt don't change.
 const SLOW = 1.4;
-/** "Escola de Música Allemande apresenta": sem efeitos, devagar, com tempo para ler. */
+/** "Escola de Música Allemande apresenta": no effects, slow, with time to read. */
 const PRESENTS = [0, 210] as const;
 const PRESENTS_FADE = 40;
-// o resto começa quando o "apresenta" já está sumindo (no ritmo antigo isso era no quadro 134)
+// the rest starts when "apresenta" is already fading (at the old pace this was frame 134)
 const SHIFT = PRESENTS[1] - 6 - Math.round(96 * SLOW);
 const at = (a: number, b: number) => [Math.round(a * SLOW) + SHIFT, Math.round(b * SLOW) + SHIFT] as const;
-const STAFF = at(96, 130); // a pauta atravessa a tela
-const CLEF = at(118, 182); // a clave se desenha
-const BADGE = at(170, 192); // o círculo abre (com clarão)
+const STAFF = at(96, 130); // the staff crosses the screen
+const CLEF = at(118, 182); // the clef draws itself
+const BADGE = at(170, 192); // the circle opens (with a flash)
 const LAUREL = at(182, 236);
 const BANNER = at(206, 232);
-const SLAM = at(244, 256); // o FIGHTER cai
-/** A partir daqui o emblema está pronto: sobe um pouco, o menu aparece e a abertura espera o START. */
+const SLAM = at(244, 256); // FIGHTER drops
+/** From here on the emblem is done: it rises a bit, the menu appears and the intro waits for START. */
 const READY = SLAM[1] + 40;
 const GLIDE = 30;
 
-/** Posição e escala do emblema: grande no meio enquanto se monta, e menor no alto quando espera o START. */
+/** Emblem position and scale: big in the middle while assembling, smaller at the top while waiting for START. */
 const BIG = { x: W / 2, y: 112, scale: 0.78 };
 const REST = { x: W / 2, y: 94, scale: 0.68 };
 
-/** Notas (MIDI) das cinco linhas da pauta de clave de sol, uma oitava abaixo: mi, sol, si, ré, fá. */
+/** Notes (MIDI) of the five lines of the treble-clef staff, an octave down: E, G, B, D, F. */
 const STAFF_CHORDS = [52, 55, 59, 62, 65];
 
 const phase = (t: number, [a, b]: readonly [number, number]) => Math.max(0, Math.min(1, (t - a) / (b - a)));
@@ -50,12 +50,12 @@ export class IntroScene implements Scene {
   private t = 0;
   private shake = 0;
   private done = false;
-  /** o som ainda está bloqueado: o primeiro aperto (ou toque) liga o som e recomeça a abertura */
+  /** sound is still blocked: the first press (or touch) turns sound on and restarts the intro */
   private soundRetry = !audioReady();
-  /** item escolhido no menu do título */
+  /** item selected in the title menu */
   private menu = 0;
 
-  /** ready: começa já pronta, com o menu (ao voltar da escolha de professor ou das opções) */
+  /** ready: starts already done, with the menu (when returning from fighter select or options) */
   constructor(game: Game, o: { ready?: boolean; focus?: TitleItem } = {}) {
     this.game = game;
     this.menu = Math.max(
@@ -66,7 +66,7 @@ export class IntroScene implements Scene {
       this.t = READY + GLIDE;
       this.soundRetry = false;
     }
-    // a música do menu entra junto com o "Allemande apresenta" e segue na tela de título
+    // the menu music comes in with "Allemande apresenta" and continues on the title screen
     playMusic(game.content.menuMusic);
   }
 
@@ -74,8 +74,8 @@ export class IntroScene implements Scene {
     if (this.done) return;
     const input = this.game.input;
     const pressed = input.anyPressed(...PUNCHES, 'start');
-    // abertura muda (som bloqueado): o primeiro aperto liga o som e recomeça, em vez de pular.
-    // depois que o emblema ficou pronto, o aperto segue normal.
+    // silent intro (sound blocked): the first press turns sound on and restarts, instead of skipping.
+    // once the emblem is done, the press works normally.
     if (this.soundRetry && this.t >= READY) this.soundRetry = false;
     if (this.soundRetry && (pressed || audioReady())) {
       this.soundRetry = false;
@@ -89,7 +89,7 @@ export class IntroScene implements Scene {
     if (t === SLAM[1]) this.shake = 14;
     if (this.shake > 0) this.shake--;
 
-    // pronto: ← → (ou ↑ ↓) escolhe no menu
+    // done: ← → (or ↑ ↓) picks in the menu
     if (t >= READY) {
       const d = input.anyPressed('left', 'up') ? -1 : input.anyPressed('right', 'down') ? 1 : 0;
       if (d) {
@@ -97,8 +97,8 @@ export class IntroScene implements Scene {
         blip();
       }
     }
-    // durante a montagem o botão pula direto para o jogo; no fim, confirma o item do menu.
-    // JOGAR vai para a escolha de professor (1 jogador; o 2º entra lá apertando o START dele)
+    // during assembly the button skips straight to the game; at the end, it confirms the menu item.
+    // JOGAR goes to fighter select (1 player; the 2nd joins there by pressing their START)
     if (pressed) {
       this.done = true;
       if (t >= READY && MENU[this.menu].item === 'options') this.game.goOptions();
@@ -106,30 +106,30 @@ export class IntroScene implements Scene {
     }
   }
 
-  /** Os sons, cada um no quadro em que a peça aparece. */
+  /** The sounds, each on the frame its piece appears. */
   private sounds(t: number): void {
     const sec = (frames: number) => frames / 60;
-    // a pauta: cada linha é um acorde de guitarra distorcida, nas notas das linhas da clave de sol
-    // (mi, sol, si, ré, fá), subindo como um riff; o último fica soando
+    // the staff: each line is a distorted guitar chord, on the notes of the treble-clef lines
+    // (E, G, B, D, F), rising like a riff; the last one keeps ringing
     STAFF_CHORDS.forEach((n, i) => {
       if (t === STAFF[0] + Math.round(i * 5 * SLOW)) stab(n, 0.17, i === STAFF_CHORDS.length - 1 ? 1.1 : 0.32);
     });
-    // a clave: tensão subindo enquanto a caneta desenha
+    // the clef: tension rising while the pen draws
     if (t === CLEF[0]) riser(sec(CLEF[1] - CLEF[0]), 0.12);
-    // o círculo abre: pancada + acorde distorcido + lâmina
+    // the circle opens: hit + distorted chord + blade
     if (t === BADGE[0]) {
       hit(0.7, true);
       stab(40, 0.18, 1.0);
       slash(0.1);
     }
-    // os louros crescendo: vento subindo pelos dois lados
+    // the laurels growing: wind rising on both sides
     if (t === LAUREL[0]) whoosh(sec(LAUREL[1] - LAUREL[0]) * 0.8, 400, 6000, 0.12);
-    // a faixa abrindo: chicotada + lâmina
+    // the banner opening: whip + blade
     if (t === BANNER[0]) {
       whoosh(0.3, 300, 4000, 0.2);
       slash(0.14);
     }
-    // tensão até o FIGHTER bater
+    // tension until FIGHTER slams
     if (t === BANNER[1]) riser(sec(SLAM[1] - BANNER[1]), 0.16);
     if (t === SLAM[0]) whoosh(0.22, 5000, 400, 0.18);
     if (t === SLAM[1]) {
@@ -137,7 +137,7 @@ export class IntroScene implements Scene {
       crash(0.2, 2.2);
       stab(40, 0.26, 2.0);
     }
-    // o brilho passando pelas letras: lâmina saindo da bainha
+    // the glint sweeping across the letters: blade leaving its sheath
     if (t === SLAM[1] + 20) slash(0.2);
     if (t === READY) whoosh(0.5, 1800, 400, 0.06);
   }
@@ -150,7 +150,7 @@ export class IntroScene implements Scene {
       ctx.translate((Math.random() - 0.5) * 8 * k, (Math.random() - 0.5) * 6 * k);
     }
 
-    // fundo: preto; o vídeo da escola aparece junto com o emblema, com um brilho vinho por cima
+    // background: black; the school's video appears along with the emblem, with a wine glow on top
     ctx.fillStyle = '#07040a';
     ctx.fillRect(-10, -10, W + 20, H + 20);
     const warm = phase(t, BADGE);
@@ -166,7 +166,7 @@ export class IntroScene implements Scene {
     this.drawPresents(ctx, t);
     this.drawStaff(ctx, t);
 
-    // o emblema
+    // the emblem
     const glide = easeOut(phase(t, [READY, READY + GLIDE]));
     const x = BIG.x + (REST.x - BIG.x) * glide;
     const y = BIG.y + (REST.y - BIG.y) * glide;
@@ -182,7 +182,7 @@ export class IntroScene implements Scene {
     };
     drawEmblem(ctx, x, y, scale, state);
 
-    // clarão do tranco
+    // flash of the jolt
     if (t >= SLAM[1] && t < SLAM[1] + 16) {
       ctx.fillStyle = `rgba(255,246,230,${0.85 * (1 - (t - SLAM[1]) / 16)})`;
       ctx.fillRect(-10, -10, W + 20, H + 20);
@@ -219,7 +219,7 @@ export class IntroScene implements Scene {
     }
   }
 
-  /** "Escola de Música Allemande / apresenta", acendendo e apagando. */
+  /** "Escola de Música Allemande / apresenta", fading in and out. */
   private drawPresents(ctx: CanvasRenderingContext2D, t: number): void {
     const [a, b] = PRESENTS;
     if (t > b) return;
@@ -233,7 +233,7 @@ export class IntroScene implements Scene {
     ctx.restore();
   }
 
-  /** Cinco linhas de pauta que atravessam a tela e somem quando o círculo abre. */
+  /** Five staff lines that cross the screen and vanish when the circle opens. */
   private drawStaff(ctx: CanvasRenderingContext2D, t: number): void {
     const p = phase(t, STAFF);
     if (p <= 0) return;
@@ -245,12 +245,12 @@ export class IntroScene implements Scene {
     const gap = 7 * BIG.scale * 1.3;
     const cy = BIG.y + 4;
     for (let i = -2; i <= 2; i++) {
-      // cada linha sai um pouquinho depois da outra
+      // each line comes out a little after the previous one
       const r = Math.max(0, reach - (i + 2) * 18);
       ctx.fillStyle = PALETTE.cream;
       ctx.globalAlpha = fade * 0.75;
       ctx.fillRect(-20, cy + i * gap - 0.5, r, 1);
-      // ponta brilhando
+      // glowing tip
       if (r > 0 && r < W + 20) {
         ctx.globalAlpha = fade;
         ctx.fillStyle = '#fff';

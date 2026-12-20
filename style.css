@@ -28,7 +28,7 @@ body {
   display: block;
 }
 
-/* ---------- Controles de toque ---------- */
+/* ---------- Touch controls ---------- */
 #touch {
   position: fixed;
   inset: 0;
@@ -100,7 +100,7 @@ body {
   height: 172px;
 }
 
-/* 3 colunas (fraco, médio, forte) x 2 fileiras (socos em cima, chutes embaixo) */
+/* 3 columns (light, medium, heavy) x 2 rows (punches on top, kicks below) */
 .actions button {
   width: 54px;
   height: 54px;
@@ -150,7 +150,7 @@ body {
   transform: skewX(-12deg) translateY(2px);
 }
 
-/* START / pausa: pequeno, embaixo no meio, entre as barras de especial */
+/* START / pause: small, bottom center, between the special bars */
 #touch .pause {
   left: 50%;
   bottom: 10px;
@@ -161,7 +161,7 @@ body {
   font-size: 10px;
 }
 
-/* Aviso para girar o celular */
+/* Prompt to rotate the phone */
 #rotate {
   display: none;
   position: fixed;

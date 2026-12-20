@@ -1,63 +1,63 @@
 #!/usr/bin/env python3
-"""Monta a sheet.png a partir de várias faixas geradas por IA (algumas poses por imagem).
+"""Builds sheet.png from several AI-generated strips (a few poses per image).
 
-Uso:
-  python3 tools/build_sheet.py public/fighters/<id>/sheet.png faixa01.png faixa02.png ... [--height 400]
+Usage:
+  python3 tools/build_sheet.py public/fighters/<id>/sheet.png strip01.png strip02.png ... [--height 400]
 
-Gerar a folha inteira (64 quadros) numa imagem só deixa cada figura pequena e sem detalhe.
-Por isso o pedido em tools/sprite-prompt.md gera faixas: em cada uma, a pose parada (idle)
-primeiro, como referência, e depois algumas poses novas, da esquerda para a direita.
+Generating the whole sheet (64 frames) in a single image leaves each figure small and without detail.
+That's why the prompt in tools/sprite-prompt.md generates strips: in each one, the idle pose
+first, as a reference, and then a few new poses, from left to right.
 
-O que o script faz:
-  1. Acha as figuras de cada faixa pelos pixels não transparentes, da esquerda para a direita
-     (pedaços soltos, como uma mecha de cabelo, vão para a figura mais próxima).
-  2. Usa a pose parada (a primeira figura) para deixar todas as faixas do mesmo tamanho:
-     a pessoa fica com --height pixels de altura parada. A pose parada da primeira faixa
-     vira o quadro 0; a das outras é descartada. (Com --no-ref, nenhuma faixa tem pose
-     parada de referência e o tamanho não é ajustado.)
-  3. Monta a grade (--cols colunas), cada quadro com o pixel mais baixo na base da célula
-     (os do ar também: o jogo sobe o lutador) e o centro do corpo no meio da célula.
+What the script does:
+  1. Finds the figures in each strip by their non-transparent pixels, from left to right
+     (loose pieces, like a lock of hair, go to the nearest figure).
+  2. Uses the idle pose (the first figure) to make all strips the same size:
+     the person ends up --height pixels tall when idle. The first strip's idle pose
+     becomes frame 0; the others' are discarded. (With --no-ref, no strip has a reference
+     idle pose and the size isn't adjusted.)
+  3. Builds the grid (--cols columns), each frame with its lowest pixel at the cell's base
+     (air frames too: the game raises the fighter) and the body's center in the middle of the cell.
 
-As faixas vão na ordem dos números no nome (strip1, strip2 ... strip10). Precisa só do Pillow.
+Strips go in the order of the numbers in their names (strip1, strip2 ... strip10). Only needs Pillow.
 
-Com --fill FOLHA_ANTIGA.png, os quadros que as faixas ainda não cobrem vêm da folha antiga
-(mesma ordem de 64 quadros), no mesmo tamanho: dá para trocar a folha aos poucos.
+With --fill OLD_SHEET.png, the frames the strips don't cover yet come from the old sheet
+(same 64-frame order), at the same size: lets you replace the sheet gradually.
 
-Com --pick ESCOLHA.txt, a ordem das faixas não importa: o arquivo diz, quadro a quadro, de
-qual faixa e figura ele vem (3.2 = faixa 3, segunda figura) ou old:N (quadro N da folha do
---fill). Serve quando a IA trocou a ordem das poses ou esqueceu a pose parada numa faixa.
-A primeira faixa precisa começar com a pose parada: ela dá a escala de todas. Uma linha
-"scale 11 1.25" aumenta só a faixa 11 (quando a IA desenhou aquela faixa menor).
+With --pick PICKS.txt, the strip order doesn't matter: the file says, frame by frame, which
+strip and figure it comes from (3.2 = strip 3, second figure) or old:N (frame N of the
+--fill sheet). Useful when the AI swapped the pose order or forgot the idle pose in a strip.
+The first strip must start with the idle pose: it sets the scale for all of them. A line
+"scale 11 1.25" enlarges only strip 11 (when the AI drew that strip smaller).
 """
 import argparse
 from collections import deque
 from PIL import Image
 
 ap = argparse.ArgumentParser()
-ap.add_argument('dst', help='onde salvar a sheet.png')
-ap.add_argument('strips', nargs='+', help='as faixas, em ordem')
+ap.add_argument('dst', help='where to save sheet.png')
+ap.add_argument('strips', nargs='+', help='the strips, in order')
 ap.add_argument('--cols', type=int, default=8)
-ap.add_argument('--height', type=int, default=400, help='altura da pose parada na folha, em pixels')
-ap.add_argument('--no-ref', action='store_true', help='as faixas não começam com a pose parada')
-ap.add_argument('--expect', type=int, default=64, help='quantos quadros a folha deve ter no fim (0 = não conferir)')
-ap.add_argument('--poses', type=int, default=4, help='poses em cada faixa, sem contar a pose parada')
-ap.add_argument('--fill', help='folha antiga (grade 8×8 na mesma ordem): os quadros que as faixas ainda não têm vêm dela')
+ap.add_argument('--height', type=int, default=400, help='height of the idle pose on the sheet, in pixels')
+ap.add_argument('--no-ref', action='store_true', help="the strips don't start with the idle pose")
+ap.add_argument('--expect', type=int, default=64, help='how many frames the sheet should have at the end (0 = do not check)')
+ap.add_argument('--poses', type=int, default=4, help='poses in each strip, not counting the idle pose')
+ap.add_argument('--fill', help="old sheet (8×8 grid in the same order): frames the strips don't have yet come from it")
 ap.add_argument('--fill-cols', type=int, default=8)
 ap.add_argument('--fill-rows', type=int, default=8)
-ap.add_argument('--pick', help='arquivo com a origem de cada quadro, em ordem: FAIXA.FIGURA (contando de 1, '
-                'a pose parada também conta) ou old:N (quadro N da folha do --fill); # comenta')
+ap.add_argument('--pick', help='file with the source of each frame, in order: STRIP.FIGURE (counting from 1, '
+                'the idle pose counts too) or old:N (frame N of the --fill sheet); # comments')
 args = ap.parse_args()
-# ordem natural: strip2 antes de strip10 (o shell ordena strip10 antes de strip2)
+# natural order: strip2 before strip10 (the shell sorts strip10 before strip2)
 import re
 args.strips.sort(key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r'(\d+)', p)])
 
 
 def figures(path, expected):
-    """As figuras da faixa, da esquerda para a direita: (recorte RGBA, centro do corpo x no recorte).
-    expected: quantas figuras a faixa deve ter; se duas estiverem grudadas, separa no ponto mais fino."""
+    """The strip's figures, left to right: (RGBA crop, body center x within the crop).
+    expected: how many figures the strip should have; if two are stuck together, splits at the thinnest point."""
     im = Image.open(path).convert('RGBA')
     W, H = im.size
-    D = max(1, round(max(W, H) / 1200))  # máscara reduzida: rápido o bastante em Python puro
+    D = max(1, round(max(W, H) / 1200))  # downscaled mask: fast enough in pure Python
     A = im.getchannel('A').load()
     mw, mh = W // D, H // D
     mask = [[any(A[x * D + i, y * D + j] > 8 for i in range(D) for j in range(D)) for x in range(mw)] for y in range(mh)]
@@ -79,10 +79,10 @@ def figures(path, expected):
                             q.append((nx, ny))
             comps.append(pix)
     if not comps:
-        raise SystemExit(f'{path}: nenhuma figura (a imagem tem fundo transparente?)')
+        raise SystemExit(f'{path}: no figures (does the image have a transparent background?)')
 
     def pieces(pix):
-        """As partes ligadas de um conjunto de pixels da máscara."""
+        """The connected parts of a set of mask pixels."""
         rest = set(pix)
         out = []
         while rest:
@@ -104,14 +104,14 @@ def figures(path, expected):
         ys = [p[1] for p in pix]
         return [min(xs), min(ys), max(xs), max(ys)]
 
-    # cada figura é uma mancha grande e ligada; pedaços pequenos (mecha de cabelo, ponta do
-    # instrumento) vão para a figura mais próxima. As figuras podem se sobrepor na horizontal
-    # (a ponta do casaco embaixo da mão esticada da vizinha), então não dá para separar por colunas.
+    # each figure is a large connected blob; small pieces (a lock of hair, the tip of the
+    # instrument) go to the nearest figure. Figures can overlap horizontally
+    # (the coat's tip under the neighbor's outstretched hand), so they can't be split by columns.
     largest = max(len(c) for c in comps)
     is_big = lambda c: len(c) >= largest * 0.15
     groups = [{'pix': list(c), 'box': bbox(c)} for c in comps if is_big(c)]
-    # figuras grudadas (o pé de uma encostando na outra): corta a mancha mais larga
-    # na coluna com menos pixels, longe das pontas
+    # stuck-together figures (one's foot touching the other): cuts the widest blob
+    # at the column with the fewest pixels, away from the ends
     while len(groups) < expected:
         g = max(groups, key=lambda g: g['box'][2] - g['box'][0])
         x0, x1 = g['box'][0], g['box'][2]
@@ -124,8 +124,8 @@ def figures(path, expected):
         cut = min(range(lo, hi + 1), key=lambda x: count[x - x0])
         left = [p for p in g['pix'] if p[0] < cut]
         right = [p for p in g['pix'] if p[0] >= cut]
-        # o corte pode deixar a ponta de uma mão do lado errado: pedaços pequenos encostados
-        # no corte voltam para a outra figura
+        # the cut can leave a hand's tip on the wrong side: small pieces touching
+        # the cut go back to the other figure
         for side, other, edge in ((left, right, cut - 1), (right, left, cut)):
             for piece in pieces(side):
                 if len(piece) < len(side) * 0.1 and any(p[0] == edge for p in piece):
@@ -134,7 +134,7 @@ def figures(path, expected):
                     other += piece
         groups.remove(g)
         groups += [{'pix': left, 'box': bbox(left)}, {'pix': right, 'box': bbox(right)}]
-        print(f'  {path}: duas figuras grudadas, separadas na coluna {cut * D}')
+        print(f'  {path}: two figures stuck together, split at column {cut * D}')
     groups.sort(key=lambda g: sum(p[0] for p in g['pix']) / len(g['pix']))
     for c in comps:
         if is_big(c):
@@ -157,7 +157,7 @@ def figures(path, expected):
                     kp[px * D + i - x0, py * D + j - y0] = 255
         crop = im.crop((x0, y0, x1, y1))
         crop.putalpha(Image.composite(crop.getchannel('A'), Image.new('L', crop.size, 0), keep))
-        # o centro do corpo: a média dos pixels (um braço ou perna esticada puxa pouco)
+        # the body's center: the average of the pixels (an outstretched arm or leg pulls only a little)
         cx = sum(p[0] for p in g['pix']) / len(g['pix']) * D + D / 2 - x0
         out.append((crop, cx))
     return out
@@ -169,7 +169,7 @@ def solid_height(img):
 
 
 def old_frames():
-    """Os quadros da folha antiga (--fill), no tamanho das faixas (pela pose parada, o quadro 0)."""
+    """The old sheet's frames (--fill), at the strips' size (by the idle pose, frame 0)."""
     old = Image.open(args.fill).convert('RGBA')
     ocw, och = old.width // args.fill_cols, old.height // args.fill_rows
     cellAt = lambda i: old.crop(((i % args.fill_cols) * ocw, (i // args.fill_cols) * och,
@@ -183,20 +183,20 @@ def old_frames():
             return None
         fig = c.crop(box)
         fig = fig.resize((max(1, round(fig.width * k)), max(1, round(fig.height * k))), Image.LANCZOS)
-        # a folha antiga tem o corpo no meio da célula
+        # the old sheet has the body in the middle of the cell
         return (fig, (ocw / 2 - box[0]) * k)
     return get, k
 
 
-frames = []  # (imagem já no tamanho final, centro do corpo x)
+frames = []  # (image already at final size, body center x)
 
 if args.pick:
-    # escolha livre: a IA nem sempre segue a ordem do pedido, nem desenha a pose parada em
-    # toda faixa. Todas as faixas usam a escala da primeira (a IA desenha as figuras do
-    # mesmo tamanho em todas), e a lista diz de onde vem cada quadro
+    # free picking: the AI doesn't always follow the requested order, nor draw the idle pose in
+    # every strip. All strips use the first one's scale (the AI draws the figures the
+    # same size in all of them), and the list says where each frame comes from
     with open(args.pick) as fh:
         text = re.sub(r'#.*', '', fh.read())
-    # "scale FAIXA FATOR": a faixa veio com a figura menor (ou maior) que as outras
+    # "scale STRIP FACTOR": the strip came with the figure smaller (or larger) than the others
     extra = {int(s): float(f) for s, f in re.findall(r'^\s*scale\s+(\d+)\s+([\d.]+)', text, re.M)}
     tokens = re.sub(r'^\s*scale\s.*$', '', text, flags=re.M).replace(',', ' ').split()
     pool, k = {}, None
@@ -207,26 +207,26 @@ if args.pick:
         ks = k * extra.get(n, 1.0)
         pool[n] = [(img.resize((max(1, round(img.width * ks)), max(1, round(img.height * ks))), Image.LANCZOS), cx * ks)
                    for img, cx in figs]
-        print(f'{path}: faixa {n}, {len(figs)} figuras')
+        print(f'{path}: strip {n}, {len(figs)} figures')
     old = old_frames()[0] if args.fill else None
     for i, t in enumerate(tokens):
         if t.startswith('old:'):
             if not old:
-                raise SystemExit(f'quadro {i}: "{t}" precisa de --fill')
+                raise SystemExit(f'frame {i}: "{t}" needs --fill')
             f = old(int(t[4:]))
         else:
             s, _, j = t.partition('.')
             try:
                 f = pool[int(s)][int(j) - 1]
             except (KeyError, IndexError, ValueError):
-                raise SystemExit(f'quadro {i}: "{t}" não existe (use FAIXA.FIGURA, contando de 1, ou old:N)')
+                raise SystemExit(f'frame {i}: "{t}" does not exist (use STRIP.FIGURE, counting from 1, or old:N)')
         if f is None:
-            raise SystemExit(f'quadro {i}: "{t}" está vazio na folha antiga')
+            raise SystemExit(f'frame {i}: "{t}" is empty on the old sheet')
         frames.append(f)
-    args.strips = []  # já usadas
+    args.strips = []  # already used
 
 for n, path in enumerate(args.strips):
-    # quantas figuras a faixa deve ter: a pose parada + até --poses poses (a última faixa pode ter menos)
+    # how many figures the strip should have: the idle pose + up to --poses poses (the last strip may have fewer)
     missing = (args.expect or 10 ** 6) - len(frames) - (0 if n == 0 else 1)
     poses = max(1, min(args.poses, missing - (0 if n > 0 or args.no_ref else 1)))
     figs = figures(path, poses + (0 if args.no_ref else 1))
@@ -235,26 +235,26 @@ for n, path in enumerate(args.strips):
         ref = figs[0][0]
         k = args.height / solid_height(ref)
         if n > 0:
-            figs = figs[1:]  # a pose parada das outras faixas só serve de medida
-    print(f'{path}: {len(figs) + (0 if args.no_ref or n == 0 else 1)} figuras, escala {k:.2f}')
+            figs = figs[1:]  # the other strips' idle pose only serves as a measure
+    print(f'{path}: {len(figs) + (0 if args.no_ref or n == 0 else 1)} figures, scale {k:.2f}')
     for img, cx in figs:
         if k != 1.0:
             img = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS)
         frames.append((img, cx * k))
 
 if args.fill and not args.pick and len(frames) < args.expect:
-    # quadros que faltam: da folha antiga, no mesmo tamanho (pela pose parada, o quadro 0)
+    # missing frames: from the old sheet, at the same size (by the idle pose, frame 0)
     get, k = old_frames()
     start = len(frames)
     for i in range(start, args.expect):
         f = get(i)
         if f:
             frames.append(f)
-    print(f'quadros {start} a {len(frames) - 1} vieram de {args.fill} (escala {k:.2f})')
+    print(f'frames {start} to {len(frames) - 1} came from {args.fill} (scale {k:.2f})')
 
 if args.expect and len(frames) != args.expect:
-    print(f'atenção: {len(frames)} quadros, mas a folha deve ter {args.expect}. Confira se cada faixa tem o número certo '
-          f'de poses (figuras grudadas contam como uma; uma figura partida ao meio conta como duas)')
+    print(f'warning: {len(frames)} frames, but the sheet should have {args.expect}. Check that each strip has the right number '
+          f'of poses (figures stuck together count as one; a figure split in half counts as two)')
 
 boxes = [f[0].getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox() or (0, 0, 1, 1) for f in frames]
 half = max(max(cx - b[0], b[2] - cx) for (img, cx), b in zip(frames, boxes))
@@ -266,10 +266,10 @@ sheet = Image.new('RGBA', (cellW * args.cols, cellH * rows))
 for i, ((img, cx), b) in enumerate(zip(frames, boxes)):
     col, row = i % args.cols, i // args.cols
     x = col * cellW + cellW / 2 - cx
-    y = row * cellH + cellH - b[3]  # o pixel mais baixo na base da célula
+    y = row * cellH + cellH - b[3]  # the lowest pixel at the cell's base
     sheet.paste(img, (round(x), round(y)), img)
 sheet.save(args.dst, optimize=True)
 mp = sheet.width * sheet.height / 1e6
-print(f'{len(frames)} quadros, células de {cellW}x{cellH}, folha {sheet.width}x{sheet.height} ({mp:.1f} megapixels), "rows": {rows}')
+print(f'{len(frames)} frames, {cellW}x{cellH} cells, sheet {sheet.width}x{sheet.height} ({mp:.1f} megapixels), "rows": {rows}')
 if mp > 16:
-    print('atenção: folha muito grande para celulares; use um --height menor')
+    print('warning: sheet too large for phones; use a smaller --height')

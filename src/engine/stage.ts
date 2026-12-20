@@ -1,7 +1,7 @@
-// Cenário. É mais largo que a tela: a câmera segue os lutadores e o fundo rola para os lados.
-// Com background.mp4, usa o vídeo (em loop); senão background.png/.jpg. Sem nenhum dos dois, desenha uma sala de ensaio
-// com as cores do stage.json: parede de tijolo, espuma acústica, letreiro neon,
-// amplificadores, bateria, chão de tábuas e holofotes coloridos.
+// Stage. It's wider than the screen: the camera follows the fighters and the background scrolls sideways.
+// With background.mp4, uses the video (looping); otherwise background.png/.jpg. With neither, draws a rehearsal room
+// with the stage.json colors: brick wall, acoustic foam, neon sign,
+// amplifiers, drum kit, plank floor and colored spotlights.
 import { H, W } from '../core/config.ts';
 import { view } from './view.ts';
 import type { LoadedStage } from '../content/loader.ts';
@@ -10,30 +10,30 @@ import { keepPlaying, videoReady } from './video.ts';
 type Ctx = CanvasRenderingContext2D;
 
 const BEAMS = ['#ff4fd8', '#4dd8ff', '#ffd43b', '#4dd8ff', '#ff4fd8'];
-/** A parede do fundo anda mais devagar que o chão (parallax), dando profundidade. */
+/** The back wall moves slower than the floor (parallax), giving depth. */
 const WALL_PARALLAX = 0.6;
 
-/** onde a parede encontra o chão */
+/** where the wall meets the floor */
 const horizon = (stage: LoadedStage) => stage.floor - 34;
 
-/** Até onde a câmera anda (0 = cenário do tamanho da tela). */
+/** How far the camera moves (0 = stage the size of the screen). */
 export const cameraRange = (stage: LoadedStage) => Math.max(0, stage.width - W);
 
-/** Posição da câmera que deixa o ponto x do cenário no meio da tela. */
+/** Camera position that puts stage point x in the middle of the screen. */
 export function cameraFor(stage: LoadedStage, x: number): number {
   return Math.min(cameraRange(stage), Math.max(0, x - W / 2));
 }
 
 const wallWidth = (stage: LoadedStage) => W + cameraRange(stage) * WALL_PARALLAX;
 
-/** Refletores espalhados pela parede inteira, um a cada ~96 px. */
+/** Spotlights spread across the whole wall, one every ~96 px. */
 function lightsX(stage: LoadedStage): number[] {
   const w = wallWidth(stage);
   const n = Math.max(5, Math.round(w / 96));
   return Array.from({ length: n }, (_, i) => Math.round(((i + 0.5) * w) / n));
 }
 
-/** quanto a cor dominante do fundo cobre a imagem (0 = nada, 1 = cor chapada) */
+/** how much the background's dominant color covers the image (0 = none, 1 = flat color) */
 const BG_TINT = 0.35;
 
 type RGB = [number, number, number];
@@ -41,8 +41,8 @@ const tints = new WeakMap<object, RGB>();
 let probe: CanvasRenderingContext2D | null = null;
 
 /**
- * A cor que mais aparece na imagem: reduz para 32×18, agrupa as cores parecidas e tira a média
- * do grupo mais pesado (cores vivas pesam mais que cinzas, para não dar um marrom apagado).
+ * The color that appears most in the image: shrinks to 32×18, groups similar colors and averages
+ * the heaviest group (vivid colors weigh more than grays, to avoid a dull brown).
  */
 function dominantColor(img: CanvasImageSource): RGB {
   if (!probe) {
@@ -74,7 +74,7 @@ function dominantColor(img: CanvasImageSource): RGB {
   return best.w ? [best.r / best.w, best.g / best.w, best.b / best.w] : [0, 0, 0];
 }
 
-/** Cobre o fundo com a cor dominante dele, medida uma vez só (num vídeo, no primeiro quadro). */
+/** Covers the background with its own dominant color, measured only once (for a video, on the first frame). */
 function drawTint(ctx: Ctx, img: CanvasImageSource): void {
   let t = tints.get(img);
   if (!t) {
@@ -87,15 +87,15 @@ function drawTint(ctx: Ctx, img: CanvasImageSource): void {
 }
 
 /**
- * @param camX quanto a câmera andou para a direita (0 até stage.width - 480).
- *             Sem ela, mostra o meio do cenário.
+ * @param camX how far the camera has moved right (0 to stage.width - 480).
+ *             Without it, shows the middle of the stage.
  */
 export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = cameraRange(stage) / 2): void {
   const range = cameraRange(stage);
   const along = range > 0 ? Math.min(1, Math.max(0, camX / range)) : 0.5;
   const video = stage.backgroundVideo;
   if (video) keepPlaying(video);
-  // o vídeo, quando já tem imagem; até lá (ou sem vídeo), a imagem parada
+  // the video, once it has a picture; until then (or with no video), the still image
   const src =
     video && videoReady(video)
       ? { img: video, iw: video.videoWidth, ih: video.videoHeight }
@@ -103,9 +103,9 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
         ? { img: stage.background, iw: stage.background.width, ih: stage.background.height }
         : null;
   if (src) {
-    // altura da imagem = altura da tela; a sobra na largura é o quanto ela rola. Se for estreita
-    // demais para o cenário inteiro (vídeo 16:9), aumenta até cobrir a largura e corta em cima
-    // (o chão fica rente à borda de baixo)
+    // image height = screen height; the extra width is how far it scrolls. If it's too narrow
+    // for the whole stage (16:9 video), scales up to cover the width and crops at the top
+    // (the floor stays flush with the bottom edge)
     const s = Math.max(H / src.ih, Math.max(W, stage.width) / src.iw);
     const w = src.iw * s;
     const h = src.ih * s;
@@ -113,7 +113,7 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
     ctx.imageSmoothingQuality = 'high';
     const x = -(w - W) * along;
     ctx.drawImage(src.img, x, H - h, w, h);
-    // fundo tingido com a própria cor dominante: fica mais uniforme e os lutadores se destacam
+    // background tinted with its own dominant color: more uniform and the fighters stand out
     drawTint(ctx, src.img);
     ctx.imageSmoothingEnabled = false;
   } else {
@@ -127,7 +127,7 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
     drawBeams(ctx, stage, t);
     ctx.restore();
   }
-  // escurece o alto da tela para a barra de vida aparecer bem
+  // darkens the top of the screen so the life bar shows up well
   const g = ctx.createLinearGradient(0, 0, 0, 48);
   g.addColorStop(0, 'rgba(0,0,0,0.5)');
   g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -135,9 +135,9 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
   ctx.fillRect(0, 0, W, 48);
 }
 
-// ---------- partes paradas (desenhadas uma vez por cenário) ----------
+// ---------- static parts (drawn once per stage) ----------
 
-// refeitas quando a escala muda (janela redimensionada), para continuarem nítidas
+// rebuilt when the scale changes (window resized), so they stay crisp
 const cache = new Map<string, { scale: number; canvas: HTMLCanvasElement }>();
 
 function cached(key: string, width: number, draw: (ctx: Ctx) => void): HTMLCanvasElement {
@@ -154,7 +154,7 @@ function cached(key: string, width: number, draw: (ctx: Ctx) => void): HTMLCanva
   return canvas;
 }
 
-/** Parede, espuma e treliça: anda devagar. */
+/** Wall, foam and truss: moves slowly. */
 function wallLayer(stage: LoadedStage): HTMLCanvasElement {
   const w = wallWidth(stage);
   return cached(stage.id + ':wall', w, ctx => {
@@ -165,7 +165,7 @@ function wallLayer(stage: LoadedStage): HTMLCanvasElement {
   });
 }
 
-/** Chão, amplificadores e bateria: anda junto com os lutadores. */
+/** Floor, amplifiers and drums: moves with the fighters. */
 function floorLayer(stage: LoadedStage): HTMLCanvasElement {
   const w = stage.width;
   return cached(stage.id + ':floor', w, ctx => {
@@ -176,7 +176,7 @@ function floorLayer(stage: LoadedStage): HTMLCanvasElement {
   });
 }
 
-/** Número "aleatório" fixo para cada posição (o desenho sai sempre igual). */
+/** Fixed "random" number for each position (the drawing always comes out the same). */
 function noise(x: number, y: number): number {
   const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
   return n - Math.floor(n);
@@ -190,7 +190,7 @@ function drawWall(ctx: Ctx, stage: LoadedStage, width: number): void {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, width, hz);
 
-  // tijolos
+  // bricks
   const bw = 24;
   const bh = 9;
   for (let row = 0, y = 22; y < hz; row++, y += bh) {
@@ -204,12 +204,12 @@ function drawWall(ctx: Ctx, stage: LoadedStage, width: number): void {
     ctx.fillRect(0, y, width, 1);
     for (let x = -offset; x < width; x += bw) ctx.fillRect(x, y, 1, bh);
   }
-  // rodapé
+  // baseboard
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.fillRect(0, hz - 6, width, 6);
 }
 
-/** Painel de espuma acústica (4 × 4 quadrados em cunha). */
+/** Acoustic foam panel (4 × 4 wedge squares). */
 function drawFoam(ctx: Ctx, x: number, y: number): void {
   const n = 4;
   const s = 19;
@@ -240,7 +240,7 @@ function drawFoam(ctx: Ctx, x: number, y: number): void {
   }
 }
 
-/** Treliça de luz no teto, com os refletores. */
+/** Lighting truss on the ceiling, with the spotlights. */
 function drawTruss(ctx: Ctx, stage: LoadedStage, width: number): void {
   const y = 8;
   ctx.fillStyle = '#3b3b45';
@@ -270,7 +270,7 @@ function drawFloor(ctx: Ctx, stage: LoadedStage, width: number): void {
   ctx.fillStyle = stage.colors.floor;
   ctx.fillRect(0, hz, width, H - hz);
 
-  // tábuas em perspectiva: linhas que fogem para um ponto acima do centro
+  // planks in perspective: lines converging on a point above the center
   const vx = width / 2;
   const vy = hz - 300;
   ctx.strokeStyle = stage.colors.floorLine;
@@ -282,12 +282,12 @@ function drawFloor(ctx: Ctx, stage: LoadedStage, width: number): void {
     ctx.lineTo(x, H);
     ctx.stroke();
   }
-  // emendas das tábuas, cada vez mais espaçadas perto da tela
+  // plank seams, spaced wider and wider near the screen
   for (let i = 1, y = hz + 3; y < H; i++, y += 2 + i * 1.6) {
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.fillRect(0, Math.round(y), width, 1);
   }
-  // brilho do verniz perto da parede
+  // varnish shine near the wall
   const g = ctx.createLinearGradient(0, hz, 0, H);
   g.addColorStop(0, 'rgba(255,220,170,0.16)');
   g.addColorStop(1, 'rgba(0,0,0,0.25)');
@@ -297,7 +297,7 @@ function drawFloor(ctx: Ctx, stage: LoadedStage, width: number): void {
   ctx.fillRect(0, hz, width, 2);
 }
 
-/** Caixa de amplificador com cabeçote (base em y). */
+/** Amplifier cabinet with head (base at y). */
 function drawAmp(ctx: Ctx, x: number, y: number): void {
   const w = 64;
   const cab = 34;
@@ -307,7 +307,7 @@ function drawAmp(ctx: Ctx, x: number, y: number): void {
     ctx.fillRect(x, top, w, cab - 1);
     ctx.fillStyle = '#26262e';
     ctx.fillRect(x + 4, top + 4, w - 8, cab - 9);
-    // tela
+    // screen
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     for (let gx = x + 4; gx < x + w - 4; gx += 3) ctx.fillRect(gx, top + 4, 1, cab - 9);
     for (let gy = top + 4; gy < top + cab - 5; gy += 3) ctx.fillRect(x + 4, gy, w - 8, 1);
@@ -325,7 +325,7 @@ function drawAmp(ctx: Ctx, x: number, y: number): void {
   }
 }
 
-/** Bateria vista de frente, no fundo do palco (base em y). */
+/** Drum kit seen from the front, at the back of the stage (base at y). */
 function drawDrums(ctx: Ctx, stage: LoadedStage, cx: number, y: number): void {
   ctx.save();
   ctx.globalAlpha = 0.85;
@@ -338,7 +338,7 @@ function drawDrums(ctx: Ctx, stage: LoadedStage, cx: number, y: number): void {
   };
   ctx.strokeStyle = stand;
   ctx.lineWidth = 1.5;
-  // pratos (estantes e discos)
+  // cymbals (stands and discs)
   for (const [x, top, w] of [
     [cx - 44, y - 64, 15],
     [cx + 46, y - 72, 18],
@@ -350,7 +350,7 @@ function drawDrums(ctx: Ctx, stage: LoadedStage, cx: number, y: number): void {
     ctx.ellipse(x, top, w, 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // surdo e caixa
+  // floor tom and snare
   ctx.fillStyle = '#1e1e24';
   ctx.fillRect(cx + 22, y - 26, 18, 26);
   ctx.fillStyle = '#ececf2';
@@ -359,14 +359,14 @@ function drawDrums(ctx: Ctx, stage: LoadedStage, cx: number, y: number): void {
   ctx.fillRect(cx - 40, y - 30, 16, 9);
   ctx.fillStyle = '#ececf2';
   ctx.fillRect(cx - 40, y - 32, 16, 3);
-  // tons
+  // toms
   for (const x of [cx - 13, cx + 13]) {
     ctx.fillStyle = '#1e1e24';
     ctx.fillRect(x - 8, y - 46, 16, 12);
     ctx.fillStyle = '#ececf2';
     ctx.fillRect(x - 8, y - 48, 16, 3);
   }
-  // bumbo
+  // kick drum
   ctx.fillStyle = '#1e1e24';
   ctx.beginPath();
   ctx.arc(cx, y - 19, 20, 0, Math.PI * 2);
@@ -387,10 +387,10 @@ function drawDrums(ctx: Ctx, stage: LoadedStage, cx: number, y: number): void {
   ctx.restore();
 }
 
-// ---------- parte que mexe ----------
+// ---------- moving part ----------
 
 function drawNeon(ctx: Ctx, stage: LoadedStage, t: number, x: number): void {
-  // de vez em quando o neon dá uma piscada
+  // every so often the neon flickers
   const flicker = t % 240 > 228 && t % 4 < 2 ? 0.35 : 1;
   const text = stage.name.toUpperCase();
   ctx.save();
@@ -432,7 +432,7 @@ function drawBeams(ctx: Ctx, stage: LoadedStage, t: number): void {
     ctx.lineTo(x + sway + 34, bottom);
     ctx.lineTo(x + sway - 34, bottom);
     ctx.fill();
-    // mancha de luz no chão
+    // pool of light on the floor
     ctx.fillStyle = hexAlpha(BEAMS[i % BEAMS.length], 0.12);
     ctx.beginPath();
     ctx.ellipse(x + sway, bottom - 2, 40, 7, 0, 0, Math.PI * 2);

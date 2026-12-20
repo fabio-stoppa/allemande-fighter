@@ -1,7 +1,7 @@
-// Filtro de TV de tubo (CRT), feito com WebGL.
-// O jogo desenha num canvas escondido; aqui esse quadro vira uma textura e passa por um shader
-// que imita um monitor de fliperama: tela curva, máscara de fósforo RGB, linhas de varredura,
-// cores borradas nas bordas, brilho que "vaza", chiado, tremidinha e uma faixa que desce devagar.
+// Tube-TV (CRT) filter, done with WebGL.
+// The game draws on a hidden canvas; here that frame becomes a texture and goes through a shader
+// that imitates an arcade monitor: curved screen, RGB phosphor mask, scanlines,
+// smeared colors at the edges, bleeding glow, noise, jitter and a band that scrolls down slowly.
 import { H, W } from '../core/config.ts';
 import { settings, updateSettings } from './settings.ts';
 
@@ -18,14 +18,14 @@ const FRAGMENT = `
 precision mediump float;
 varying vec2 v_uv;
 uniform sampler2D u_tex;
-uniform vec2 u_out;    // tamanho do canvas na tela, em pixels reais
-uniform vec2 u_game;   // tamanho do jogo, em pixels de jogo (480 x 270)
-uniform float u_time;  // segundos
-uniform float u_on;    // 0 = imagem limpa, 1 = CRT
+uniform vec2 u_out;    // canvas size on screen, in real pixels
+uniform vec2 u_game;   // game size, in game pixels (480 x 270)
+uniform float u_time;  // seconds
+uniform float u_on;    // 0 = clean image, 1 = CRT
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
-// tela curva: as bordas se dobram um pouco para trás
+// curved screen: the edges bend back a little
 vec2 curve(vec2 uv) {
   uv = uv * 2.0 - 1.0;
   vec2 off = abs(uv.yx) / vec2(7.0, 5.5);
@@ -41,17 +41,17 @@ void main() {
   vec2 uv = curve(v_uv);
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
-  vec2 px = 1.0 / u_game; // um pixel de jogo, em coordenadas da textura
+  vec2 px = 1.0 / u_game; // one game pixel, in texture coordinates
   float row = uv.y * u_game.y;
 
-  // sinal instável: as linhas balançam de leve e, de vez em quando, uma faixa dá um tranco
+  // unstable signal: the lines sway slightly and, every so often, a band jerks
   float wobble = sin(row * 0.7 + u_time * 9.0) * 0.06;
   float glitchBand = step(0.985, hash(vec2(floor(u_time * 6.0), 1.0)));
   float glitchRow = hash(vec2(floor(u_time * 6.0), 2.0)) * u_game.y;
   wobble += glitchBand * smoothstep(6.0, 0.0, abs(row - glitchRow)) * 1.6;
   uv.x += wobble * px.x;
 
-  // cores separadas, mais nas bordas (aberração cromática)
+  // separated colors, more at the edges (chromatic aberration)
   vec2 fromCenter = uv - 0.5;
   vec2 ca = fromCenter * px * 1.6 + vec2(px.x * 0.35, 0.0);
   vec3 col;
@@ -59,7 +59,7 @@ void main() {
   col.g = tap(uv).g;
   col.b = tap(uv - ca).b;
 
-  // brilho que vaza (bloom barato): média dos vizinhos, só o que é claro
+  // bleeding glow (cheap bloom): average of the neighbors, only the bright parts
   vec3 glow = vec3(0.0);
   glow += tap(uv + vec2( 1.5,  0.0) * px);
   glow += tap(uv + vec2(-1.5,  0.0) * px);
@@ -70,32 +70,32 @@ void main() {
   glow /= 6.0;
   col += max(glow - 0.45, 0.0) * 0.9;
 
-  // linhas de varredura: cada linha do jogo é um feixe; cor clara deixa o feixe mais grosso
+  // scanlines: each game line is a beam; a bright color makes the beam thicker
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   float beam = abs(fract(row) - 0.5) * 2.0;
   float width = mix(0.55, 0.9, lum);
   float scan = 1.0 - smoothstep(width - 0.35, width + 0.25, beam) * 0.55;
   col *= scan;
 
-  // máscara de fósforo (grade de abertura RGB); some quando a tela é pequena para não dar moiré
+  // phosphor mask (RGB aperture grille); disappears when the screen is small to avoid moiré
   float density = u_out.x / u_game.x;
   float maskAmount = clamp((density - 1.6) / 2.0, 0.0, 1.0) * 0.28;
   float triad = mod(gl_FragCoord.x, 3.0);
   vec3 mask = vec3(triad < 1.0 ? 1.0 : 0.6, (triad >= 1.0 && triad < 2.0) ? 1.0 : 0.6, triad >= 2.0 ? 1.0 : 0.6);
   col *= mix(vec3(1.0), mask * 1.25, maskAmount);
 
-  // faixa clara que desce devagar, chiado e tremida do brilho
+  // light band scrolling down slowly, noise and brightness flicker
   float roll = fract(uv.y * 0.6 - u_time * 0.08);
   col *= 1.0 + smoothstep(0.0, 0.08, roll) * smoothstep(0.16, 0.08, roll) * 0.045;
   col += (hash(uv * u_out + fract(u_time) * 100.0) - 0.5) * 0.055;
   col *= 1.0 + sin(u_time * 110.0) * 0.008;
 
-  // cantos escuros e borda arredondada do tubo
+  // dark corners and the tube's rounded edge
   vec2 v = uv * (1.0 - uv.yx);
   float vig = pow(clamp(v.x * v.y * 18.0, 0.0, 1.0), 0.28);
   col *= vig;
 
-  // compensa o escurecimento das linhas e da máscara
+  // compensates for the darkening from the lines and the mask
   col *= 1.28;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -104,7 +104,7 @@ function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLSha
   const s = gl.createShader(type)!;
   gl.shaderSource(s, src);
   gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'erro no shader');
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader error');
   return s;
 }
 
@@ -113,13 +113,13 @@ export class Crt {
   private readonly tex: WebGLTexture;
   private readonly u: Record<'out' | 'game' | 'time' | 'on', WebGLUniformLocation | null>;
 
-  /** Devolve null se o navegador não tiver WebGL (aí o jogo desenha direto, sem o filtro). */
+  /** Returns null if the browser has no WebGL (then the game draws directly, without the filter). */
   static create(canvas: HTMLCanvasElement): Crt | null {
     try {
       const gl = canvas.getContext('webgl', { alpha: false, antialias: false, preserveDrawingBuffer: false });
       return gl ? new Crt(gl) : null;
     } catch (err) {
-      console.warn('CRT desligado:', err);
+      console.warn('CRT disabled:', err);
       return null;
     }
   }
@@ -130,7 +130,7 @@ export class Crt {
     gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERTEX));
     gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT));
     gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'erro no shader');
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'shader error');
     gl.useProgram(prog);
 
     const buf = gl.createBuffer();
@@ -155,7 +155,7 @@ export class Crt {
     };
   }
 
-  /** ligado/desligado (tela de opções ou tecla C); lembrado entre visitas */
+  /** on/off (options screen or C key); remembered between visits */
   get enabled(): boolean {
     return settings.crt;
   }
@@ -164,7 +164,7 @@ export class Crt {
     updateSettings({ crt: !settings.crt });
   }
 
-  /** Passa o quadro do jogo (o canvas escondido) pelo filtro e mostra na tela. */
+  /** Runs the game frame (the hidden canvas) through the filter and shows it on screen. */
   render(source: HTMLCanvasElement, timeMs: number): void {
     const gl = this.gl;
     const out = gl.canvas as HTMLCanvasElement;

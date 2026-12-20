@@ -1,9 +1,9 @@
-// Vídeos de fundo (menus e cenários): tocam enquanto alguma tela os desenha e pausam sozinhos
-// quando ninguém desenha por um instante, para não gastar processamento à toa.
+// Background videos (menus and stages): play while some screen draws them and pause on their own
+// when nobody draws them for a moment, so no processing is wasted.
 
 const idle = new WeakMap<HTMLVideoElement, ReturnType<typeof setTimeout>>();
 
-/** Chame a cada quadro em que o vídeo é desenhado. */
+/** Call on every frame in which the video is drawn. */
 export function keepPlaying(video: HTMLVideoElement): void {
   if (video.paused) void video.play().catch(() => {});
   clearTimeout(idle.get(video));
@@ -13,5 +13,5 @@ export function keepPlaying(video: HTMLVideoElement): void {
   );
 }
 
-/** O vídeo já tem imagem para desenhar. */
+/** The video already has a picture to draw. */
 export const videoReady = (video: HTMLVideoElement): boolean => video.readyState >= 2;

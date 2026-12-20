@@ -1,46 +1,46 @@
-// Locutor da luta ("ROUND 1... LUTEM!").
-// Com gravação (public/announcer/ e o "select" de cada professor), toca a voz gravada passando
-// por um efeito de locutor de jogo de luta moderno: voz mais grave (tom abaixado), mono no meio,
-// encorpada e comprimida, numa reverberação grande de arena em estéreo, com um eco discreto que
-// pula de um lado para o outro (o "Nocaute!" ganha mais eco e arena). As gravações ficam "secas"
-// (tools/clean-voice.sh só limpa); o efeito é todo feito aqui, na hora.
-// Frase sem gravação fica em silêncio (o letreiro na tela continua aparecendo).
+// Fight announcer ("ROUND 1... LUTEM!").
+// With recordings (public/announcer/ and each teacher's "select"), plays the recorded voice through
+// a modern fighting-game announcer effect: deeper voice (pitch lowered), mono in the center,
+// full and compressed, in a large stereo arena reverb, with a subtle echo that
+// bounces side to side ("Nocaute!" gets more echo and arena). The recordings stay "dry"
+// (tools/clean-voice.sh only cleans them); the effect is done entirely here, on the fly.
+// A line without a recording stays silent (the on-screen banner still shows).
 import { audioContext } from './audio.ts';
 import { pitchShift } from './pitch.ts';
 import { onSettingsChange, sfxLevel } from './settings.ts';
 
-// ---------- gravações ----------
+// ---------- recordings ----------
 
-/** Volume da voz gravada (antes do volume de efeitos das opções). */
+/** Volume of the recorded voice (before the effects volume from the options). */
 const VOICE_VOLUME = 0.35;
-/** Tom da voz em semitons (negativo = mais grave; a duração não muda). */
+/** Voice pitch in semitones (negative = deeper; duration doesn't change). */
 const PITCH = -2.5;
-/** Quanto do sinal vai para o eco e para a reverberação. */
+/** How much of the signal goes to the echo and the reverb. */
 const ECHO_SEND = 0.14;
 const REVERB_SEND = 0.36;
-/** Tempo entre as repetições do eco (s) e quanto cada repetição volta (0 a 1). */
+/** Time between echo repeats (s) and how much each repeat comes back (0 to 1). */
 const ECHO_TIME = 0.16;
 const ECHO_FEEDBACK = 0.3;
-/** Duração da cauda da reverberação (s) e o pré-atraso (s; maior = sala maior). */
+/** Reverb tail length (s) and pre-delay (s; larger = bigger room). */
 const REVERB_TIME = 3;
 const PRE_DELAY = 0.045;
-/** Peso no grave da voz, em ~140 Hz (dB). */
+/** Low-end weight of the voice, at ~140 Hz (dB). */
 const WEIGHT_DB = 3;
-/** Falas grandes (o "Nocaute!"): quanto a mais vai para o eco e para a reverberação. */
+/** Big lines ("Nocaute!"): how much extra goes to the echo and the reverb. */
 const BIG_ECHO = 0.35;
 const BIG_REVERB = 0.3;
-/** Realce dos médios em ~1 kHz, voz de sistema de som (dB). */
+/** Mid boost at ~1 kHz, PA-system voice (dB). */
 const HORN_DB = 3;
-/** Reforço dos agudos acima de ~5,5 kHz (dB). */
+/** High boost above ~5.5 kHz (dB). */
 const AIR_DB = 4;
-/** Quanto do excitador (agudos saturados) entra na voz (0 = desligado). */
+/** How much of the exciter (saturated highs) goes into the voice (0 = off). */
 const EXCITER = 0.12;
-/** Pausa entre duas falas gravadas seguidas (s). */
+/** Pause between two consecutive recorded lines (s). */
 const GAP = 0.08;
 
 /**
- * Baixa e decodifica uma gravação. null se o arquivo não existir ou não for áudio.
- * Decodifica num OfflineAudioContext: funciona antes do primeiro toque (com o som ainda bloqueado).
+ * Downloads and decodes a recording. null if the file doesn't exist or isn't audio.
+ * Decodes in an OfflineAudioContext: works before the first touch (with sound still blocked).
  */
 export async function loadClip(url: string): Promise<AudioBuffer | null> {
   try {
@@ -48,7 +48,7 @@ export async function loadClip(url: string): Promise<AudioBuffer | null> {
     if (!res.ok) return null;
     const bytes = await res.arrayBuffer();
     const clip = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes);
-    // voz mais grave, já na hora de carregar (uma vez só)
+    // deeper voice, already at load time (only once)
     const low = pitchShift(clip.getChannelData(0), clip.sampleRate, PITCH);
     const shifted = new AudioBuffer({ length: low.length, sampleRate: clip.sampleRate, numberOfChannels: 1 });
     shifted.copyToChannel(low, 0);
@@ -58,7 +58,7 @@ export async function loadClip(url: string): Promise<AudioBuffer | null> {
   }
 }
 
-/** Reverberação sintética: ruído caindo de volume e ficando mais abafado; um ruído por canal, para abrir em estéreo. */
+/** Synthetic reverb: noise decaying in volume and getting duller; one noise per channel, to open up in stereo. */
 function hallImpulse(ac: AudioContext): AudioBuffer {
   const len = Math.round(ac.sampleRate * REVERB_TIME);
   const buf = ac.createBuffer(2, len, ac.sampleRate);
@@ -67,7 +67,7 @@ function hallImpulse(ac: AudioContext): AudioBuffer {
     let low = 0;
     for (let i = 0; i < len; i++) {
       const k = i / len;
-      // filtro passa-baixa de um polo, fechando com o tempo: o fim da cauda fica escuro
+      // one-pole low-pass filter, closing over time: the end of the tail goes dark
       const a = 0.55 - 0.47 * k;
       low += a * (Math.random() * 2 - 1 - low);
       d[i] = low * (1 - k) ** 3.2;
@@ -78,7 +78,7 @@ function hallImpulse(ac: AudioContext): AudioBuffer {
 
 interface Chain {
   input: AudioNode;
-  /** entradas diretas do eco e da reverberação (para as falas grandes mandarem mais) */
+  /** direct inputs of the echo and reverb (so the big lines can send more) */
   echoIn: AudioNode;
   reverbIn: AudioNode;
   master: GainNode;
@@ -89,7 +89,7 @@ onSettingsChange(() => {
   if (master) master.gain.value = VOICE_VOLUME * sfxLevel();
 });
 
-/** Monta (uma vez) o efeito de locutor. */
+/** Builds (once) the announcer effect. */
 function chain(ac: AudioContext): Chain {
   let c = chains.get(ac);
   if (c) return c;
@@ -98,7 +98,7 @@ function chain(ac: AudioContext): Chain {
   out.connect(ac.destination);
   master = out;
 
-  // voz: corta o grave, realça a presença, satura de leve e comprime forte (a voz "na cara")
+  // voice: cuts the lows, boosts presence, saturates lightly and compresses hard (the voice "in your face")
   const input = ac.createGain();
   const hp = ac.createBiquadFilter();
   hp.type = 'highpass';
@@ -127,20 +127,20 @@ function chain(ac: AudioContext): Chain {
   comp.ratio.value = 5;
   comp.attack.value = 0.003;
   comp.release.value = 0.15;
-  // brilho: prateleira de agudos (o "ar" da voz de locutor)
+  // brightness: high shelf (the "air" of the announcer voice)
   const air = ac.createBiquadFilter();
   air.type = 'highshelf';
   air.frequency.value = 5500;
   air.gain.value = AIR_DB;
-  // "corneta": um leve realce nos médios, como voz saindo do sistema de som do ginásio
+  // "horn": a slight mid boost, like a voice coming out of the gym's PA system
   const horn = ac.createBiquadFilter();
   horn.type = 'peaking';
   horn.frequency.value = 1000;
   horn.Q.value = 1.2;
   horn.gain.value = HORN_DB;
   input.connect(hp).connect(body).connect(horn).connect(presence).connect(air).connect(grit).connect(comp);
-  // excitador: os agudos saturados à parte e somados de volta bem baixinho; criam harmônicos
-  // brilhantes que deixam a voz "cortando" por cima da música, sem só aumentar o chiado
+  // exciter: the saturated highs separately and summed back very quietly; they create bright
+  // harmonics that make the voice "cut" over the music, without just raising the hiss
   const exHp = ac.createBiquadFilter();
   exHp.type = 'highpass';
   exHp.frequency.value = 3000;
@@ -155,10 +155,10 @@ function chain(ac: AudioContext): Chain {
   const exGain = ac.createGain();
   exGain.gain.value = EXCITER;
   presence.connect(exHp).connect(exDrive).connect(exGain).connect(comp);
-  // a voz seca é mono: sai igual nos dois lados (no meio)
+  // the dry voice is mono: it comes out the same on both sides (center)
   comp.connect(out);
 
-  // eco pingue-pongue: cada repetição alterna esquerda/direita e volta mais fraca e abafada
+  // ping-pong echo: each repeat alternates left/right and comes back weaker and duller
   const echoSend = ac.createGain();
   echoSend.gain.value = ECHO_SEND;
   const echoHp = ac.createBiquadFilter();
@@ -181,7 +181,7 @@ function chain(ac: AudioContext): Chain {
   right.connect(merge, 0, 1);
   merge.connect(out);
 
-  // reverberação grande de arena, em estéreo, com pré-atraso (a voz chega antes da sala)
+  // large stereo arena reverb, with pre-delay (the voice arrives before the room)
   const revSend = ac.createGain();
   revSend.gain.value = REVERB_SEND;
   const pre = ac.createDelay(0.1);
@@ -189,7 +189,7 @@ function chain(ac: AudioContext): Chain {
   const reverb = ac.createConvolver();
   reverb.buffer = hallImpulse(ac);
   comp.connect(revSend).connect(pre).connect(reverb).connect(out);
-  // o eco também reverbera um pouco (as repetições não soam "coladas" na parede)
+  // the echo also reverberates a bit (the repeats don't sound "glued" to the wall)
   const echoToRev = ac.createGain();
   echoToRev.gain.value = 0.5;
   merge.connect(echoToRev).connect(pre);
@@ -201,7 +201,7 @@ function chain(ac: AudioContext): Chain {
 
 let playing: AudioBufferSourceNode[] = [];
 
-/** Toca uma gravação no efeito de locutor daqui a `delay` s. Devolve quando ela termina (s a partir de agora). */
+/** Plays a recording through the announcer effect `delay` s from now. Returns when it ends (s from now). */
 function playClip(ac: AudioContext, clip: AudioBuffer, delay: number, big = false): number {
   const src = ac.createBufferSource();
   src.buffer = clip;
@@ -225,43 +225,43 @@ function playClip(ac: AudioContext, clip: AudioBuffer, delay: number, big = fals
   return delay + clip.duration;
 }
 
-// ---------- o locutor ----------
+// ---------- the announcer ----------
 
 export interface Call {
-  /** a gravação da frase; sem ela, a frase fica em silêncio */
+  /** the line's recording; without it, the line stays silent */
   clip?: AudioBuffer | null;
-  /** fala grande (o "Nocaute!"): mais eco e mais arena */
+  /** big line ("Nocaute!"): more echo and more arena */
   big?: boolean;
 }
 
-/** Toca as frases gravadas em sequência. A anterior termina por cima (o "Round trêês" emenda no "Lutem!", como no fliperama). */
+/** Plays the recorded lines in sequence. The previous one ends underneath ("Round threee" flows into "Lutem!", as in the arcade). */
 export function announce(...calls: Call[]): void {
   if (sfxLevel() <= 0) return;
   const ac = audioContext();
   if (!ac) return;
-  let at = 0; // quando a próxima frase começa (s a partir de agora)
+  let at = 0; // when the next line starts (s from now)
   for (const c of calls) if (c.clip) at = playClip(ac, c.clip, at, c.big) + GAP;
 }
 
-/** Cala o locutor (ao sair da luta ou pausar). */
+/** Silences the announcer (when leaving the fight or pausing). */
 export function silenceAnnouncer(): void {
   for (const s of playing) {
     try {
       s.stop();
     } catch {
-      // ainda não tinha começado
+      // hadn't started yet
     }
   }
   playing = [];
 }
 
 /**
- * "Round dois", ou "Round final!" quando quem vencer esse leva a luta. Usa a gravação
- * "round-final" (no round final) ou "round-N" se existirem.
+ * "Round dois", or "Round final!" when whoever wins this one takes the fight. Uses the recording
+ * "round-final" (on the final round) or "round-N" if they exist.
  */
 export function roundCall(round: number, final: boolean, clips: AnnouncerClips): Call {
   return { clip: (final ? clips['round-final'] : undefined) ?? clips[`round-${round}`] ?? null };
 }
 
-/** Gravações do locutor, pelo nome da frase em public/announcer/announcer.json. */
+/** Announcer recordings, by line name in public/announcer/announcer.json. */
 export type AnnouncerClips = Partial<Record<string, AudioBuffer>>;

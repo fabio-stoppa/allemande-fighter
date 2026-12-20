@@ -9,19 +9,19 @@ export interface Scene {
   draw(ctx: CanvasRenderingContext2D): void;
 }
 
-/** O que as telas podem usar. Implementado em main.ts (evita imports circulares). */
+/** What the screens can use. Implemented in main.ts (avoids circular imports). */
 export interface Game {
   readonly input: Input;
   readonly content: Content;
   readonly touch: boolean;
   mode: Mode;
-  /** Volta para a abertura já pronta (emblema, controles e o menu JOGAR / OPÇÕES). focus: o item já escolhido no menu */
+  /** Returns to the opening, already done (emblem, controls and the JOGAR / OPÇÕES menu). focus: the item already selected in the menu */
   goTitle(o?: { focus?: TitleItem }): void;
-  /** Tela de opções: filtro de TV e volumes. */
+  /** Options screen: TV filter and volumes. */
   goOptions(): void;
   goSplash(): void;
   goIntro(): void;
-  /** newGame: começa como 1 jogador contra a CPU (o 2º jogador entra apertando START) */
+  /** newGame: starts as 1 player against the CPU (player 2 joins by pressing START) */
   goSelect(o?: { newGame?: boolean }): void;
   goFight(fighters: [LoadedFighter, LoadedFighter], stage: LoadedStage): void;
 }

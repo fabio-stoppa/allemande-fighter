@@ -1,5 +1,5 @@
-// Os golpes do Street Fighter: agachar, golpes agachados e no ar, alturas da defesa,
-// rasteira, agarrão e levantar do chão.
+// Street Fighter moves: crouching, crouching and air attacks, block heights,
+// sweep, throw and getting up from the floor.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sheetFrame } from '../src/core/animation.ts';
@@ -14,8 +14,8 @@ import {
 import { validateFighter } from '../src/content/validate.ts';
 import { fighter, fightingMatch, placeClose, run, tap, types } from './helpers.ts';
 
-describe('agachar', () => {
-  it('segurando ↓ agacha, não anda e fica mais baixo', () => {
+describe('crouching', () => {
+  it('holding ↓ crouches, does not walk and is lower', () => {
     const { match, a } = fightingMatch();
     const x = a.x;
     run(match, 5, { down: true, right: true });
@@ -28,7 +28,7 @@ describe('agachar', () => {
     assert.equal(a.hurtbox().y2, a.def.height);
   });
 
-  it('golpe alto passa por cima de quem está agachado', () => {
+  it('a high attack goes over whoever is crouching', () => {
     const { match, b } = fightingMatch({ defs: [fighter({ attacks: { hp: { y: 60 } } }), fighter()] });
     placeClose(match);
     run(match, 1, { hp: true }, { down: true });
@@ -37,8 +37,8 @@ describe('agachar', () => {
   });
 });
 
-describe('golpes agachados e no ar', () => {
-  it('↓ + botão faz o golpe agachado', () => {
+describe('crouching and air attacks', () => {
+  it('↓ + button does the crouching attack', () => {
     for (const name of ['lp', 'mp', 'hp', 'lk', 'mk', 'hk'] as const) {
       const { match, a } = fightingMatch();
       run(match, 1, { down: true, [name]: true });
@@ -48,14 +48,14 @@ describe('golpes agachados e no ar', () => {
     }
   });
 
-  it('depois do golpe agachado continua agachado se ainda segura ↓', () => {
+  it('after the crouching attack stays crouched if still holding ↓', () => {
     const { match, a } = fightingMatch();
     run(match, 1, { down: true, lk: true });
     run(match, 30, { down: true });
     assert.equal(a.state, 'crouch');
   });
 
-  it('no ar, o botão faz o golpe pulando', () => {
+  it('in the air, the button does the jumping attack', () => {
     const { match, a } = fightingMatch();
     run(match, 12, { up: true });
     assert.ok(a.airborne);
@@ -64,7 +64,7 @@ describe('golpes agachados e no ar', () => {
     assert.equal(a.attack?.level, 'overhead');
   });
 
-  it('soco forte agachado derruba quem vem pulando', () => {
+  it('crouching heavy punch knocks down whoever comes jumping', () => {
     const { match, b } = fightingMatch();
     placeClose(match, 30);
     b.y = 30;
@@ -77,8 +77,8 @@ describe('golpes agachados e no ar', () => {
   });
 });
 
-describe('altura da defesa', () => {
-  it('chute agachado é baixo: em pé não defende', () => {
+describe('block height', () => {
+  it('crouching kick is low: cannot be blocked standing', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
     run(match, 1, { down: true, mk: true }, { right: true });
@@ -87,7 +87,7 @@ describe('altura da defesa', () => {
     assert.equal(b.hp, 100 - b.def.attacks.cmk.damage);
   });
 
-  it('agachado segurando para trás (↙) defende o golpe baixo', () => {
+  it('crouching while holding back (↙) blocks the low attack', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
     run(match, 1, { down: true, mk: true }, { right: true, down: true });
@@ -96,7 +96,7 @@ describe('altura da defesa', () => {
     assert.equal(b.pose, 'crouchBlock');
   });
 
-  it('golpe pulando só se defende em pé', () => {
+  it('a jumping attack can only be blocked standing', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match);
     b.controls.set({ right: true, down: true });
@@ -109,8 +109,8 @@ describe('altura da defesa', () => {
   });
 });
 
-describe('cair e levantar', () => {
-  it('a rasteira derruba; caído não apanha; depois levanta', () => {
+describe('falling and getting up', () => {
+  it('the sweep knocks down; while down cannot be hit; then gets up', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
     run(match, 1, { down: true, hk: true });
@@ -128,7 +128,7 @@ describe('cair e levantar', () => {
     assert.ok(!b.invulnerable);
   });
 
-  it('quem apanha no ar cai no chão', () => {
+  it('whoever gets hit in the air falls to the ground', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
     b.y = 20;
@@ -139,14 +139,14 @@ describe('cair e levantar', () => {
   });
 });
 
-describe('agarrão', () => {
-  /** P1 aperta soco fraco + chute fraco (segurando `hold`) e espera a mão chegar. */
+describe('throw', () => {
+  /** P1 presses light punch + light kick (holding `hold`) and waits for the hand to arrive. */
   const grab = (match: Parameters<typeof run>[0], hold: object = {}, p2: object = {}) =>
     run(match, 1, { ...hold, lp: true, lk: true }, p2).concat(run(match, THROW.startup, hold, p2));
 
-  it('soco fraco + chute fraco de perto agarra (não dá para defender)', () => {
+  it('light punch + light kick up close throws (cannot be blocked)', () => {
     const { match, a, b } = fightingMatch();
-    // bem perto: segurando para trás, B se afasta um pouco enquanto a mão chega
+    // very close: holding back, B moves away a bit while the hand arrives
     placeClose(match, 30);
     const events = grab(match, {}, { right: true });
     assert.equal(a.state, 'throw');
@@ -158,7 +158,7 @@ describe('agarrão', () => {
     assert.ok(b.x > a.x);
   });
 
-  it('dá para apertar os dois quase juntos (o segundo até 3 quadros depois)', () => {
+  it('the two can be pressed almost together (the second up to 3 frames later)', () => {
     const { match, a } = fightingMatch();
     placeClose(match);
     run(match, 1, { lp: true });
@@ -168,7 +168,7 @@ describe('agarrão', () => {
     assert.equal(a.state, 'throw');
   });
 
-  it('segurando para trás, joga o adversário para o outro lado', () => {
+  it('holding back, throws the opponent to the other side', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match);
     grab(match, { left: true });
@@ -177,7 +177,7 @@ describe('agarrão', () => {
     assert.ok(b.x < a.x);
   });
 
-  it('de longe, erra e fica aberto um tempo', () => {
+  it('from afar, whiffs and stays open for a while', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match, 90);
     grab(match);
@@ -190,7 +190,7 @@ describe('agarrão', () => {
     assert.equal(a.state, 'idle');
   });
 
-  it('não agarra quem está apanhando', () => {
+  it('does not throw whoever is getting hit', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match);
     b.setState('hit');
@@ -200,7 +200,7 @@ describe('agarrão', () => {
     assert.equal(b.state, 'hit');
   });
 
-  it('os dois agarrando juntos se soltam, sem dano', () => {
+  it('both throwing together break free, without damage', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match);
     const events = run(match, 1, { lp: true, lk: true }, { lp: true, lk: true }).concat(run(match, THROW.startup));
@@ -212,32 +212,32 @@ describe('agarrão', () => {
   });
 });
 
-describe('poses que faltam na folha', () => {
+describe('poses missing from the sheet', () => {
   const sheet = withDefaults({ frames: { idle: 0, mp: [3, 4], ko: 9, block: 6 } }, DEFAULT_SHEET);
 
-  it('golpe agachado sem quadro usa o golpe em pé, achatado', () => {
+  it('a crouching attack without a frame uses the standing one, squashed', () => {
     assert.deepEqual(sheetFrame(sheet, 'cmp', 0, 1), { frame: 4, used: 'mp', missing: false, squash: true });
     assert.equal(sheetFrame(sheet, 'crouch', 0).squash, true);
     assert.equal(sheetFrame(sheet, 'crouchBlock', 0).frame, 6);
   });
 
-  it('golpe no ar sem quadro usa o em pé, sem achatar', () => {
+  it('an air attack without a frame uses the standing one, not squashed', () => {
     assert.deepEqual(sheetFrame(sheet, 'jmp', 0, 1), { frame: 4, used: 'mp', missing: false, squash: false });
   });
 
-  it('caído sem quadro usa o do K.O.', () => {
+  it('down without a frame uses the K.O. one', () => {
     assert.equal(sheetFrame(sheet, 'knockdown', 0).frame, 9);
   });
 
-  it('com quadro próprio, usa o próprio', () => {
+  it('with its own frame, uses its own', () => {
     const own = withDefaults({ frames: { idle: 0, crouch: 7, chk: [10, 11] } }, DEFAULT_SHEET);
     assert.deepEqual(sheetFrame(own, 'chk', 0, 1), { frame: 11, used: 'chk', missing: false, squash: false });
     assert.equal(sheetFrame(own, 'crouch', 0).squash, false);
   });
 });
 
-describe('fighter.json com os golpes novos', () => {
-  it('aceita golpes agachados e no ar, com altura e derrubada', () => {
+describe('fighter.json with the new attacks', () => {
+  it('accepts crouching and air attacks, with height and knockdown', () => {
     assert.deepEqual(
       validateFighter({
         name: 'X',
@@ -247,13 +247,13 @@ describe('fighter.json com os golpes novos', () => {
     );
   });
 
-  it('acusa altura que não existe', () => {
+  it('flags a height that does not exist', () => {
     const errors = validateFighter({ name: 'X', attacks: { cmk: { level: 'baixo' } } });
     assert.equal(errors.length, 1);
     assert.match(errors[0], /level/);
   });
 
-  it('rasteira derruba e chutes agachados são baixos, por padrão', () => {
+  it('sweep knocks down and crouching kicks are low, by default', () => {
     assert.ok(fighter().attacks.chk.knockdown);
     assert.equal(fighter().attacks.clk.level, 'low');
   });

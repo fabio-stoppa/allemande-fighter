@@ -1,4 +1,4 @@
-// Os três especiais: tiro (↓ ↘ →), gancho subindo (→ ↓ ↘) e avanço girando (↓ ↙ ←).
+// The three specials: projectile (↓ ↘ →), rising uppercut (→ ↓ ↘) and spinning rush (↓ ↙ ←).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sheetFrame } from '../src/core/animation.ts';
@@ -14,7 +14,7 @@ const buffer = (...codes: Direction[]) => {
   return m;
 };
 
-/** P1 (virado para a direita) faz → ↓ ↘ + botão. */
+/** P1 (facing right) does → ↓ ↘ + button. */
 function dragonPunch(match: Match, button: 'lp' | 'mp' | 'hp' | 'special' = 'mp') {
   run(match, 2, { right: true });
   run(match, 2, { down: true });
@@ -22,7 +22,7 @@ function dragonPunch(match: Match, button: 'lp' | 'mp' | 'hp' | 'special' = 'mp'
   return run(match, 1, { down: true, right: true, [button]: true });
 }
 
-/** P1 (virado para a direita) faz ↓ ↙ ← + chute. */
+/** P1 (facing right) does ↓ ↙ ← + kick. */
 function quarterBack(match: Match, kick: 'lk' | 'mk' | 'hk' = 'mk') {
   run(match, 2, { down: true });
   run(match, 1, { down: true, left: true });
@@ -30,26 +30,26 @@ function quarterBack(match: Match, kick: 'lk' | 'mk' | 'hk' = 'mk') {
   return run(match, 1, { left: true, [kick]: true });
 }
 
-describe('comandos', () => {
-  it('→ ↓ ↘ é o gancho; ↓ ↘ → não é', () => {
+describe('commands', () => {
+  it('→ ↓ ↘ is the uppercut; ↓ ↘ → is not', () => {
     assert.ok(buffer(6, 6, 2, 2, 3).dragonPunch());
     assert.ok(!buffer(2, 3, 6).dragonPunch());
   });
 
-  it('meia-lua para frente andando não vira gancho', () => {
+  it('quarter-circle forward while walking does not become an uppercut', () => {
     assert.ok(!buffer(6, 6, 2, 3, 6).dragonPunch());
     assert.ok(buffer(6, 6, 2, 3, 6).quarterCircleForward());
   });
 
-  it('↓ ↙ ← é a meia-lua para trás (dá para pular o ↙)', () => {
+  it('↓ ↙ ← is the quarter-circle back (the ↙ can be skipped)', () => {
     assert.ok(buffer(2, 1, 4).quarterCircleBack());
     assert.ok(buffer(2, 4).quarterCircleBack());
     assert.ok(!buffer(4, 4).quarterCircleBack());
   });
 });
 
-describe('gancho subindo', () => {
-  it('sai com → ↓ ↘ + soco, sobe e avisa o nome', () => {
+describe('rising uppercut', () => {
+  it('comes out with → ↓ ↘ + punch, rises and reports the name', () => {
     const { match, a } = fightingMatch();
     const events = dragonPunch(match);
     assert.equal(a.state, 'special');
@@ -60,7 +60,7 @@ describe('gancho subindo', () => {
     assert.ok(a.airborne);
   });
 
-  it('não apanha no começo', () => {
+  it('is invincible at the start', () => {
     const { match, a } = fightingMatch();
     dragonPunch(match);
     assert.ok(a.invulnerable);
@@ -68,7 +68,7 @@ describe('gancho subindo', () => {
     assert.ok(!a.invulnerable);
   });
 
-  it('acerta subindo e derruba', () => {
+  it('hits while rising and knocks down', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
     dragonPunch(match);
@@ -77,7 +77,7 @@ describe('gancho subindo', () => {
     assert.equal(b.state, 'knockdown');
   });
 
-  it('errar deixa parado ao cair, sem poder defender', () => {
+  it('whiffing leaves you stuck on landing, unable to block', () => {
     const { match, a, b } = fightingMatch();
     dragonPunch(match);
     let landed = false;
@@ -90,7 +90,7 @@ describe('gancho subindo', () => {
     assert.equal(a.isBlocking(b.x), false);
   });
 
-  it('soco forte sobe mais que o fraco', () => {
+  it('heavy punch rises higher than light', () => {
     const peak = (button: 'lp' | 'hp') => {
       const { match, a } = fightingMatch();
       dragonPunch(match, button);
@@ -105,8 +105,8 @@ describe('gancho subindo', () => {
   });
 });
 
-describe('avanço girando', () => {
-  it('sai com ↓ ↙ ← + chute e anda para a frente', () => {
+describe('spinning rush', () => {
+  it('comes out with ↓ ↙ ← + kick and moves forward', () => {
     const { match, a } = fightingMatch();
     const x = a.x;
     quarterBack(match);
@@ -116,7 +116,7 @@ describe('avanço girando', () => {
     assert.ok(a.x > x + 20);
   });
 
-  it('acerta várias vezes e o último derruba', () => {
+  it('hits several times and the last one knocks down', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match, 40);
     quarterBack(match);
@@ -127,7 +127,7 @@ describe('avanço girando', () => {
     assert.ok(['knockdown', 'getup'].includes(b.state));
   });
 
-  it('chute forte vai mais longe que o fraco', () => {
+  it('heavy kick goes further than light', () => {
     const dist = (kick: 'lk' | 'hk') => {
       const { match, a } = fightingMatch();
       const x = a.x;
@@ -139,8 +139,8 @@ describe('avanço girando', () => {
   });
 });
 
-describe('botão ESP (toque e CPU)', () => {
-  it('sozinho solta o tiro; com ↓ o gancho; com lado o giro', () => {
+describe('ESP button (touch and CPU)', () => {
+  it('alone fires the projectile; with ↓ the uppercut; with a side the spin', () => {
     const one = (held: object) => {
       const { match, a } = fightingMatch();
       run(match, 1, { ...held, special: true });
@@ -151,7 +151,7 @@ describe('botão ESP (toque e CPU)', () => {
     assert.equal(one({ right: true }), 'rush');
   });
 
-  it('cada especial tem a sua recarga', () => {
+  it('each special has its own cooldown', () => {
     const { match, a } = fightingMatch();
     run(match, 1, { special: true });
     run(match, 40);
@@ -161,14 +161,14 @@ describe('botão ESP (toque e CPU)', () => {
   });
 });
 
-describe('desenho e fighter.json', () => {
-  it('gancho sem desenho próprio usa o soco forte agachado', () => {
+describe('drawing and fighter.json', () => {
+  it('an uppercut without its own drawing uses the crouching heavy punch', () => {
     const sheet = withDefaults({ frames: { idle: 0, chp: [5, 6, 7], hk: [8, 9] } }, DEFAULT_SHEET);
     assert.equal(sheetFrame(sheet, 'rising', 0, 1).used, 'chp');
     assert.equal(sheetFrame(sheet, 'rush', 0, 1).frame, 9);
   });
 
-  it('gancho com 3 quadros: preparo, subindo, caindo', () => {
+  it('uppercut with 3 frames: windup, rising, falling', () => {
     const sheet = withDefaults({ frames: { idle: 0, rising: [4, 5, 6] } }, DEFAULT_SHEET);
     assert.deepEqual(
       [0, 0.5, 1].map(p => sheetFrame(sheet, 'rising', 10, p).frame),
@@ -176,7 +176,7 @@ describe('desenho e fighter.json', () => {
     );
   });
 
-  it('avanço girando com 3 quadros: preparo e depois gira pelos outros dois', () => {
+  it('spinning rush with 3 frames: windup and then spins through the other two', () => {
     const sheet = withDefaults({ frames: { idle: 0, rush: [4, 5, 6] } }, DEFAULT_SHEET);
     assert.equal(sheetFrame(sheet, 'rush', 0, 0).frame, 4);
     assert.deepEqual(
@@ -185,7 +185,7 @@ describe('desenho e fighter.json', () => {
     );
   });
 
-  it('aceita rising e rush, e acusa número errado', () => {
+  it('accepts rising and rush, and flags a wrong number', () => {
     assert.deepEqual(
       validateFighter({ name: 'X', rising: { name: 'A', damage: 15 }, rush: { hits: 4, color: '#fff' } }),
       [],

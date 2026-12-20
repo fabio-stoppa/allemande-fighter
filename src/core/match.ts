@@ -1,5 +1,5 @@
-// Regras da luta: rounds, tempo, acertos, defesa, projéteis.
-// Não desenha nem toca som: avisa o que aconteceu através de `events`.
+// Fight rules: rounds, time, hits, blocking, projectiles.
+// Doesn't draw or play sound: reports what happened through `events`.
 import { AIR_TUCK, FPS, MARGIN, ROUND_TIME, ROUNDS_TO_WIN, THROW, W } from './config.ts';
 import type { Controls } from './controls.ts';
 import { Fighter, type Arena } from './fighter.ts';
@@ -34,9 +34,9 @@ export interface Projectile {
 export interface MatchOptions {
   roundTime?: number;
   roundsToWin?: number;
-  /** largura do cenário inteiro (a câmera anda por ele) */
+  /** width of the whole stage (the camera moves across it) */
   width?: number;
-  /** largura da tela: os dois lutadores nunca ficam mais longe que isso */
+  /** screen width: the two fighters are never further apart than this */
   screen?: number;
 }
 
@@ -45,15 +45,15 @@ export const KO_FRAMES = 170;
 export const WIN_POSE_FRAME = 70;
 const HITSTOP = 5;
 const BLOCK_STUN = 12;
-const CHIP = 0.15; // fração do dano que passa pela defesa
+const CHIP = 0.15; // fraction of the damage that goes through a block
 
-/** Como o golpe acerta: a altura (para a defesa) e se derruba. */
+/** How the attack hits: the height (for blocking) and whether it knocks down. */
 export interface HitInfo {
   level?: HitLevel;
   knockdown?: boolean;
 }
 
-/** Estados em que não dá para ser agarrado. */
+/** States in which you can't be thrown. */
 const UNTHROWABLE = ['hit', 'block', 'knockdown', 'getup', 'ko', 'throw', 'jump'];
 
 export class Match implements Arena {
@@ -66,18 +66,18 @@ export class Match implements Arena {
   projectiles: Projectile[] = [];
   phase: Phase = 'intro';
   phaseT = 0;
-  /** segura o relógio da fase de nocaute (a cena usa na câmera lenta: o K.O. só entra depois) */
+  /** holds the clock of the knockout phase (the scene uses it during slow motion: the K.O. only comes in after) */
   holdPhase = false;
   round = 1;
-  /** quadros restantes no relógio */
+  /** frames left on the clock */
   time = 0;
-  /** pausa curta quando um golpe acerta, para dar impacto */
+  /** short pause when an attack hits, for impact */
   hitstop = 0;
   roundWinner: Fighter | null = null;
   matchWinner: Fighter | null = null;
   roundEndReason: 'ko' | 'time' = 'ko';
   events: MatchEvent[] = [];
-  /** posição de cada um no quadro anterior (para saber quem está se afastando) */
+  /** each one's position in the previous frame (to know who is moving away) */
   private lastX: [number, number] = [0, 0];
 
   constructor(defs: [FighterData, FighterData], controls: [Controls, Controls], options: MatchOptions = {}) {
@@ -99,7 +99,7 @@ export class Match implements Arena {
 
   startRound(): void {
     const [a, b] = this.fighters;
-    // começam no meio do cenário, como nos fliperamas
+    // they start in the middle of the stage, as in the arcades
     a.reset(this.width / 2 - this.screen * 0.2);
     b.reset(this.width / 2 + this.screen * 0.2);
     this.lastX = [a.x, b.x];
@@ -112,7 +112,7 @@ export class Match implements Arena {
     this.emit({ type: 'round', round: this.round });
   }
 
-  /** Avança um quadro. Devolve os eventos que aconteceram nele. */
+  /** Advances one frame. Returns the events that happened in it. */
   step(): MatchEvent[] {
     this.events = [];
     if (!(this.holdPhase && this.phase === 'ko')) this.phaseT++;
@@ -131,7 +131,7 @@ export class Match implements Arena {
     return this.events;
   }
 
-  // ---------- Arena (chamado pelos lutadores) ----------
+  // ---------- Arena (called by the fighters) ----------
 
   attackStarted(fighter: Fighter): void {
     this.emit({ type: 'attack', fighter });
@@ -159,14 +159,14 @@ export class Match implements Arena {
   }
 
   /**
-   * A mão do agarrão chegou: agarra se estiver perto o bastante. dir: para que lado o
-   * adversário é jogado. Se os dois agarraram ao mesmo tempo, eles se soltam.
+   * The throw's hand arrived: grabs if close enough. dir: which way the
+   * opponent is thrown. If both threw at the same time, they break free.
    */
   tryThrow(attacker: Fighter, target: Fighter, dir: 1 | -1): boolean {
     const reach = (attacker.def.width + target.def.width) / 2 + THROW.range;
     if (Math.abs(target.x - attacker.x) > reach) return false;
     if (target.state === 'throw' && !target.throwHit && target.t <= THROW.startup) {
-      // os dois agarraram: se soltam e são empurrados para longe um do outro
+      // both threw: they break free and get pushed away from each other
       for (const f of [attacker, target]) {
         f.setState('block');
         f.stun = 12;
@@ -177,7 +177,7 @@ export class Match implements Arena {
       return false;
     }
     if (target.airborne || UNTHROWABLE.includes(target.state)) return false;
-    // para trás: o adversário passa por cima e cai do outro lado
+    // backward: the opponent goes over and lands on the other side
     if (dir !== attacker.facing) {
       target.x = attacker.x - attacker.facing * (attacker.def.width / 2 + 4);
     }
@@ -206,7 +206,7 @@ export class Match implements Arena {
     this.emit({ type: 'special', fighter: owner, name: special.name });
   }
 
-  // ---------- regras ----------
+  // ---------- rules ----------
 
   applyHit(
     target: Fighter,
@@ -220,7 +220,7 @@ export class Match implements Arena {
     const dir = fromX < target.x ? 1 : -1;
     if (target.isBlocking(fromX, info.level)) {
       target.hp = Math.max(1, target.hp - Math.ceil(damage * CHIP));
-      // defende agachado se estiver segurando ↙
+      // blocks low if holding ↙
       target.crouching = !!target.controls.held.down;
       target.setState('block');
       target.stun = BLOCK_STUN;
@@ -237,7 +237,7 @@ export class Match implements Arena {
     if (target.hp === 0) {
       this.knockOut(target, dir);
     } else if (target.airborne || info.knockdown) {
-      // quem apanha no ar cai; a rasteira derruba quem está no chão
+      // whoever gets hit in the air falls; the sweep knocks down whoever is on the ground
       target.knockDown(dir * Math.max(1.5, push * 0.8), target.airborne ? 3 : 2.5);
     } else {
       target.setState('hit');
@@ -266,7 +266,7 @@ export class Match implements Arena {
     }
   }
 
-  /** Impede que os dois ocupem o mesmo lugar, que saiam do cenário e que se afastem mais que a tela. */
+  /** Keeps the two from occupying the same place, leaving the stage or moving apart more than the screen. */
   private separate(): void {
     const [a, b] = this.fighters;
     this.keepOnScreen();
@@ -275,8 +275,8 @@ export class Match implements Arena {
   }
 
   /**
-   * A borda da tela funciona como parede: quem está fugindo para fora fica preso nela
-   * (o outro não é arrastado, a não ser que os dois estejam se afastando).
+   * The screen edge works as a wall: whoever is running outward gets stuck on it
+   * (the other isn't dragged, unless both are moving apart).
    */
   private keepOnScreen(): void {
     const [a, b] = this.fighters;
@@ -300,11 +300,11 @@ export class Match implements Arena {
     for (let pass = 0; pass < 2; pass++) {
       a.x = Math.min(maxX, Math.max(minX, a.x));
       b.x = Math.min(maxX, Math.max(minX, b.x));
-      // caído no chão não esbarra em ninguém
+      // lying on the floor doesn't bump into anyone
       if ([a, b].some(f => f.state === 'ko' || f.state === 'knockdown')) return;
       const minDist = (a.def.width + b.def.width) / 2;
       const dx = b.x - a.x;
-      // no ar, as pernas encolhidas não esbarram: dá para pular por cima do outro
+      // in the air, the tucked legs don't bump: you can jump over the other
       const feet = (f: typeof a) => f.y + (f.airborne ? f.def.height * AIR_TUCK : 0);
       const vertical = feet(a) < b.y + b.def.height && feet(b) < a.y + a.def.height;
       if (!vertical || Math.abs(dx) >= minDist) return;
@@ -320,14 +320,14 @@ export class Match implements Arena {
       p.x += p.vx;
       p.t++;
       const target = this.fighters.find(f => f !== p.owner)!;
-      const r = p.special.size * 0.3; // o desenho tem pontas e rastro: a área que acerta é o miolo
+      const r = p.special.size * 0.3; // the drawing has tips and a trail: the hit area is the core
       const box = { x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r };
       if (!p.dead && target.state !== 'ko' && !target.invulnerable && overlaps(box, target.hurtbox())) {
         p.dead = true;
         this.applyHit(target, p.special.damage, 2.5, p.x - p.vx * 10, p.x, p.y);
       }
     }
-    // dois projéteis de lados opostos se anulam
+    // two projectiles from opposite sides cancel each other out
     for (const p of this.projectiles) {
       for (const q of this.projectiles) {
         if (
@@ -369,7 +369,7 @@ export class Match implements Arena {
           if (this.matchWinner) {
             this.phase = 'end';
             this.phaseT = 0;
-            // fim da luta: o vencedor faz a pose de vitória de novo, do começo
+            // end of the fight: the winner plays the win pose again, from the start
             if (this.matchWinner.hp > 0) this.matchWinner.setState('win');
           } else {
             this.round++;

@@ -5,8 +5,8 @@ import { JUMP_LANDING, JUMP_SQUAT } from '../src/core/config.ts';
 import { INTRO_FRAMES, KO_FRAMES, Match } from '../src/core/match.ts';
 import { fighter, fightingMatch, placeClose, run, tap, types } from './helpers.ts';
 
-describe('início da luta', () => {
-  it('ninguém se mexe durante o "ROUND 1"', () => {
+describe('fight start', () => {
+  it('nobody moves during "ROUND 1"', () => {
     const match = new Match([fighter(), fighter()], [new Controls(), new Controls()]);
     const [a] = match.fighters;
     const startX = a.x;
@@ -15,7 +15,7 @@ describe('início da luta', () => {
     assert.equal(a.x, startX);
   });
 
-  it('libera os controles depois da introdução', () => {
+  it('enables the controls after the intro', () => {
     const { match, a } = fightingMatch();
     const startX = a.x;
     run(match, 10, { right: true });
@@ -23,15 +23,15 @@ describe('início da luta', () => {
     assert.ok(a.x > startX);
   });
 
-  it('os lutadores começam virados um para o outro', () => {
+  it('fighters start facing each other', () => {
     const { a, b } = fightingMatch();
     assert.equal(a.facing, 1);
     assert.equal(b.facing, -1);
   });
 });
 
-describe('golpes', () => {
-  it('soco de perto tira o dano configurado', () => {
+describe('attacks', () => {
+  it('a close punch deals the configured damage', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
     const events = tap(match, 0, 'mp').concat(run(match, 20));
@@ -39,7 +39,7 @@ describe('golpes', () => {
     assert.ok(types(events).includes('hit'));
   });
 
-  it('cada golpe acerta uma vez só', () => {
+  it('each attack hits only once', () => {
     const { match, b } = fightingMatch({ defs: [fighter({ attacks: { mp: { active: 10 } } }), fighter()] });
     placeClose(match);
     tap(match, 0, 'mp');
@@ -47,7 +47,7 @@ describe('golpes', () => {
     assert.equal(b.hp, 93);
   });
 
-  it('golpe de longe não acerta', () => {
+  it('an attack from afar does not hit', () => {
     const { match, b } = fightingMatch();
     placeClose(match, 120);
     tap(match, 0, 'mk');
@@ -55,16 +55,16 @@ describe('golpes', () => {
     assert.equal(b.hp, 100);
   });
 
-  it('o golpe só vale depois do "startup"', () => {
+  it('the attack only counts after the "startup"', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
     run(match, 1, { mp: true });
-    assert.equal(b.hp, 100); // ainda preparando
+    assert.equal(b.hp, 100); // still winding up
     run(match, 6);
     assert.equal(b.hp, 93);
   });
 
-  it('quem apanha fica atordoado e é empurrado', () => {
+  it('whoever gets hit is stunned and pushed back', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
     const before = b.x;
@@ -75,8 +75,8 @@ describe('golpes', () => {
   });
 });
 
-describe('seis botões', () => {
-  it('fraco é rápido e fraco, forte é lento e forte', () => {
+describe('six buttons', () => {
+  it('light is fast and weak, heavy is slow and strong', () => {
     const { a } = fightingMatch();
     const { lp, mp, hp, lk, mk, hk } = a.def.attacks;
     assert.ok(lp.startup < mp.startup && mp.startup < hp.startup);
@@ -84,7 +84,7 @@ describe('seis botões', () => {
     assert.ok(lk.reach < mk.reach && mk.reach < hk.reach);
   });
 
-  it('cada botão faz o seu golpe e tira o seu dano', () => {
+  it('each button does its own attack and deals its own damage', () => {
     for (const name of ['lp', 'mp', 'hp', 'lk', 'mk', 'hk'] as const) {
       const { match, a, b } = fightingMatch();
       placeClose(match);
@@ -96,7 +96,7 @@ describe('seis botões', () => {
     }
   });
 
-  it('o soco forte acerta de mais longe que o fraco', () => {
+  it('the heavy punch reaches further than the light one', () => {
     const reachOf = (name: 'lp' | 'hp') => {
       const { match, b } = fightingMatch();
       placeClose(match, 52);
@@ -108,13 +108,13 @@ describe('seis botões', () => {
     assert.equal(reachOf('hp'), true);
   });
 
-  it('apertando dois juntos, sai o mais forte', () => {
+  it('pressing two together, the stronger one comes out', () => {
     const { match, a } = fightingMatch();
     run(match, 1, { lp: true, hk: true });
     assert.equal(a.attackName, 'hk');
   });
 
-  it('fighter.json antigo com "punch" e "kick" vira os seis golpes', () => {
+  it('an old fighter.json with "punch" and "kick" becomes the six attacks', () => {
     const f = fighter({ attacks: { punch: { damage: 10, reach: 40 }, kick: { damage: 20 } } });
     assert.equal(f.attacks.mp.damage, 10);
     assert.equal(f.attacks.mp.reach, 40);
@@ -125,20 +125,20 @@ describe('seis botões', () => {
   });
 });
 
-describe('defesa', () => {
-  it('segurar para trás defende e só passa um pouco de dano', () => {
+describe('blocking', () => {
+  it('holding back blocks and lets only a little damage through', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
-    // B está à direita, então "para trás" é a seta para a direita
+    // B is on the right, so "back" is the right arrow
     run(match, 1, { mk: true }, { right: true });
     const events = run(match, 12, {}, { right: true });
     assert.equal(b.state, 'block');
-    assert.ok(b.hp >= 98 && b.hp < 100, `hp ficou ${b.hp}`);
+    assert.ok(b.hp >= 98 && b.hp < 100, `hp is ${b.hp}`);
     assert.ok(types(events).includes('block'));
     assert.ok(!types(events).includes('hit'));
   });
 
-  it('defender nunca derruba', () => {
+  it('blocking never knocks down', () => {
     const { match, b } = fightingMatch();
     b.hp = 1;
     placeClose(match);
@@ -148,7 +148,7 @@ describe('defesa', () => {
     assert.equal(match.phase, 'fight');
   });
 
-  it('não dá para defender no ar', () => {
+  it('cannot block in the air', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
     b.y = 10;
@@ -158,8 +158,8 @@ describe('defesa', () => {
   });
 });
 
-describe('golpe especial', () => {
-  it('solta um projétil que atravessa a tela e acerta', () => {
+describe('special move', () => {
+  it('fires a projectile that crosses the screen and hits', () => {
     const { match, b } = fightingMatch();
     const events = tap(match, 0, 'special').concat(run(match, 120));
     assert.ok(types(events).includes('special'));
@@ -167,7 +167,7 @@ describe('golpe especial', () => {
     assert.equal(match.projectiles.length, 0);
   });
 
-  it('sai também com ↓ ↘ → + soco', () => {
+  it('also comes out with ↓ ↘ → + punch', () => {
     const { match, a } = fightingMatch();
     run(match, 2, { down: true });
     run(match, 2, { down: true, right: true });
@@ -176,7 +176,7 @@ describe('golpe especial', () => {
     assert.equal(a.state, 'special');
   });
 
-  it('soco forte solta o especial mais rápido que o fraco', () => {
+  it('heavy punch fires the special faster than light', () => {
     const speed = (punch: 'lp' | 'hp') => {
       const { match } = fightingMatch();
       run(match, 2, { down: true });
@@ -189,7 +189,7 @@ describe('golpe especial', () => {
     assert.ok(speed('hp') > speed('lp'));
   });
 
-  it('tem tempo de recarga', () => {
+  it('has a cooldown', () => {
     const { match, a } = fightingMatch();
     tap(match, 0, 'special');
     run(match, 40);
@@ -199,7 +199,7 @@ describe('golpe especial', () => {
     assert.ok(a.cooldown > 0);
   });
 
-  it('dois projéteis de frente se anulam', () => {
+  it('two projectiles head-on cancel each other out', () => {
     const { match, a, b } = fightingMatch();
     run(match, 1, { special: true }, { special: true });
     const events = run(match, 80);
@@ -209,21 +209,21 @@ describe('golpe especial', () => {
   });
 });
 
-describe('movimento', () => {
-  it('não deixa um lutador atravessar o outro', () => {
+describe('movement', () => {
+  it('does not let a fighter pass through the other', () => {
     const { match, a, b } = fightingMatch();
     run(match, 200, { right: true }, { left: true });
-    assert.ok(b.x - a.x >= a.def.width - 0.01, `distância ${b.x - a.x}`);
+    assert.ok(b.x - a.x >= a.def.width - 0.01, `distance ${b.x - a.x}`);
   });
 
-  it('num cenário largo, os dois nunca ficam mais longe que a tela', () => {
+  it('on a wide stage, the two are never further apart than the screen', () => {
     const { match, a, b } = fightingMatch({ width: 800, screen: 480 });
     run(match, 400, { left: true }, { right: true });
-    assert.ok(b.x - a.x <= 480 - 40 + 0.01, `distância ${b.x - a.x}`);
+    assert.ok(b.x - a.x <= 480 - 40 + 0.01, `distance ${b.x - a.x}`);
     assert.ok(a.x >= 20 && b.x <= 780);
   });
 
-  it('a borda da tela segura quem foge, sem arrastar quem está parado', () => {
+  it('the screen edge holds whoever runs away, without dragging whoever stands still', () => {
     const { match, a, b } = fightingMatch({ width: 800, screen: 480 });
     const bx = b.x;
     run(match, 400, { left: true });
@@ -231,18 +231,18 @@ describe('movimento', () => {
     assert.ok(b.x - a.x <= 440 + 0.01);
   });
 
-  it('começa no meio do cenário', () => {
+  it('starts in the middle of the stage', () => {
     const { a, b } = fightingMatch({ width: 800, screen: 480 });
     assert.equal((a.x + b.x) / 2, 400);
   });
 
-  it('não deixa sair da tela', () => {
+  it('does not let anyone leave the screen', () => {
     const { match, a } = fightingMatch();
     run(match, 300, { left: true });
     assert.ok(a.x >= 20);
   });
 
-  it('pulando para a frente, passa por cima do outro e cai do outro lado', () => {
+  it('jumping forward, goes over the other and lands on the other side', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match, 40);
     run(match, 1, { up: true, right: true });
@@ -252,14 +252,14 @@ describe('movimento', () => {
     assert.ok(a.x - b.x >= (a.def.width + b.def.width) / 2 - 0.01);
   });
 
-  it('no chão, continua sem atravessar quem está parado', () => {
+  it('on the ground, still does not pass through whoever stands still', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match, 40);
     run(match, 120, { right: true });
     assert.ok(a.x < b.x);
   });
 
-  it('agacha uns quadros antes de sair do chão', () => {
+  it('crouches a few frames before leaving the ground', () => {
     const { match, a } = fightingMatch();
     run(match, 1, { up: true });
     run(match, JUMP_SQUAT - 2);
@@ -269,7 +269,7 @@ describe('movimento', () => {
     assert.ok(a.y > 0);
   });
 
-  it('ao cair, fica uns quadros parado antes de poder andar', () => {
+  it('on landing, stays still a few frames before walking', () => {
     const { match, a } = fightingMatch();
     run(match, 1, { up: true });
     while (a.y > 0 || a.state === 'jump') run(match, 1);
@@ -280,7 +280,7 @@ describe('movimento', () => {
     assert.ok(a.x < x);
   });
 
-  it('pula e volta para o chão', () => {
+  it('jumps and comes back to the ground', () => {
     const { match, a } = fightingMatch();
     run(match, 1, { up: true });
     run(match, 5);
@@ -292,7 +292,7 @@ describe('movimento', () => {
 });
 
 describe('rounds', () => {
-  it('K.O. encerra o round e conta vitória', () => {
+  it('K.O. ends the round and counts a win', () => {
     const { match, a, b } = fightingMatch();
     b.hp = 5;
     placeClose(match);
@@ -304,7 +304,7 @@ describe('rounds', () => {
     assert.equal(match.roundEndReason, 'ko');
   });
 
-  it('o próximo round recomeça com a vida cheia', () => {
+  it('the next round restarts with full life', () => {
     const { match, b } = fightingMatch();
     b.hp = 5;
     placeClose(match);
@@ -315,7 +315,7 @@ describe('rounds', () => {
     assert.equal(b.hp, b.maxHp);
   });
 
-  it('quem ganha 2 rounds ganha a luta', () => {
+  it('whoever wins 2 rounds wins the fight', () => {
     const { match, a, b } = fightingMatch();
     for (let round = 0; round < 2; round++) {
       if (match.phase === 'intro') run(match, INTRO_FRAMES);
@@ -328,7 +328,7 @@ describe('rounds', () => {
     assert.equal(match.matchWinner, a);
   });
 
-  it('quando o tempo acaba, vence quem tem mais vida', () => {
+  it('when time runs out, whoever has more life wins', () => {
     const { match, b } = fightingMatch({ roundTime: 1 });
     match.fighters[0].hp = 40;
     const events = run(match, 61);
@@ -338,7 +338,7 @@ describe('rounds', () => {
     assert.ok(types(events).includes('roundOver'));
   });
 
-  it('tempo acabando com vida igual é empate', () => {
+  it('time running out with equal life is a draw', () => {
     const { match, a, b } = fightingMatch({ roundTime: 1 });
     run(match, 61);
     assert.equal(match.roundWinner, null);

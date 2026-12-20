@@ -23,8 +23,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # Depois de rodar `npm install` no seu PC e commitar o package-lock.json,
-      # troque a linha abaixo por `npm ci` (mais rápido e reprodutível).
+      # After running `npm install` on your machine and committing package-lock.json,
+      # replace the line below with `npm ci` (faster and reproducible).
       - run: npm install
       - run: npm run typecheck
       - run: npm run lint

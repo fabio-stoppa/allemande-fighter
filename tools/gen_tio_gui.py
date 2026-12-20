@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""Gera a folha de sprites pixel art do Tio Gui (estilo Matrix / cyberpunk).
+"""Generates Tio Gui's pixel-art sprite sheet (Matrix / cyberpunk style).
 
-Uso:  python3 tools/gen_tio_gui.py
-Saída: public/fighters/tio-gui/{sheet.png, portrait.png, projectile.png}
+Usage:  python3 tools/gen_tio_gui.py
+Output: public/fighters/tio-gui/{sheet.png, portrait.png, projectile.png}
 
-ATENÇÃO: este é o Tio Gui antigo, desenhado por código. A folha atual veio de uma
-imagem pronta (arrumada com tools/repack_sheet.py). Rodar este script SOBRESCREVE
-a sheet.png e a portrait.png atuais.
+WARNING: this is the old Tio Gui, drawn by code. The current sheet came from a
+ready-made image (cleaned up with tools/repack_sheet.py). Running this script OVERWRITES
+the current sheet.png and portrait.png.
 
-Cada pose é um "esqueleto" (quadril, peito, cotovelos, mãos, joelhos, tornozelos).
-Cada parte do corpo é uma forma arredondada (cápsula, elipse ou polígono) com uma
-"normal" por pixel: a luz vem de cima e da frente, e a cor sai de uma rampa de 5 tons.
-A cabeça também é montada com formas (cabelo preso cacheado, barba, brinco, óculos vermelhos).
+Each pose is a "skeleton" (hip, chest, elbows, hands, knees, ankles).
+Each body part is a rounded shape (capsule, ellipse or polygon) with a
+per-pixel "normal": light comes from above and the front, and the color comes from a 5-tone ramp.
+The head is also built from shapes (curly tied-back hair, beard, earring, red glasses).
 """
 import math
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-F = 128             # tamanho lógico do quadro
-SCALE = 2           # cada pixel vira 2x2 (quadro final 256x256, como a folha do pedro)
+F = 128             # logical frame size
+SCALE = 2           # each pixel becomes 2x2 (final frame 256x256, like pedro's sheet)
 COLS, ROWS = 4, 5
 GROUND = F - 1
-KX, KY = 1.45, 1.2  # as poses são escritas numa grade de 96; KX/KY convertem para a de 128 (mais largo = mais parrudo)
+KX, KY = 1.45, 1.2  # poses are written on a 96 grid; KX/KY convert to the 128 one (wider = stockier)
 
 OUT = (14, 10, 18)
 GREEN = (80, 255, 140)
@@ -31,7 +31,7 @@ _L = (0.5, -0.62, 0.6)
 _n = math.sqrt(sum(v * v for v in _L))
 LIGHT = tuple(v / _n for v in _L)
 
-# material = (cor da linha, rampa de 5 tons do escuro ao claro)
+# material = (line color, ramp of 5 tones from dark to light)
 COAT = ((12, 10, 20), [(28, 27, 40), (40, 40, 58), (56, 58, 80), (80, 84, 112), (122, 128, 166)])
 COAT_B = ((10, 8, 16), [(22, 21, 32), (32, 32, 46), (44, 46, 64), (62, 66, 90), (94, 100, 132)])
 PANTS = ((14, 14, 24), [(26, 30, 46), (38, 44, 66), (52, 60, 90), (72, 82, 120), (104, 116, 158)])
@@ -51,18 +51,18 @@ def add(p, d):
 
 
 def T(p):
-    """Grade das poses (96) -> grade do quadro (128)."""
+    """Pose grid (96) -> frame grid (128)."""
     return (F / 2 - 4 + (p[0] - 48) * KX, GROUND - (95 - p[1]) * KY)
 
 
-# ---------------------------------------------------------------- formas com normal
+# ---------------------------------------------------------------- shapes with normals
 
 def _nz(nx, ny):
     return math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
 
 
 def capsule(p1, p2, r1, r2=None):
-    """{pixel: (nx, ny, nz, t)}: cápsula com raio indo de r1 a r2."""
+    """{pixel: (nx, ny, nz, t)}: capsule with radius going from r1 to r2."""
     r2 = r1 if r2 is None else r2
     (x1, y1), (x2, y2) = p1, p2
     dx, dy = x2 - x1, y2 - y1
@@ -92,7 +92,7 @@ def ellipse(c, rx, ry):
 
 
 def polygon(points, R=5.0):
-    """Polígono "estofado": a normal aponta para a borda mais próxima."""
+    """"Padded" polygon: the normal points to the nearest edge."""
     xs = [p[0] for p in points]
     ys = [p[1] for p in points]
     x0, y0 = int(min(xs)) - 2, int(min(ys)) - 2
@@ -131,7 +131,7 @@ def minus(a, b):
     return {p: n for p, n in a.items() if p not in b}
 
 
-# ---------------------------------------------------------------- tela
+# ---------------------------------------------------------------- screen
 
 class Canvas:
     def __init__(self):
@@ -156,7 +156,7 @@ class Canvas:
         im = Image.new('RGBA', (F, F), (0, 0, 0, 0))
         for (x, y), c in self.px.items():
             if 0 <= x < F and 0 <= y < F:
-                # contorno escuro na silhueta, como nos sprites de luta
+                # dark outline on the silhouette, as in fighting-game sprites
                 edge = any(q not in self.px for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
                 im.putpixel((x, y), (OUT if edge else c) + (255,))
         return im
@@ -170,7 +170,7 @@ def grain(x, y):
     return (((x * 73 + y * 151) % 7) - 3) * 0.035
 
 
-# ---------------------------------------------------------------- cabeça
+# ---------------------------------------------------------------- head
 
 def head(cv, o, expr):
     ox, oy = o
@@ -181,28 +181,28 @@ def head(cv, o, expr):
     def C(a, b, r1, r2=None):
         return capsule((ox + a[0], oy + a[1]), (ox + b[0], oy + b[1]), r1, r2)
 
-    # cachos de trás e coque
+    # back curls and bun
     cv.paint(merge(E(-6, -11, 4.6, 3.6), E(-10, -3, 4.4, 5.8), E(-11, 4, 3.8, 5.2),
                    E(-10, 10, 3.3, 4.4), E(-7.5, 13.5, 2.7, 3.2)), HAIR_D, tex=curls)
-    # rosto
+    # face
     cv.paint(E(0, 0, 10, 12), SKIN)
-    # cabelo puxado para trás (deixa a testa à mostra)
+    # hair pulled back (leaves the forehead showing)
     hair = {p: n for p, n in minus(E(-2, -4.5, 11.5, 9.2), E(5, 1, 9.0, 9.4)).items() if p[1] <= oy + 3}
     cv.paint(hair, HAIR, tex=curls)
-    # orelha e brinco
+    # ear and earring
     cv.paint(E(-6, 1, 2.3, 3.4), SKIN)
     cv.flat({(ox - 6, oy + 1), (ox - 6, oy + 2)}, SKIN[1][0])
     cv.flat({(ox - 7, oy + 5), (ox - 7, oy + 6), (ox - 6, oy + 7), (ox - 5, oy + 6)}, (220, 230, 240))
-    # barba
+    # beard
     jaw = E(2, 7.5, 9.2, 8)
     beard = merge({p: n for p, n in jaw.items() if p[1] - oy >= 5.5 - 0.25 * (p[0] - ox)},
                   E(-3.2, 3, 1.5, 3.2), E(3.5, 10.5, 7, 5.2))
     cv.paint(beard, BEARD, tex=grain)
-    # nariz
+    # nose
     cv.paint(E(10.2, 3.0, 2.2, 2.8), SKIN, line=False)
     cv.flat({(ox + 12, oy + y) for y in range(2, 5)} | {(ox + 10, oy + 5), (ox + 11, oy + 5)}, SKIN[0])
     cv.flat({(ox + 9, oy + 4)}, SKIN[1][0])
-    # bigode e boca
+    # mustache and mouth
     cv.paint(merge(C((3, 7), (10, 6.6), 1.6), C((3.5, 7.4), (2.5, 9.5), 1.0)), BEARD, bias=-0.2)
     if expr in ('shout', 'hurt'):
         cv.flat(E(6.6, 10.4, 2.8, 2.2), (60, 16, 20))
@@ -212,7 +212,7 @@ def head(cv, o, expr):
         cv.flat({(ox + x, oy + 10) for x in range(5, 9)}, (70, 22, 24))
     else:
         cv.flat({(ox + x, oy + 9) for x in range(5, 9)}, (70, 24, 26))
-    # olhos
+    # eyes
     if expr == 'hurt':
         cv.flat(C((-0.5, -0.5), (3, -1), 0.6), SKIN[0])
         cv.flat(C((6.8, -1), (9, -0.5), 0.6), SKIN[0])
@@ -222,11 +222,11 @@ def head(cv, o, expr):
         cv.flat({(ox + 2, oy - 1), (ox + 2, oy), (ox + 3, oy - 1), (ox + 3, oy)}, (60, 40, 28))
         cv.flat({(ox + 9, oy - 1), (ox + 9, oy)}, (60, 40, 28))
         cv.flat({(ox + x, oy - 2) for x in range(0, 4)} | {(ox + x, oy - 2) for x in range(7, 10)}, SKIN[0])
-    # sobrancelhas (bravas, mais baixas perto do nariz)
+    # eyebrows (angry, lower near the nose)
     drop = 0.8 if expr in ('shout', 'hurt') else 0
     cv.flat(C((-2, -4.9), (3.8, -3.8 + drop), 0.9), HAIR[0])
     cv.flat(C((6.6, -4.0 + drop), (9.8, -4.9), 0.85), HAIR[0])
-    # óculos vermelhos: aros redondos, lente transparente com reflexo
+    # red glasses: round rims, clear lens with a reflection
     for (cx, cy, rx, ry, ix, iy) in ((1.6, -0.6, 4.0, 3.4, 3.1, 2.5), (8.3, -0.6, 2.6, 3.3, 1.7, 2.4)):
         outer, inner = E(cx, cy, rx, ry), E(cx, cy, ix, iy)
         for (x, y), (nx, ny, _, _) in minus(outer, inner).items():
@@ -240,7 +240,7 @@ def head(cv, o, expr):
     cv.flat(C((-2.8, -1.3), (-5.4, -0.2), 0.6), RED[0])
 
 
-# ---------------------------------------------------------------- corpo
+# ---------------------------------------------------------------- body
 
 def hand(cv, c, kind, skin, direction):
     dx, dy = direction
@@ -290,7 +290,7 @@ def coat_skirt(cv, hip, flare=0, lift=0, front=0):
            add(h, (-12 - flare, 26 - lift - flare / 2))]
     part = polygon([T(p) for p in pts], R=6)
     cv.paint(part, COAT)
-    # dobras do tecido
+    # fabric folds
     for a, b in (((-2, 0), (-5 - flare / 2, 25 - lift)), ((2, 0), (3, 23 - lift)), ((-5, 2), (-10 - flare, 24 - lift))):
         cv.flat({p for p in capsule(T(add(h, a)), T(add(h, b)), 0.5) if p in part}, COAT[1][0])
     hem = {(x, y) for x, y in part if (x, y + 1) not in part}
@@ -303,13 +303,13 @@ def torso(cv, c, h):
                                      add(h, (-8, -3)), add(c, (-11, 4)))], R=7), COAT)
     shirt = polygon([T(p) for p in (add(c, (-1, -2)), add(c, (6, -2)), add(h, (4, -6)), add(h, (0, -6)))], R=3)
     cv.paint(shirt, SHIRT)
-    # circuito neon na camiseta
+    # neon circuit on the T-shirt
     a, b = T(add(c, (2.5, 1))), T(add(h, (2.5, -8)))
     cv.flat({p for p in capsule(a, b, 0.5) if p in shirt}, GREEN_D)
     cv.flat({(round(a[0]) + 1, round(a[1]) + 4), (round(a[0]) + 2, round(a[1]) + 4)}, GREEN_D)
-    # lapela
+    # lapel
     cv.flat(set(capsule(T(add(c, (0, -2))), T(add(h, (0.5, -6))), 0.6)), COAT[1][4])
-    # cinto e fivela
+    # belt and buckle
     cv.flat(set(capsule(T(add(h, (-7, -4))), T(add(h, (6, -4))), 1.1)), (14, 12, 18))
     bx, by = T(add(h, (3, -4)))
     cv.flat(ellipse((bx, by), 1.6, 1.3), GREEN)
@@ -330,7 +330,7 @@ def glow(cv, center, r):
         cv.flat({(round(c[0] + math.cos(rad) * r * 1.8), round(c[1] + math.sin(rad) * r * 1.8))}, GREEN)
 
 
-# ---------------------------------------------------------------- poses (grade de 96)
+# ---------------------------------------------------------------- poses (96 grid)
 
 BASE = dict(
     hip=(46, 60), chest=(48, 36), head=(0, 0), expr=None,
@@ -347,49 +347,49 @@ def P(**kw):
 
 
 POSES = {
-    # parado (respira)
+    # idle (breathing)
     0: P(),
     1: P(hip=(46, 61), chest=(48, 37), ba=((38, 48), (48, 43)), fa=((62, 48), (64, 39)),
          bl=((36, 77), (31, 91)), fl=((59, 76), (60, 91)), skirt=dict(flare=1)),
-    # andando
+    # walking
     2: P(bl=((41, 76), (35, 91)), fl=((55, 75), (60, 91)), skirt=dict(flare=2)),
     3: P(hip=(46, 59), chest=(48, 35), ba=((38, 46), (48, 41)), fa=((62, 46), (64, 37)),
          bl=((51, 73), (45, 87)), fl=((48, 76), (49, 91)), skirt=dict(flare=3)),
     4: P(bl=((54, 75), (59, 91)), fl=((42, 76), (36, 91)), skirt=dict(flare=2)),
     5: P(hip=(46, 59), chest=(48, 35), ba=((38, 46), (48, 41)), fa=((62, 46), (64, 37)),
          bl=((45, 76), (45, 91)), fl=((54, 73), (49, 87)), skirt=dict(flare=3)),
-    # defendendo: antebraços na frente do rosto
+    # blocking: forearms in front of the face
     6: P(hip=(44, 59), chest=(45, 36), head=(-1, 1),
          ba=((51, 45), (55, 32)), fa=((57, 46), (59, 31)),
          bl=((37, 76), (33, 91)), fl=((53, 75), (55, 91))),
-    # pulo (encolhido, casaco voando)
+    # jump (tucked, coat flying)
     7: P(hip=(46, 50), chest=(48, 27), ba=((45, 38), (55, 30)), fa=((58, 37), (64, 29)),
          bl=((53, 60), (43, 69)), fl=((58, 56), (52, 70)), skirt=dict(flare=8, lift=6)),
-    # soco: preparo e acerto
+    # punch: windup and hit
     8: P(chest=(46, 35), ba=((43, 46), (53, 38)), fa=((50, 46), (55, 40))),
     9: P(hip=(47, 58), chest=(52, 35), ba=((46, 45), (50, 47)), fa=((65, 36), (78, 35)),
          bl=((38, 75), (32, 91)), fl=((58, 74), (61, 91)), skirt=dict(flare=4)),
-    # chute: perna dobrada e chute lateral
+    # kick: bent leg and side kick
     10: P(hip=(45, 58), chest=(44, 35), ba=((41, 45), (50, 37)), fa=((53, 45), (59, 38)),
           bl=((44, 75), (42, 91)), fl=((57, 63), (51, 77)), fl_boot=((50, 79), (55, 80)),
           skirt=dict(flare=2)),
     11: P(hip=(45, 57), chest=(40, 36), head=(-1, 1), ba=((33, 44), (30, 51)), fa=((48, 45), (54, 38)),
           bl=((44, 75), (42, 91)), fl=((61, 53), (75, 48)), fl_boot=((76, 45), (78, 51)),
           skirt=dict(flare=5)),
-    # especial: concentra e solta (palmas abertas, energia verde)
+    # special: charges and releases (open palms, green energy)
     12: P(hip=(45, 59), chest=(44, 36), expr='shout', ba=((38, 47), (40, 54)), fa=((45, 48), (43, 55)),
           hands=('open', 'open'), bl=((37, 76), (32, 91)), fl=((54, 75), (56, 91)), fx=[((41, 55), 4)]),
     13: P(hip=(47, 59), chest=(52, 36), expr='shout', ba=((61, 42), (72, 43)), fa=((64, 39), (75, 39)),
           hands=('open', 'open'), bl=((38, 76), (31, 91)), fl=((59, 75), (62, 91)),
           skirt=dict(flare=6), fx=[((80, 40), 5)]),
-    # apanhando
+    # getting hit
     14: P(hip=(45, 58), chest=(40, 36), head=(-2, 1), expr='hurt',
           ba=((34, 42), (29, 35)), fa=((47, 46), (54, 50)),
           bl=((40, 76), (35, 91)), fl=((53, 75), (55, 91)), skirt=dict(flare=-3)),
-    # nocaute (desenhado em pé e depois deitado)
+    # knockout (drawn standing and then lying down)
     15: P(hip=(46, 58), chest=(46, 34), expr='hurt', ba=((40, 45), (37, 55)), fa=((53, 45), (57, 55)),
           bl=((44, 75), (43, 91)), fl=((50, 75), (51, 91)), skirt=dict(flare=-2), ko=True),
-    # vitória: punho pra cima, depois ajeitando os óculos
+    # victory: fist up, then adjusting the glasses
     16: P(expr='shout', ba=((39, 46), (44, 54)), fa=((58, 25), (57, 14)),
           bl=((40, 75), (37, 91)), fl=((53, 75), (55, 91))),
     17: P(expr='grin', ba=((39, 46), (44, 54)), fa=((61, 41), (59, 30)),
@@ -415,19 +415,19 @@ def render(p):
     cv.paint(capsule(T(add(chest, (1, -1))), add(neck_top, (1, 0)), 4.2), SKIN)
     head(cv, origin, p['expr'])
     h = arm(cv, sf, *p['fa'], back=False, kind=p['hands'][1])
-    if p.get('point'):  # dedo empurrando os óculos pela ponte
+    if p.get('point'):  # finger pushing the glasses up by the bridge
         cv.paint(capsule(add(h, (-1, -2)), (origin[0] + 5.6, origin[1] - 1), 1.0), SKIN)
     for c, r in p['fx'] or []:
         glow(cv, c, r)
 
     im = cv.image()
     if p.get('ko'):
-        im = im.transpose(Image.Transpose.ROTATE_90)   # cabeça para trás, rosto para cima
+        im = im.transpose(Image.Transpose.ROTATE_90)   # head back, face up
     return settle(im)
 
 
 def settle(im):
-    """Encosta o desenho no chão e centraliza quando está deitado."""
+    """Rests the drawing on the floor and centers it when lying down."""
     l, t, r, b = im.getbbox()
     out = Image.new('RGBA', (F, F), (0, 0, 0, 0))
     dx = (F - (r - l)) // 2 - l if (r - l) > F * 0.7 else 0
@@ -459,7 +459,7 @@ def portrait(idle):
     cx = F // 2 + 4
     crop = idle.crop((cx - 19, t - 3, cx + 19, t + 35))
     bg = Image.new('RGBA', crop.size, (8, 20, 14, 255))
-    for x in range(0, crop.size[0], 3):   # chuva de código no fundo
+    for x in range(0, crop.size[0], 3):   # code rain in the background
         for y in range((x * 7) % 5, crop.size[1], 4):
             bg.putpixel((x, y), (18, 60 + (x * y) % 70, 36, 255))
     bg.alpha_composite(crop)

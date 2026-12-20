@@ -1,4 +1,4 @@
-// Peças de interface no estilo fliperama: retratos, caixas de aviso, botões e teclas.
+// Arcade-style interface pieces: portraits, notice boxes, buttons and keys.
 import { sheetFrame } from '../core/animation.ts';
 import { H, W } from '../core/config.ts';
 import type { LoadedFighter } from '../content/loader.ts';
@@ -15,11 +15,11 @@ interface Region {
   sh: number;
 }
 
-// ---------- retratos ----------
+// ---------- portraits ----------
 
 const faces = new WeakMap<LoadedFighter, Region | null>();
 
-/** A imagem da pose parada: o quadro do idle na sheet.png, ou a idle.png. */
+/** The idle pose image: the idle frame in sheet.png, or idle.png. */
 function idleRegion(f: LoadedFighter): Region | null {
   if (f.sheet && f.sheetImage) {
     const img = f.sheetImage;
@@ -32,7 +32,7 @@ function idleRegion(f: LoadedFighter): Region | null {
   return img ? { img, sx: 0, sy: 0, sw: img.width, sh: img.height } : null;
 }
 
-/** Recorte quadrado em volta da cabeça, achado pelos pixels não transparentes da pose parada. */
+/** Square crop around the head, found from the non-transparent pixels of the idle pose. */
 function faceRegion(f: LoadedFighter): Region | null {
   if (faces.has(f)) return faces.get(f)!;
   const r = idleRegion(f);
@@ -63,7 +63,7 @@ function faceRegion(f: LoadedFighter): Region | null {
         }
     if (top >= 0) {
       const side = (bottom - top) * 0.3;
-      // o centro da cabeça: média das colunas com pixels na faixa de cima
+      // the head's center: average of the columns with pixels in the top band
       let sum = 0,
         count = 0;
       for (let y = top; y < top + side * 0.6; y++)
@@ -81,17 +81,17 @@ function faceRegion(f: LoadedFighter): Region | null {
 }
 
 export interface PortraitOptions {
-  /** vira o retrato (o da direita olha para o centro) */
+  /** flips the portrait (the right one faces the center) */
   mirror?: boolean;
   pixelArt?: boolean;
-  /** largura da moldura dourada; 0 = sem moldura */
+  /** width of the gold frame; 0 = no frame */
   border?: number;
   borderColor?: string;
-  /** só a imagem, sem o fundo colorido (para a parte que sai da moldura) */
+  /** only the image, without the colored background (for the part that pokes out of the frame) */
   imageOnly?: boolean;
 }
 
-/** Retrato: a arte de corpo inteiro (art.png) recortada no hudFace; sem ela, o rosto recortado da pose parada; sem imagens, o boneco provisório. */
+/** Portrait: the full-body art (art.png) cropped at hudFace; without it, the face cropped from the idle pose; without images, the placeholder figure. */
 export function drawPortrait(
   ctx: Ctx,
   f: LoadedFighter,
@@ -120,8 +120,8 @@ export function drawPortrait(
   const art = f.hudFace ? f.images.art : undefined;
   const face = art ? null : faceRegion(f);
   if (art && f.hudFace) {
-    // o quadrado do rosto ocupa a largura da caixa; o resto do corpo continua em volta
-    // (quem chama decide o que cortar)
+    // the face square fills the box width; the rest of the body continues around it
+    // (the caller decides what to clip)
     const { x: fx, y: fy, size } = f.hudFace;
     const s = w / size;
     if (s * ctx.getTransform().a < 1) {
@@ -130,12 +130,12 @@ export function drawPortrait(
     }
     ctx.drawImage(art, x - fx * s, y + (h - w) * 0.2 - fy * s, art.width * s, art.height * s);
   } else if (face) {
-    // corta o recorte quadrado para a proporção da caixa, sem esticar
+    // crops the square to the box's aspect ratio, without stretching
     const sw = w >= h ? face.sw : face.sw * (w / h);
     const sh = w >= h ? face.sh * (h / w) : face.sh;
     ctx.drawImage(face.img, face.sx + (face.sw - sw) / 2, face.sy + (face.sh - sh) * 0.4, sw, sh, x, y, w, h);
   } else {
-    // boneco provisório: mostra do peito para cima
+    // placeholder figure: shows from the chest up
     const k = (h / 30) * (80 / f.height);
     drawFighterSprite(ctx, f, 'idle', x + w / 2, y + 2 + 78 * (f.height / 80) * k, 1, { scale: k });
   }
@@ -147,9 +147,9 @@ export function drawPortrait(
   }
 }
 
-// ---------- formas inclinadas (o visual "moderno") ----------
+// ---------- slanted shapes (the "modern" look) ----------
 
-/** Paralelogramo: a caixa (x, y, w, h) com o topo deslocado `skew` para a direita (negativo: esquerda). */
+/** Parallelogram: the box (x, y, w, h) with the top shifted `skew` to the right (negative: left). */
 export function slantPath(ctx: Ctx, x: number, y: number, w: number, h: number, skew: number): void {
   ctx.beginPath();
   ctx.moveTo(x + Math.max(0, skew), y);
@@ -164,11 +164,11 @@ export interface SlantOptions {
   fill?: string | CanvasGradient;
   stroke?: string | null;
   lineWidth?: number;
-  /** sombra dura deslocada para baixo, em pixels */
+  /** hard shadow offset downward, in pixels */
   drop?: number;
 }
 
-/** Paralelogramo cheio, com contorno e sombra dura opcionais. */
+/** Filled parallelogram, with optional outline and hard shadow. */
 export function drawSlant(ctx: Ctx, x: number, y: number, w: number, h: number, o: SlantOptions = {}): void {
   const { skew = h * 0.5, fill = 'rgba(10,10,14,0.88)', stroke = null, lineWidth = 1, drop = 0 } = o;
   ctx.save();
@@ -189,11 +189,11 @@ export function drawSlant(ctx: Ctx, x: number, y: number, w: number, h: number, 
 }
 
 /**
- * Retrato recortado em paralelogramo, com contorno.
- * popOut: a moldura começa `popOut` pixels abaixo do topo da caixa, e a cabeça (art.png com fundo
- * transparente) sai por cima dela; acima da moldura nada corta (só a borda da tela).
- * image: onde desenhar o retrato, se não for na própria caixa (maior, para a cabeça sair da tela
- * e o corte do arquivo ficar fora dela).
+ * Portrait clipped to a parallelogram, with outline.
+ * popOut: the frame starts `popOut` pixels below the top of the box, and the head (art.png with a
+ * transparent background) pokes out over it; above the frame nothing clips (only the screen edge).
+ * image: where to draw the portrait, if not in the box itself (larger, so the head leaves the screen
+ * and the file's crop edge stays outside it).
  */
 export function drawSlantPortrait(
   ctx: Ctx,
@@ -212,16 +212,16 @@ export function drawSlantPortrait(
   const pop = o.popOut ?? 0;
   const img = o.image ?? { x, y, w, h };
   const lw = o.border ?? 1.5;
-  const k = skew / h; // quanto a lateral anda por pixel para cima
-  // a borda esquerda do paralelogramo na altura yy (vale também prolongada para cima)
+  const k = skew / h; // how far the side moves per pixel upward
+  // the parallelogram's left edge at height yy (also valid extended upward)
   const leftAt = (yy: number) => x + Math.max(0, -skew) + (y + h - yy) * k;
-  /** a moldura encurtada por cima: mesma caixa de largura w, igual dos dois lados (um é o espelho do outro) */
+  /** the frame shortened at the top: same box of width w, equal on both sides (one mirrors the other) */
   const band = (top: number, bottom: number) => slantPath(ctx, x, top, w, bottom - top, (bottom - top) * k);
 
   ctx.save();
   band(y + pop, y + h);
   ctx.clip();
-  // o fundo cobre a moldura toda (o retrato pode estar deslocado dela)
+  // the background covers the whole frame (the portrait may be offset from it)
   ctx.fillStyle = f.colors.shirt;
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -235,8 +235,8 @@ export function drawSlantPortrait(
   ctx.stroke();
   ctx.restore();
   if (pop <= 0) return;
-  // a cabeça por cima do filete de cima da moldura: do lado da borda da tela nada corta; do lado de
-  // dentro, vai só um pouco além da quina da moldura (o resto da arte, como um instrumento, não invade a barra)
+  // the head over the frame's top trim: on the screen-edge side nothing clips; on the inner
+  // side, it goes only a little past the frame's corner (the rest of the art, like an instrument, doesn't invade the bar)
   const innerTop = skew > 0 ? leftAt(y + pop) + w - Math.abs(skew) + POP_INNER : leftAt(y + pop) - POP_INNER;
   ctx.save();
   ctx.beginPath();
@@ -246,9 +246,9 @@ export function drawSlantPortrait(
   drawPortrait(ctx, f, img.x, img.y, img.w, img.h, { ...o, border: 0, imageOnly: true });
   ctx.restore();
 
-  // do lado de fora (entre a lateral inclinada da moldura e a borda da tela) nada corta: o retrato
-  // inteiro aparece ali, até o pé da moldura. A moldura inclina para longe da borda da tela:
-  // topo para a direita = encostada na borda esquerda.
+  // on the outer side (between the frame's slanted side and the screen edge) nothing clips: the whole
+  // portrait shows there, down to the bottom of the frame. The frame slants away from the screen edge:
+  // top to the right = against the left edge.
   const outerLeft = skew > 0;
   const rightAt = (yy: number) => leftAt(yy) + w - Math.abs(skew);
   const top = y + pop + lw;
@@ -256,8 +256,8 @@ export function drawSlantPortrait(
   const far = outerLeft ? img.x - img.w : img.x + img.w * 2;
   ctx.save();
   ctx.beginPath();
-  // começa um pouco para dentro, por cima do filete da lateral: o retrato cobre a linha inteira
-  // (senão a metade de dentro do filete aparece por cima do rosto)
+  // starts a little inward, over the side trim: the portrait covers the whole line
+  // (otherwise the inner half of the trim shows over the face)
   const side = outerLeft ? (yy: number) => leftAt(yy) + lw : (yy: number) => rightAt(yy) - lw;
   ctx.moveTo(far, top);
   ctx.lineTo(side(top), top);
@@ -269,14 +269,14 @@ export function drawSlantPortrait(
   ctx.restore();
 }
 
-/** Até onde a cabeça pode passar da quina de dentro da moldura, acima dela (pixels de jogo). */
+/** How far the head can go past the frame's inner corner, above it (game pixels). */
 const POP_INNER = 10;
 
-// ---------- arte de corpo inteiro (tela de seleção) ----------
+// ---------- full-body art (select screen) ----------
 
 const silhouettes = new WeakMap<CanvasImageSource, Map<string, HTMLCanvasElement>>();
 
-/** A arte pintada numa cor só (para a sombra colorida e o clarão). Guardada por imagem e cor. */
+/** The art painted in a single color (for the colored shadow and the flash). Cached per image and color. */
 function silhouette(img: HTMLImageElement, color: string): HTMLCanvasElement {
   let byColor = silhouettes.get(img);
   if (!byColor) silhouettes.set(img, (byColor = new Map<string, HTMLCanvasElement>()));
@@ -297,7 +297,7 @@ function silhouette(img: HTMLImageElement, color: string): HTMLCanvasElement {
 
 const glows = new WeakMap<CanvasImageSource, Map<string, { c: HTMLCanvasElement; pad: number }>>();
 
-/** A silhueta borrada (brilho em volta da figura), pronta uma vez por imagem e cor. */
+/** The blurred silhouette (glow around the figure), built once per image and color. */
 function glowOf(img: HTMLImageElement, color: string): { c: HTMLCanvasElement; pad: number } {
   let byColor = glows.get(img);
   if (!byColor) glows.set(img, (byColor = new Map<string, { c: HTMLCanvasElement; pad: number }>()));
@@ -313,7 +313,7 @@ function glowOf(img: HTMLImageElement, color: string): { c: HTMLCanvasElement; p
     if (g.filter && g.filter !== 'none') {
       g.drawImage(sil, pad, pad);
     } else {
-      // navegador sem filtro: espalha cópias em volta
+      // browser without filter: spreads copies around
       g.globalAlpha = 0.14;
       for (let r = pad / 3; r <= pad; r += pad / 3) {
         for (let a = 0; a < 12; a++) g.drawImage(sil, pad + Math.cos(a * 0.52) * r, pad + Math.sin(a * 0.52) * r);
@@ -343,32 +343,32 @@ function layerCanvas(list: HTMLCanvasElement[], i: number, w: number, h: number)
 }
 
 export interface ArtOptions {
-  /** vira a arte (o da direita olha para o centro) */
+  /** flips the art (the right one faces the center) */
   mirror?: boolean;
-  /** 0..1, transparência só da figura (a sombra fica) */
+  /** 0..1, transparency of the figure only (the shadow stays) */
   alpha?: number;
-  /** cor da sombra atrás da figura */
+  /** color of the shadow behind the figure */
   echo?: string;
-  /** deslocamento da sombra, em pixels de jogo, para trás da figura */
+  /** shadow offset, in game pixels, behind the figure */
   echoOffset?: number;
-  /** 0..1, força do brilho borrado em volta da sombra */
+  /** 0..1, strength of the blurred glow around the shadow */
   glow?: number;
-  /** 0..1, posição da faixa de luz que atravessa a sombra; fora disso, sem faixa */
+  /** 0..1, position of the light band crossing the shadow; outside that, no band */
   sweep?: number;
-  /** 0..1, clarão branco por cima (ao confirmar) */
+  /** 0..1, white flash on top (on confirm) */
   flash?: number;
-  /** opcional: a partir de qual y a arte some até a borda de baixo (sem ele, não some) */
+  /** optional: from which y the art fades out to the bottom edge (without it, no fade) */
   fadeFrom?: number;
-  /** relógio (quadros) do tremor de TV de tubo; sem ele, a arte fica firme */
+  /** clock (frames) for the tube-TV shake; without it, the art stays steady */
   shake?: number;
-  /** número da camada auxiliar (uma por lado da tela) */
+  /** index of the auxiliary layer (one per side of the screen) */
   layer?: number;
 }
 
 /**
- * art.png: arte grande do professor, com os pés em `bottom` e a altura `height`.
- * A figura fica parada; o movimento fica na sombra colorida atrás dela.
- * Com `shake`, treme como imagem de TV de tubo. Devolve false se o professor não tem arte.
+ * art.png: the teacher's large art, with the feet at `bottom` and height `height`.
+ * The figure stays still; the motion is in the colored shadow behind it.
+ * With `shake`, it wobbles like a tube-TV picture. Returns false if the teacher has no art.
  */
 export function drawArt(
   ctx: Ctx,
@@ -402,7 +402,7 @@ export function drawArt(
   const bw = Math.ceil(w + pad * 2);
   const bh = Math.ceil(h + pad * 2);
 
-  // desenha em camadas à parte na resolução real, para os efeitos e o degradê pegarem só na arte
+  // draws on separate layers at real resolution, so the effects and gradient affect only the art
   const k = ctx.getTransform().a;
   const cw = Math.ceil(bw * k);
   const ch = Math.ceil(bh * k);
@@ -420,7 +420,7 @@ export function drawArt(
 
   const g = layerCanvas(artLayers, layer, cw, ch);
   if (echo) {
-    // sombra: brilho borrado + silhueta deslocada + faixa de luz passando por ela
+    // shadow: blurred glow + offset silhouette + light band passing through it
     const e = layerCanvas(echoLayers, layer, cw, ch);
     place(e);
     if (glow > 0) {
@@ -470,16 +470,16 @@ export function drawArt(
   return true;
 }
 
-/** Sorteio fixo: o mesmo n dá sempre o mesmo valor entre 0 e 1. */
+/** Fixed random: the same n always gives the same value between 0 and 1. */
 function hash(n: number): number {
   const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return v - Math.floor(v);
 }
 
 /**
- * Tremor de TV de tubo: a imagem é colada em fatias horizontais finas. Todas ondulam de leve
- * para os lados, sem parar; de tempos em tempos vem um "solavanco" de sincronismo, que dá um
- * tranco na imagem inteira e arrasta uma faixa de linhas para o lado.
+ * Tube-TV shake: the image is pasted in thin horizontal slices. They all wobble slightly
+ * sideways, nonstop; every so often a sync "jolt" comes, which jerks the whole
+ * image and drags a band of lines sideways.
  */
 function drawShaken(
   ctx: Ctx,
@@ -492,8 +492,8 @@ function drawShaken(
   t: number,
   seed: number,
 ): void {
-  const PERIOD = 260; // ~4 s entre solavancos
-  const local = t + seed * 130; // os dois lados não tremem juntos
+  const PERIOD = 260; // ~4 s between jolts
+  const local = t + seed * 130; // the two sides don't shake together
   const cycle = Math.floor(local / PERIOD);
   const burst = local % PERIOD < 6;
   const step = Math.floor(t / 2) + seed * 13;
@@ -502,7 +502,7 @@ function drawShaken(
   const bandH = 4 + hash(step + 3) * 14;
   const amp = (hash(step + 9) - 0.5) * 4;
   const jolt = burst ? (hash(step + 5) - 0.5) * 1 : 0;
-  const sl = Math.max(1, Math.round(k * 1.5)); // fatia de ~1,5 pixel de jogo
+  const sl = Math.max(1, Math.round(k * 1.5)); // slice of ~1.5 game pixels
   for (let sy = 0; sy < ch; sy += sl) {
     const h = Math.min(sl, ch - sy);
     const gy = top + sy / k;
@@ -515,8 +515,8 @@ function drawShaken(
 const sceneLayers: HTMLCanvasElement[] = [];
 
 /**
- * Desenha a tela inteira (o que `draw` pintar) numa camada à parte e cola com o tremor de TV de tubo,
- * o mesmo das artes dos professores. `seed` separa os ritmos de camadas diferentes.
+ * Draws the whole screen (whatever `draw` paints) on a separate layer and pastes it with the tube-TV shake,
+ * the same as the teachers' art. `seed` separates the rhythms of different layers.
  */
 export function drawShakenScene(ctx: Ctx, t: number, seed: number, draw: (g: CanvasRenderingContext2D) => void): void {
   const k = ctx.getTransform().a;
@@ -531,7 +531,7 @@ export function drawShakenScene(ctx: Ctx, t: number, seed: number, draw: (g: Can
   ctx.restore();
 }
 
-/** Faixa horizontal de lado a lado com filetes coloridos em cima e embaixo (letreiros do locutor). */
+/** Full-width horizontal band with colored trims above and below (announcer banners). */
 export function drawBand(
   ctx: Ctx,
   y: number,
@@ -560,10 +560,10 @@ export function drawBand(
 }
 
 /**
- * Vídeo de fundo dos menus, cobrindo a tela inteira, com um véu escuro por cima para o texto ler bem,
- * e os efeitos: cor neon, partículas subindo, uma faixa de luz de tempos em tempos e as bordas escuras.
- * Toca enquanto alguma tela o desenha; quando ninguém desenha por um instante (a luta), pausa sozinho.
- * t: relógio em quadros, para os efeitos andarem.
+ * Menu background video, covering the whole screen, with a dark veil on top so text reads well,
+ * plus effects: neon color, rising particles, a light band every so often and dark edges.
+ * Plays while some screen draws it; when nobody draws it for a moment (the fight), it pauses itself.
+ * t: clock in frames, to drive the effects.
  */
 export function drawMenuVideo(
   ctx: Ctx,
@@ -584,7 +584,7 @@ export function drawMenuVideo(
   ctx.fillStyle = `rgba(7,4,10,${veil})`;
   ctx.fillRect(0, 0, W, H);
 
-  // cor: rosa em cima, azul embaixo, misturados por cima da imagem
+  // color: pink on top, blue at the bottom, blended over the image
   ctx.globalCompositeOperation = 'soft-light';
   const tint = ctx.createLinearGradient(0, 0, 0, H);
   tint.addColorStop(0, 'rgba(236,72,153,0.55)');
@@ -592,7 +592,7 @@ export function drawMenuVideo(
   ctx.fillStyle = tint;
   ctx.fillRect(0, 0, W, H);
 
-  // luz somada: partículas que sobem devagar e uma faixa que atravessa a tela a cada ~7 s
+  // additive light: slowly rising particles and a band crossing the screen every ~7 s
   ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 36; i++) {
     const speed = 0.12 + hash(i * 3.1) * 0.25;
@@ -605,7 +605,7 @@ export function drawMenuVideo(
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
-  const sweep = (t % 420) / 140; // 0..1 passando; depois descansa
+  const sweep = (t % 420) / 140; // 0..1 passing; then rests
   if (sweep < 1) {
     const sx = -120 + sweep * (W + 240);
     const band = ctx.createLinearGradient(sx - 60, 0, sx + 60, 0);
@@ -620,13 +620,13 @@ export function drawMenuVideo(
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  // bordas escuras
+  // dark edges
   const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
   vig.addColorStop(1, 'rgba(0,0,0,0.65)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, W, H);
-  // mais escuro embaixo, onde ficam as dicas de controle
+  // darker at the bottom, where the control hints sit
   const g = ctx.createLinearGradient(0, H - 80, 0, H);
   g.addColorStop(0, 'rgba(7,4,10,0)');
   g.addColorStop(1, 'rgba(7,4,10,0.7)');
@@ -635,7 +635,7 @@ export function drawMenuVideo(
   ctx.restore();
 }
 
-/** Listras diagonais finas que correm devagar (fundo dos menus). */
+/** Thin diagonal stripes scrolling slowly (menu background). */
 export function drawSpeedLines(ctx: Ctx, t: number, color = 'rgba(255,255,255,0.035)', gap = 14): void {
   ctx.save();
   ctx.strokeStyle = color;
@@ -650,9 +650,9 @@ export function drawSpeedLines(ctx: Ctx, t: number, color = 'rgba(255,255,255,0.
   ctx.restore();
 }
 
-// ---------- caixas, botões e teclas ----------
+// ---------- boxes, buttons and keys ----------
 
-/** Painel escuro, com a quina de cima à esquerda cortada e um título opcional numa aba. */
+/** Dark panel, with the top-left corner cut and an optional title on a tab. */
 export function drawPanel(ctx: Ctx, x: number, y: number, w: number, h: number, alpha = 0.85, title?: string): void {
   const cut = Math.min(8, h / 3);
   ctx.save();
@@ -677,7 +677,7 @@ export function drawPanel(ctx: Ctx, x: number, y: number, w: number, h: number, 
   }
 }
 
-/** Tecla (ex.: [WASD]). Devolve a largura, para pôr o texto ao lado. */
+/** Key (e.g. [WASD]). Returns the width, to place the text beside it. */
 export function drawKey(ctx: Ctx, label: string, x: number, y: number, font: TextFont = 'body'): number {
   const size = font === 'body' ? 7 : 5;
   const w = Math.max(9, textWidth(ctx, label, size, font) + 6);
@@ -697,9 +697,9 @@ export function drawKey(ctx: Ctx, label: string, x: number, y: number, font: Tex
   return w;
 }
 
-// ---------- identidade dos menus (título, opções, pausa) ----------
+// ---------- menu identity (title, options, pause) ----------
 
-/** Título de menu: amarelo, com um filete curto embaixo. */
+/** Menu title: yellow, with a short underline. */
 export function drawMenuTitle(ctx: Ctx, text: string, y: number, size = 14): void {
   drawText(ctx, text, W / 2, y, { size, color: '#facc15' });
   const k = size / 14;
@@ -710,17 +710,17 @@ export function drawMenuTitle(ctx: Ctx, text: string, y: number, size = 14): voi
 export interface MenuCardOptions {
   w?: number;
   h?: number;
-  /** etiqueta do jogador na carta escolhida (padrão 1P) */
+  /** player tag on the selected card (default 1P) */
   tag?: string;
-  /** cor da moldura e da etiqueta (padrão vermelho do 1P) */
+  /** frame and tag color (default 1P red) */
   color?: string;
-  /** onde fica a etiqueta: em cima da carta (padrão) ou à esquerda (listas verticais) */
+  /** where the tag goes: above the card (default) or on the left (vertical lists) */
   tagSide?: 'top' | 'left';
 }
 
 /**
- * Item de menu no estilo das cartas da escolha de professores: carta inclinada escura; a escolhida
- * fica acesa, com a moldura pulsando e a etiqueta do jogador flutuando.
+ * Menu item styled like the fighter-select cards: dark slanted card; the selected one
+ * lights up, with a pulsing frame and the player tag floating.
  */
 export function drawMenuCard(
   ctx: Ctx,
@@ -760,7 +760,7 @@ export function drawMenuCard(
   drawText(ctx, tag, tx, ty, { size: 5, color: '#fff', shadow: false });
 }
 
-/** Inclinação dos quadros de menu, como o da tela de seleção. */
+/** Slant of the menu frames, like the select screen's. */
 export const FRAME_SKEW = 12;
 
 interface Box {
@@ -770,13 +770,13 @@ interface Box {
   h: number;
 }
 
-/** Quadro inclinado: sombra dura preta e fundo (os contornos vêm por cima, com drawFrameEdges). */
+/** Slanted frame: hard black shadow and background (the outlines go on top, with drawFrameEdges). */
 export function drawFrameBack(ctx: Ctx, b: Box): void {
   drawSlant(ctx, b.x + 5, b.y + 5, b.w, b.h, { skew: FRAME_SKEW, fill: '#000' });
   drawSlant(ctx, b.x, b.y, b.w, b.h, { skew: FRAME_SKEW, fill: 'rgba(10,10,14,0.96)' });
 }
 
-/** Contornos do quadro: borda preta grossa por fora, filete claro por dentro e o topo amarelo. */
+/** Frame outlines: thick black border outside, light trim inside and the yellow top. */
 export function drawFrameEdges(ctx: Ctx, b: Box): void {
   ctx.save();
   ctx.lineJoin = 'miter';

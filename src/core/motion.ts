@@ -1,7 +1,7 @@
-// Comandos de golpe especial (ex.: ↓ ↘ → + SOCO).
-// Direções no padrão "teclado numérico", sempre relativas a quem está virado para a direita:
+// Special-move commands (e.g. ↓ ↘ → + PUNCH).
+// Directions in "numpad" notation, always relative to someone facing right:
 //   7 8 9      ↖ ↑ ↗
-//   4 5 6  =   ← · →     (6 = para frente, 4 = para trás)
+//   4 5 6  =   ← · →     (6 = forward, 4 = back)
 //   1 2 3      ↙ ↓ ↘
 import type { ButtonState } from './types.ts';
 
@@ -33,8 +33,8 @@ export class MotionBuffer {
   }
 
   /**
-   * ↓ ↘ → (meia-lua para frente). Aceita pular o ↘, que é difícil no teclado.
-   * O → precisa ter sido feito nos últimos `recent` quadros.
+   * ↓ ↘ → (quarter-circle forward). Accepts skipping the ↘, which is hard on a keyboard.
+   * The → must have been done in the last `recent` frames.
    */
   quarterCircleForward(recent = 8): boolean {
     const c = this.codes;
@@ -47,8 +47,8 @@ export class MotionBuffer {
   }
 
   /**
-   * → ↓ ↘ (o "shoryuken"): termina em ↘, sem voltar para → depois (assim a meia-lua
-   * para frente feita andando não vira gancho). O ↘ precisa ser recente.
+   * → ↓ ↘ (the "shoryuken"): ends on ↘, without going back to → afterward (so a quarter-circle
+   * forward done while walking doesn't become an uppercut). The ↘ must be recent.
    */
   dragonPunch(recent = 8): boolean {
     const c = this.codes;
@@ -62,7 +62,7 @@ export class MotionBuffer {
     return false;
   }
 
-  /** ↓ ↙ ← (meia-lua para trás). Aceita pular o ↙. */
+  /** ↓ ↙ ← (quarter-circle back). Accepts skipping the ↙. */
   quarterCircleBack(recent = 8): boolean {
     const c = this.codes;
     const backAt = c.lastIndexOf(4);

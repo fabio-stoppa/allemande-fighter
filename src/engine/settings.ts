@@ -1,13 +1,13 @@
-// Opções do jogador (tela OPÇÕES): filtro de TV, gráficos e volumes. Ficam salvas no navegador.
+// Player options (OPÇÕES screen): TV filter, graphics and volumes. Saved in the browser.
 
 export interface Settings {
-  /** filtro de TV de tubo ligado */
+  /** tube-TV filter on */
   crt: boolean;
-  /** 16 bits: a tela inteira é desenhada em 480 x 270 e ampliada em blocos; desligado, em alta resolução */
+  /** 16-bit: the whole screen is drawn at 480 x 270 and scaled up in blocks; off, at high resolution */
   pixels: boolean;
-  /** volume da música, de 0 a VOLUME_STEPS */
+  /** music volume, from 0 to VOLUME_STEPS */
   music: number;
-  /** volume dos efeitos sonoros e do locutor, de 0 a VOLUME_STEPS */
+  /** sound-effects and announcer volume, from 0 to VOLUME_STEPS */
   sfx: number;
 }
 
@@ -17,7 +17,7 @@ const KEY = 'options';
 function load(): Settings {
   const s: Settings = { crt: true, pixels: true, music: 8, sfx: 8 };
   try {
-    // a chave antiga 'crt' vinha da tecla C, antes de existir a tela de opções
+    // the old 'crt' key came from the C key, before the options screen existed
     if (localStorage.getItem('crt') === 'off') s.crt = false;
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     if (typeof saved.crt === 'boolean') s.crt = saved.crt;
@@ -27,7 +27,7 @@ function load(): Settings {
       if (typeof v === 'number' && Number.isFinite(v)) s[k] = Math.max(0, Math.min(VOLUME_STEPS, Math.round(v)));
     }
   } catch {
-    // localStorage bloqueado ou com lixo: fica com o padrão
+    // localStorage blocked or holding garbage: keep the default
   }
   return s;
 }
@@ -36,7 +36,7 @@ export const settings: Settings = load();
 
 const listeners: (() => void)[] = [];
 
-/** Chama `fn` sempre que uma opção mudar. */
+/** Calls `fn` whenever an option changes. */
 export function onSettingsChange(fn: () => void): void {
   listeners.push(fn);
 }
@@ -47,12 +47,12 @@ export function updateSettings(change: Partial<Settings>): void {
     localStorage.setItem(KEY, JSON.stringify(settings));
     localStorage.removeItem('crt');
   } catch {
-    // sem localStorage: vale só até fechar a página
+    // no localStorage: lasts only until the page closes
   }
   for (const fn of listeners) fn();
 }
 
-/** Volume da música de 0 a 1. */
+/** Music volume from 0 to 1. */
 export const musicLevel = (): number => settings.music / VOLUME_STEPS;
-/** Volume dos efeitos de 0 a 1. */
+/** Effects volume from 0 to 1. */
 export const sfxLevel = (): number => settings.sfx / VOLUME_STEPS;

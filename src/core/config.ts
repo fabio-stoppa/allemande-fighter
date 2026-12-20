@@ -1,66 +1,66 @@
-// Configurações gerais. Os dados de cada professor e cenário ficam
-// nos arquivos JSON dentro de public/fighters e public/stages.
+// General settings. Each teacher's and stage's data live
+// in the JSON files inside public/fighters and public/stages.
 import type { AttackData, AttackName, Build, FighterData, MoveName, Pose, SheetData, StageData } from './types.ts';
 
-export const W = 480; // largura interna da tela (pixels de jogo)
-export const H = 270; // altura interna da tela
+export const W = 480; // internal screen width (game pixels)
+export const H = 270; // internal screen height
 export const FPS = 60;
 export const GRAVITY = 0.5;
-/** Força extra do pulo: alto o bastante para passar por cima do outro, como nos jogos de luta. */
+/** Extra jump strength: high enough to clear the opponent, as in fighting games. */
 export const JUMP_BOOST = 1.42;
-/** Quadros agachando no chão antes de sair do chão (como no Street Fighter). */
+/** Frames crouching on the ground before leaving it (as in Street Fighter). */
 export const JUMP_SQUAT = 4;
-/** Quadros parado depois de cair de um pulo. */
+/** Frames standing still after landing from a jump. */
 export const JUMP_LANDING = 4;
-/** Velocidade para a frente (ou para trás) no pulo, em relação à de andar. */
+/** Forward (or backward) speed during a jump, relative to walking speed. */
 export const JUMP_FORWARD = 1.6;
 /**
- * No ar, as pernas encolhem: a parte de baixo do corpo (esta fração da altura) não
- * esbarra no outro lutador. É isso que deixa pular por cima dele.
+ * In the air, the legs tuck in: the lower part of the body (this fraction of the height) doesn't
+ * bump into the other fighter. That's what allows jumping over them.
  */
 export const AIR_TUCK = 0.35;
-/** Agachado, o corpo fica com esta fração da altura (golpes altos passam por cima). */
+/** When crouching, the body is this fraction of the height (high attacks go over it). */
 export const CROUCH_HEIGHT = 0.66;
-/** Quadros deitado no chão depois de cair (sem poder apanhar). */
+/** Frames lying on the ground after falling (can't be hit). */
 export const KNOCKDOWN_FRAMES = 36;
-/** Quadros levantando (também sem poder apanhar). */
+/** Frames getting up (also can't be hit). */
 export const GETUP_FRAMES = 18;
 /**
- * Agarrão (como no Street Fighter de hoje): soco fraco + chute fraco juntos. Segurando para
- * trás, joga o adversário para trás; senão, para a frente. Não dá para defender.
- *   range   folga além dos corpos encostados
- *   startup quadros até a mão chegar (se o outro não estiver perto, erra)
- *   frames  duração do agarrão que pegou; whiff, do que errou (fica aberto)
- *   window  quadros para apertar o segundo botão depois do primeiro
- *   tech    se os dois agarram ao mesmo tempo, se soltam e são empurrados com esta força
+ * Throw (as in modern Street Fighter): light punch + light kick together. Holding
+ * back throws the opponent backward; otherwise, forward. Can't be blocked.
+ *   range   slack beyond the touching bodies
+ *   startup frames until the hand arrives (if the other isn't close, it whiffs)
+ *   frames  duration of a throw that connected; whiff, of one that missed (left open)
+ *   window  frames to press the second button after the first
+ *   tech    if both throw at the same time, they break free and get pushed with this force
  */
 export const THROW = { range: 14, damage: 13, startup: 5, frames: 30, whiff: 24, window: 3, tech: 3.5 } as const;
-export const ROUND_TIME = 60; // segundos
+export const ROUND_TIME = 60; // seconds
 export const ROUNDS_TO_WIN = 2;
-export const MARGIN = 20; // distância mínima das bordas
-/** Largura padrão do cenário: um pouco maior que a tela, para a câmera andar de um lado para o outro. */
+export const MARGIN = 20; // minimum distance from the edges
+/** Default stage width: a bit wider than the screen, so the camera can move side to side. */
 export const STAGE_W = 640;
 export const STAGE_W_RANGE = [W, 1440] as const;
 
-/** Pixels de jogo por centímetro de altura real (1,75 m fica com ~115 px na tela). */
+/** Game pixels per centimeter of real height (1.75 m comes out at ~115 px on screen). */
 export const PX_PER_CM = 0.66;
-/** Parte da altura do desenho que vale como corpo para levar golpe (o cabelo e as pontas ficam de fora). */
+/** Part of the drawing's height that counts as body for getting hit (hair and tips are left out). */
 export const BODY_RATIO = 0.73;
-/** Largura do corpo para colisão de cada porte físico. */
+/** Collision body width for each build. */
 export const BUILD_WIDTH: Record<Build, number> = { slim: 24, normal: 28, big: 36 };
 export const HEIGHT_CM_RANGE = [100, 230] as const;
 /**
- * Escala de todos os lutadores na luta. Aumenta o desenho e, junto, o corpo para
- * colisão, o alcance dos golpes, o especial e a altura do pulo, para a luta continuar justa.
+ * Scale of all fighters in the fight. Enlarges the drawing and, with it, the collision
+ * body, attack reach, special and jump height, so the fight stays fair.
  */
 export const FIGHTER_SCALE = 1.15;
 
-/** Aplica a escala no tamanho do desenho, no corpo, nos golpes, no especial e no pulo. */
+/** Applies the scale to the drawing size, body, attacks, special and jump. */
 export function scaleFighter(def: FighterData, k: number): void {
   def.spriteHeight = Math.round(def.spriteHeight * k);
   def.height = Math.round(def.height * k);
   def.width = Math.round(def.width * k);
-  // cópias: os golpes que o JSON não informa são os mesmos objetos do DEFAULT_FIGHTER
+  // copies: the attacks the JSON doesn't specify are the same objects as DEFAULT_FIGHTER's
   const attacks = { ...def.attacks };
   for (const name of Object.keys(attacks) as MoveName[]) {
     const a = attacks[name];
@@ -75,13 +75,13 @@ export function scaleFighter(def: FighterData, k: number): void {
     y: Math.round(def.rush.y * k),
     h: Math.round(def.rush.h * k),
   };
-  // altura do pulo = velocidade² / gravidade: velocidade × √k faz o pulo crescer k vezes
+  // jump height = speed² / gravity: speed × √k makes the jump grow k times
   def.stats = { ...def.stats, jump: def.stats.jump * Math.sqrt(k) };
 }
 
 /**
- * Tamanho de um lutador a partir da altura real.
- * @param figure quanto da imagem (0 a 1) a figura ocupa na pose parada, de cima a baixo
+ * A fighter's size from their real height.
+ * @param figure how much of the image (0 to 1) the figure fills in the idle pose, top to bottom
  */
 export function sizeFromHeight(heightCm: number, figure: number): { spriteHeight: number; height: number } {
   const cm = Math.min(HEIGHT_CM_RANGE[1], Math.max(HEIGHT_CM_RANGE[0], heightCm));
@@ -89,7 +89,7 @@ export function sizeFromHeight(heightCm: number, figure: number): { spriteHeight
   return { spriteHeight: Math.round(body / Math.min(1, Math.max(0.2, figure))), height: Math.round(body * BODY_RATIO) };
 }
 
-/** Imagens-chave procuradas na pasta de cada professor. Só idle.png é recomendada; as outras são opcionais. */
+/** Key images looked for in each teacher's folder. Only idle.png is recommended; the others are optional. */
 export const POSES: readonly Pose[] = [
   'idle',
   'walk',
@@ -129,15 +129,15 @@ export const POSES: readonly Pose[] = [
   'win',
 ];
 /**
- * Imagens que não são poses. Os efeitos dos especiais ficam fora do sprite, para o jogo
- * animar à parte: projectile.png (o tiro), rising-fx.png (o rastro do gancho) e
- * rush-fx.png (o redemoinho). Sem elas, o jogo desenha efeitos na cor de cada especial.
+ * Images that aren't poses. Special-move effects live outside the sprite, so the game
+ * animates them separately: projectile.png (the shot), rising-fx.png (the uppercut trail) and
+ * rush-fx.png (the whirlwind). Without them, the game draws effects in each special's color.
  */
 export const EXTRA_IMAGES = ['art', 'projectile', 'rising-fx', 'rush-fx'] as const;
-/** Nome fixo da folha de sprites na pasta do professor. */
+/** Fixed name of the sprite sheet in the teacher's folder. */
 export const SHEET_FILE = 'sheet.png';
 
-/** Valores usados quando o fighter.json tem "sheet" mas não informa tudo. */
+/** Values used when fighter.json has "sheet" but doesn't specify everything. */
 export const DEFAULT_SHEET: SheetData = { cols: 4, rows: 4, fps: 8, feet: 0, frames: {} };
 
 export const DEFAULT_FIGHTER: FighterData = {
@@ -148,7 +148,7 @@ export const DEFAULT_FIGHTER: FighterData = {
   spriteHeight: 110,
   colors: { skin: '#e8b48a', hair: '#3b2416', shirt: '#888888', pants: '#333333' },
   stats: { hp: 100, speed: 2, jump: 7 },
-  // fraco: rápido e curto. forte: lento, alcança mais e tira muito.
+  // light: fast and short. heavy: slow, reaches further and deals a lot.
   attacks: {
     lp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 30, y: 50, h: 14, push: 1.8 },
     mp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 36, y: 50, h: 16, push: 2.5 },
@@ -156,14 +156,14 @@ export const DEFAULT_FIGHTER: FighterData = {
     lk: { startup: 4, active: 3, recovery: 8, damage: 5, reach: 34, y: 18, h: 14, push: 2 },
     mk: { startup: 7, active: 4, recovery: 12, damage: 9, reach: 42, y: 24, h: 18, push: 3 },
     hk: { startup: 11, active: 5, recovery: 19, damage: 14, reach: 50, y: 42, h: 20, push: 4.2 },
-    // agachado: socos defendem-se em pé ou agachado; chutes só agachado (são baixos)
+    // crouching: punches can be blocked standing or crouching; kicks only crouching (they're low)
     clp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 30, y: 26, h: 14, push: 1.6 },
     cmp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 36, y: 24, h: 16, push: 2.4 },
-    // o soco forte agachado sobe: é o "antiaéreo", acerta quem vem pulando
+    // the crouching heavy punch goes up: it's the "anti-air", hits whoever comes jumping
     chp: { startup: 6, active: 5, recovery: 20, damage: 11, reach: 32, y: 28, h: 58, push: 3 },
     clk: { startup: 3, active: 2, recovery: 7, damage: 4, reach: 36, y: 0, h: 12, push: 1.6, level: 'low' },
     cmk: { startup: 6, active: 3, recovery: 12, damage: 8, reach: 46, y: 0, h: 14, push: 2.6, level: 'low' },
-    // rasteira: alcança longe e derruba, mas quem erra fica muito tempo aberto
+    // sweep: reaches far and knocks down, but whoever whiffs stays open for a long time
     chk: {
       startup: 9,
       active: 4,
@@ -176,7 +176,7 @@ export const DEFAULT_FIGHTER: FighterData = {
       level: 'low',
       knockdown: true,
     },
-    // no ar: acertam para baixo e só se defendem em pé
+    // in the air: hit downward and can only be blocked standing
     jlp: { startup: 3, active: 8, recovery: 4, damage: 5, reach: 30, y: -10, h: 40, push: 1.8, level: 'overhead' },
     jmp: { startup: 5, active: 6, recovery: 6, damage: 8, reach: 34, y: -16, h: 44, push: 2.4, level: 'overhead' },
     jhp: { startup: 7, active: 5, recovery: 8, damage: 12, reach: 38, y: -22, h: 46, push: 3.2, level: 'overhead' },
@@ -238,14 +238,14 @@ export const DEFAULT_STAGE: StageData = {
 type Plain = Record<string, unknown>;
 const isPlain = (v: unknown): v is Plain => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** O especial feito com soco fraco sai devagar; com soco forte, rápido. */
+/** The special done with light punch comes out slow; with heavy punch, fast. */
 export const SPECIAL_SPEED: Record<'lp' | 'mp' | 'hp', number> = { lp: 0.7, mp: 1, hp: 1.35 };
-/** O gancho com soco forte sobe mais (e tira mais); com o fraco, menos. */
+/** The uppercut with heavy punch goes higher (and deals more); with light, less. */
 export const RISING_POWER: Record<'lp' | 'mp' | 'hp', number> = { lp: 0.8, mp: 1, hp: 1.15 };
-/** O avanço girando com chute forte vai mais longe; com o fraco, menos. */
+/** The spinning rush with heavy kick goes further; with light, less. */
 export const RUSH_LENGTH: Record<'lk' | 'mk' | 'hk', number> = { lk: 0.7, mk: 1, hk: 1.3 };
 
-/** Versão fraca (-1) ou forte (+1) de um golpe médio. */
+/** Light (-1) or heavy (+1) version of a medium attack. */
 export function deriveAttack(m: AttackData, dir: -1 | 1): AttackData {
   if (dir < 0) {
     return {
@@ -270,8 +270,8 @@ export function deriveAttack(m: AttackData, dir: -1 | 1): AttackData {
 }
 
 /**
- * fighter.json antigos têm só "punch" e "kick". Eles viram o soco e o chute médios,
- * e as versões fraca e forte são calculadas a partir deles (a não ser que o JSON informe).
+ * Old fighter.json files only have "punch" and "kick". They become the medium punch and kick,
+ * and the light and heavy versions are derived from them (unless the JSON specifies them).
  */
 export function expandAttacks(raw: unknown): unknown {
   if (!isPlain(raw) || !isPlain(raw.attacks)) return raw;
@@ -300,12 +300,12 @@ export function expandAttacks(raw: unknown): unknown {
   return { ...raw, attacks };
 }
 
-/** Dados completos de um professor a partir do fighter.json. */
+/** A teacher's complete data from fighter.json. */
 export function fighterDefaults(raw: unknown): FighterData {
   return withDefaults(expandAttacks(raw), DEFAULT_FIGHTER);
 }
 
-/** Junta os dados do JSON com os valores padrão, inclusive em objetos aninhados. */
+/** Merges the JSON data with the default values, including nested objects. */
 export function withDefaults<T>(data: unknown, defaults: T): T {
   if (!isPlain(data) || !isPlain(defaults)) return defaults;
   const out: Plain = { ...defaults };

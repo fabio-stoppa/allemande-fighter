@@ -1,16 +1,16 @@
-// Fontes (vêm do npm e vão junto no build: funcionam sem internet).
-// Os arquivos .css são importados em main.ts; aqui ficam só os nomes.
+// Fonts (come from npm and ship with the build: they work offline).
+// The .css files are imported in main.ts; only the names live here.
 
-/** Letreiros, números e nomes: a fonte "de fliperama". */
+/** Banners, numbers and names: the "arcade" font. */
 export const DISPLAY = '"Press Start 2P", "Courier New", monospace';
-/** Textos pequenos (dicas, legendas): pixel também, mas mais estreita e fácil de ler. */
+/** Small text (hints, captions): also pixel, but narrower and easier to read. */
 export const BODY = 'Silkscreen, "Courier New", monospace';
-/** Logotipo: serifada grossa da faixa ALLEMANDE, como no brasão da escola. */
+/** Logo: the heavy serif of the ALLEMANDE banner, as in the school's crest. */
 export const SLAB = '"Alfa Slab One", Georgia, serif';
-/** Logotipo: letreiro condensado do FIGHTER. */
+/** Logo: the condensed FIGHTER lettering. */
 export const IMPACT = 'Anton, Impact, "Arial Black", sans-serif';
 
-/** Espera as fontes chegarem; o canvas não redesenha sozinho quando uma fonte termina de carregar. */
+/** Waits for the fonts to arrive; the canvas doesn't redraw by itself when a font finishes loading. */
 export async function loadFonts(): Promise<void> {
   try {
     await Promise.all([
@@ -21,6 +21,6 @@ export async function loadFonts(): Promise<void> {
       document.fonts.load('8px Anton'),
     ]);
   } catch {
-    // sem as fontes o jogo continua, com a monoespaçada do sistema
+    // without the fonts the game continues, with the system monospace
   }
 }

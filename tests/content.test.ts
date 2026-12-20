@@ -1,5 +1,5 @@
-// Confere os arquivos de verdade em public/: roda sempre que alguém adiciona
-// um professor ou cenário, e avisa o que está errado antes de publicar.
+// Checks the real files in public/: runs whenever someone adds
+// a teacher or stage, and warns about what's wrong before publishing.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { unknownImages, validateFighter, validateIndex, validateStage } from '..
 const PUBLIC = join(import.meta.dirname, '..', 'public');
 const readJSON = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
-/** Lê largura e altura do cabeçalho de um PNG. */
+/** Reads width and height from a PNG header. */
 function pngSize(path: string): { width: number; height: number } {
   const buf = readFileSync(path);
   assert.equal(buf.toString('latin1', 1, 4), 'PNG', `${path} não é um PNG de verdade`);
@@ -22,18 +22,18 @@ function folders(kind: 'fighters' | 'stages', file: string) {
   return (list as string[]).map(id => ({ id, dir: join(PUBLIC, kind, id), json: join(PUBLIC, kind, id, file) }));
 }
 
-describe('conteúdo dos professores (public/fighters)', () => {
+describe('teacher content (public/fighters)', () => {
   for (const { id, dir, json } of folders('fighters', 'fighter.json')) {
-    it(`${id}: tem fighter.json válido`, () => {
+    it(`${id}: has a valid fighter.json`, () => {
       assert.ok(existsSync(json), `faltou criar ${id}/fighter.json`);
       assert.deepEqual(validateFighter(readJSON(json)), []);
     });
 
-    it(`${id}: as imagens têm nomes reconhecidos`, () => {
+    it(`${id}: images have recognized names`, () => {
       assert.deepEqual(unknownImages(readdirSync(dir)), []);
     });
 
-    it(`${id}: a folha de sprites (sheet.png) bate com o "sheet" do JSON`, () => {
+    it(`${id}: the sprite sheet (sheet.png) matches the JSON "sheet"`, () => {
       const data = readJSON(json) as { sheet?: { cols?: number; rows?: number } };
       const file = join(dir, 'sheet.png');
       if (!data.sheet) {
@@ -53,7 +53,7 @@ describe('conteúdo dos professores (public/fighters)', () => {
       );
     });
 
-    it(`${id}: os sons configurados existem`, () => {
+    it(`${id}: the configured sounds exist`, () => {
       const data = readJSON(json) as { sounds?: Record<string, string> };
       for (const [key, file] of Object.entries(data.sounds ?? {})) {
         if (file) assert.ok(existsSync(join(dir, file)), `sounds.${key} aponta para ${file}, que não existe`);
@@ -61,14 +61,14 @@ describe('conteúdo dos professores (public/fighters)', () => {
     });
   }
 
-  it('a pasta _modelo também é válida (para copiar)', () => {
+  it('the _modelo folder is valid too (for copying)', () => {
     assert.deepEqual(validateFighter(readJSON(join(PUBLIC, 'fighters', '_modelo', 'fighter.json'))), []);
   });
 });
 
-describe('conteúdo dos cenários (public/stages)', () => {
+describe('stage content (public/stages)', () => {
   for (const { id, dir, json } of folders('stages', 'stage.json')) {
-    it(`${id}: tem stage.json válido`, () => {
+    it(`${id}: has a valid stage.json`, () => {
       assert.ok(existsSync(json), `faltou criar ${id}/stage.json`);
       const data = readJSON(json) as { music?: string };
       assert.deepEqual(validateStage(data), []);
@@ -77,10 +77,10 @@ describe('conteúdo dos cenários (public/stages)', () => {
   }
 });
 
-describe('locutor (public/announcer)', () => {
-  it('as falas do announcer.json existem', () => {
+describe('announcer (public/announcer)', () => {
+  it('the announcer.json lines exist', () => {
     const json = join(PUBLIC, 'announcer', 'announcer.json');
-    if (!existsSync(json)) return; // sem gravações: o locutor usa a voz do navegador
+    if (!existsSync(json)) return; // no recordings: the announcer stays silent
     const list = readJSON(json) as Record<string, unknown>;
     assert.equal(typeof list, 'object');
     for (const [line, file] of Object.entries(list)) {
@@ -93,8 +93,8 @@ describe('locutor (public/announcer)', () => {
   });
 });
 
-describe('validadores', () => {
-  it('aponta campos errados em português', () => {
+describe('validators', () => {
+  it('points out wrong fields in Portuguese', () => {
     const errors = validateFighter({ name: '', stats: { hp: -5 }, attacks: { soco: {} }, sounds: { grito: 'a.ogg' } });
     assert.equal(errors.length, 4);
     assert.match(errors.join('\n'), /name/);
@@ -103,14 +103,14 @@ describe('validadores', () => {
     assert.match(errors.join('\n'), /sounds\.grito/);
   });
 
-  it('aceita um professor só com o nome', () => {
+  it('accepts a teacher with only a name', () => {
     assert.deepEqual(validateFighter({ name: 'Chamy' }), []);
     assert.deepEqual(validateFighter({ name: 'Chamy', heightCm: 182, build: 'big' }), []);
     assert.equal(validateFighter({ name: 'X', heightCm: 1.82 }).length, 1);
     assert.equal(validateFighter({ name: 'X', build: 'gordo' }).length, 1);
   });
 
-  it('confere a folha de sprites', () => {
+  it('checks the sprite sheet', () => {
     assert.deepEqual(
       validateFighter({ name: 'X', sheet: { cols: 4, rows: 4, frames: { idle: 0, walk: [1, 2, 3, 2] } } }),
       [],
@@ -125,16 +125,16 @@ describe('validadores', () => {
     assert.equal(validateFighter({ name: 'X', sheet: { cols: 0 } }).length, 2);
   });
 
-  it('pega imagens com nome errado', () => {
+  it('catches images with the wrong name', () => {
     assert.equal(unknownImages(['idle.png', 'sheet.png', 'Soco.png', 'punch.PNG', 'fighter.json']).length, 2);
   });
 
-  it('pega pastas repetidas ou com nome inválido no index.json', () => {
+  it('catches repeated or invalid folder names in index.json', () => {
     assert.equal(validateIndex(['chamy', 'chamy', 'Tio Gui'], 'fighters').length, 2);
     assert.equal(validateIndex({}, 'fighters').length, 1);
   });
 
-  it('pega cenário estreito ou largo demais', () => {
+  it('catches stages that are too narrow or too wide', () => {
     assert.equal(validateStage({ name: 'X', width: 300 }).length, 1);
     assert.equal(validateStage({ name: 'X', width: 5000 }).length, 1);
     assert.deepEqual(validateStage({ name: 'X', width: 640 }), []);
@@ -142,7 +142,7 @@ describe('validadores', () => {
     assert.equal(validateStage({ name: 'X', lore: 42 }).length, 1);
   });
 
-  it('pega o chão fora da tela', () => {
+  it('catches a floor outside the screen', () => {
     assert.equal(validateStage({ name: 'X', floor: 500 }).length, 1);
   });
 });

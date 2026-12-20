@@ -1,5 +1,5 @@
-// CPU simples: anda, bate quando está perto, defende às vezes (agachada contra golpe baixo),
-// derruba quem pula com o soco forte agachado, dá rasteira, agarra e solta especial de longe.
+// Simple CPU: walks, attacks when close, sometimes blocks (crouching against low attacks),
+// knocks jumpers down with the crouching heavy punch, sweeps, throws and fires specials from afar.
 import { Controls } from './controls.ts';
 import type { Fighter } from './fighter.ts';
 import type { Match } from './match.ts';
@@ -39,9 +39,9 @@ const TAPS: readonly Plan[] = [
 ];
 
 export interface CpuOptions {
-  /** 0 = fácil, 1 = difícil */
+  /** 0 = easy, 1 = hard */
   level?: number;
-  /** gerador de números aleatórios (trocado nos testes) */
+  /** random number generator (swapped in tests) */
   random?: () => number;
 }
 
@@ -59,7 +59,7 @@ export class CpuControls extends Controls {
     this.random = options.random ?? Math.random;
   }
 
-  /** Decide os botões deste quadro. Chamar antes de match.step(). */
+  /** Decides this frame's buttons. Call before match.step(). */
   think(me: Fighter, opponent: Fighter, match: Match): void {
     if (match.phase !== 'fight' || me.hp <= 0) {
       this.set({});
@@ -75,17 +75,17 @@ export class CpuControls extends Controls {
 
     if (threatened && !this.reacted) {
       this.reacted = true;
-      // golpe baixo se defende agachado; o resto (inclusive do alto) em pé
+      // low attacks are blocked crouching; the rest (including high ones) standing
       const low = opponent.state === 'attack' && opponent.attack?.level === 'low';
       if (this.random() < 0.3 + this.level * 0.4) this.setPlan(low ? 'lowBlock' : 'block', 22);
     }
     if (!threatened) this.reacted = false;
 
-    // vem pulando para cima: soco forte agachado (antiaéreo)
+    // coming in with a jump: crouching heavy punch (anti-air)
     const incoming = opponent.airborne && opponent.vy < 0 && dist < 70 && me.canAct && !me.airborne;
     if (incoming && !this.antiAired) {
       this.antiAired = true;
-      // às vezes o gancho subindo (se não estiver recarregando), senão o soco forte agachado
+      // sometimes the rising uppercut (if not on cooldown), otherwise the crouching heavy punch
       if (this.random() < this.level * 0.7)
         this.setPlan(me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 1);
     }
@@ -94,7 +94,7 @@ export class CpuControls extends Controls {
     if (--this.planT <= 0) this.choosePlan(me, dist);
     this.set(this.buttonsFor(me, opponent));
 
-    // botões de ataque são "toques": valem um quadro e depois a CPU espera
+    // attack buttons are "taps": they count for one frame and then the CPU waits
     if (TAPS.includes(this.plan)) {
       const pause = 14 - Math.round(this.level * 8) + Math.floor(this.random() * 10);
       this.setPlan('idle', pause);
@@ -112,7 +112,7 @@ export class CpuControls extends Controls {
     const close = Math.max(a.lp.reach, a.lk.reach) + 14;
     const far = Math.max(a.hp.reach, a.hk.reach) + 10;
     if (dist <= close) {
-      // de perto: golpes rápidos, às vezes um forte
+      // up close: quick attacks, sometimes a heavy one
       if (r < 0.2) this.setPlan('lp', 1);
       else if (r < 0.38) this.setPlan('lk', 1);
       else if (r < 0.55) this.setPlan('mp', 1);
@@ -123,13 +123,13 @@ export class CpuControls extends Controls {
       else if (r < 0.92) this.setPlan('retreat', 14);
       else this.setPlan('idle', 10);
     } else if (dist <= far && r < 0.35) {
-      // na distância dos golpes fortes (às vezes uma rasteira)
+      // at heavy-attack range (sometimes a sweep)
       const r2 = this.random();
       this.setPlan(r2 < 0.45 ? 'hk' : r2 < 0.75 ? 'hp' : 'chk', 1);
     } else if (dist > 140 && me.cooldown === 0 && r < 0.3) {
       this.setPlan('special', 1);
     } else if (dist > far && dist < 130 && me.cooldowns.rush === 0 && r < 0.42) {
-      // de meia distância, entra girando
+      // at mid range, comes in spinning
       this.setPlan('rush', 1);
     } else if (r < 0.78) {
       this.setPlan('approach', 18 + Math.floor(this.random() * 24));

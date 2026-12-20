@@ -1,147 +1,151 @@
 # Allemande Fighter 🥊🎸
 
-Jogo de luta retrô com os professores da escola de música.
-Ele roda no navegador (PC e celular), é escrito em TypeScript e não usa engine: o código fica pequeno e fácil de entender.
+A retro fighting game starring the music school's teachers.
+It runs in the browser (desktop and mobile), is written in TypeScript and uses no engine, which keeps the code small and easy to follow.
 
-## Começando
+> The game itself (menus, banners, announcer, validation messages) is in Brazilian Portuguese. Code, comments and docs are in English.
 
-Você precisa do [Node.js](https://nodejs.org) 22.18 ou mais novo.
+## Getting started
+
+You need [Node.js](https://nodejs.org) 22.18 or newer.
 
 ```bash
-npm install      # só na primeira vez
-npm run dev      # abre o jogo em http://localhost:5173
+npm install      # first time only
+npm run dev      # opens the game at http://localhost:5173
 ```
 
-| Comando             | O que faz                                                               |
-| ------------------- | ----------------------------------------------------------------------- |
-| `npm run dev`       | Roda o jogo localmente e recarrega sozinho quando você salva um arquivo |
-| `npm test`          | Roda os testes (regras da luta + conferência dos JSON e imagens)        |
-| `npm run typecheck` | Confere os tipos do TypeScript                                          |
-| `npm run check`     | Os dois acima juntos. **Rode antes de cada commit**                     |
-| `npm run build`     | Gera a versão final em `dist/`                                          |
+| Command             | What it does                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `npm run dev`       | Runs the game locally and reloads when you save a file                                     |
+| `npm test`          | Runs the tests (fight rules + checks of the JSON files and images)                         |
+| `npm run typecheck` | Checks the TypeScript types                                                                |
+| `npm run lint`      | ESLint (`eslint.config.js`)                                                                |
+| `npm run format`    | Formats everything with Prettier (`.prettierrc.json`); `format:check` only checks          |
+| `npm run check`     | Typecheck + lint + format check + tests. **Run it before every commit** (CI runs the same) |
+| `npm run build`     | Builds the final version into `dist/`                                                      |
 
-> Abrir o `index.html` direto (dando dois cliques) não funciona, porque o navegador bloqueia o carregamento dos JSON. Use sempre `npm run dev`.
+> Opening `index.html` directly (double-clicking it) doesn't work, because the browser blocks loading the JSON files. Always use `npm run dev`.
 
-## Controles
+## Controls
 
-São seis botões, como nos fliperamas clássicos: **soco e chute, cada um fraco, médio e forte**. O fraco é rápido e tira pouco; o forte demora para sair, alcança mais longe e tira muito (e deixa você aberto se errar).
+There are six buttons, as in classic arcade games: **punch and kick, each light, medium and heavy**. Light is fast and deals little damage; heavy is slow to come out, reaches further and deals a lot (and leaves you open if it misses).
 
-|                             | Jogador 1                                              | Jogador 2                                      |
-| --------------------------- | ------------------------------------------------------ | ---------------------------------------------- |
-| Mover / pular               | W A S D                                                | Setas                                          |
-| Soco fraco · médio · forte  | R · T · Y                                              | 4 · 5 · 6 do teclado numérico (ou I · O · P)   |
-| Chute fraco · médio · forte | F · G · H                                              | 1 · 2 · 3 do teclado numérico (ou K · L · Ç)   |
-| Agachar                     | S                                                      | ↓                                              |
-| Especial: tiro              | ↓ ↘ → + soco                                           | ↓ ↘ → + soco                                   |
-| Especial: gancho subindo    | → ↓ ↘ + soco                                           | → ↓ ↘ + soco                                   |
-| Especial: avanço girando    | ↓ ↙ ← + chute                                          | ↓ ↙ ← + chute                                  |
-| Defender                    | Segurar para trás (agachado: ↙)                        | Segurar para trás (agachado: ↙)                |
-| Agarrão (de perto)          | Soco fraco + chute fraco (R + F); com ← joga para trás | Soco fraco + chute fraco; com → joga para trás |
+|                              | Player 1                                                 | Player 2                                         |
+| ---------------------------- | -------------------------------------------------------- | ------------------------------------------------ |
+| Move / jump                  | W A S D                                                  | Arrows                                           |
+| Light · medium · heavy punch | R · T · Y                                                | Numpad 4 · 5 · 6 (or I · O · P)                  |
+| Light · medium · heavy kick  | F · G · H                                                | Numpad 1 · 2 · 3 (or K · L · Ç)                  |
+| Crouch                       | S                                                        | ↓                                                |
+| Special: projectile          | ↓ ↘ → + punch                                            | ↓ ↘ → + punch                                    |
+| Special: rising uppercut     | → ↓ ↘ + punch                                            | → ↓ ↘ + punch                                    |
+| Special: spinning rush       | ↓ ↙ ← + kick                                             | ↓ ↙ ← + kick                                     |
+| Block                        | Hold back (crouching: ↙)                                 | Hold back (crouching: ↙)                         |
+| Throw (up close)             | Light punch + light kick (R + F); with ← throws backward | Light punch + light kick; with → throws backward |
 
-**Três especiais por professor**, como no Street Fighter:
+**Three specials per teacher**, as in Street Fighter:
 
-- **Tiro** (↓ ↘ → + soco): atravessa a tela. Com soco fraco sai devagar; com o forte, rápido.
-- **Gancho subindo** (→ ↓ ↘ + soco): sobe com um gancho, nada acerta quem faz no começo, e derruba. Ótimo contra quem pula. Mas se errar, fica parado ao cair, sem poder defender. O soco forte sobe mais e tira mais.
-- **Avanço girando** (↓ ↙ ← + chute): avança girando e acerta até 3 vezes; o último acerto derruba. O chute forte vai mais longe.
+- **Projectile** (↓ ↘ → + punch): crosses the screen. With light punch it comes out slow; with heavy, fast.
+- **Rising uppercut** (→ ↓ ↘ + punch): rises with an uppercut, is invincible at the start, and knocks down. Great against jumpers. But if it misses, you're stuck on landing and can't block. Heavy punch rises higher and deals more.
+- **Spinning rush** (↓ ↙ ← + kick): advances spinning and hits up to 3 times; the last hit knocks down. Heavy kick goes further.
 
-Cada um tem a sua recarga. No celular, o **ESP** sozinho solta o tiro, **▼ + ESP** o gancho e **◀/▶ + ESP** o giro.
+Each one has its own cooldown. On mobile, **ESP** alone fires the projectile, **▼ + ESP** the uppercut and **◀/▶ + ESP** the spin.
 
-Se apertar dois golpes juntos, vale o mais forte.
+If you press two attacks together, the stronger one wins.
 
-**Os golpes, como no Street Fighter.** Cada um dos seis botões faz um golpe diferente em pé, agachado (segurando ↓) e pulando, ou seja, 18 golpes:
+**The attacks, as in Street Fighter.** Each of the six buttons does a different attack standing, crouching (holding ↓) and jumping, for 18 attacks in total:
 
-- **Em pé** (`lp` … `hk`): defendem-se em pé ou agachado.
-- **Agachado** (`clp` … `chk`): os socos defendem-se dos dois jeitos; os **chutes agachados são baixos** e só se defendem **agachado** (↙). O **soco forte agachado** sobe, é o antiaéreo, e derruba quem vem pulando. O **chute forte agachado** é a **rasteira**: alcança longe e derruba, mas deixa você aberto se errar.
-- **Pulando** (`jlp` … `jhk`): acertam de cima e só se defendem **em pé**. Quem segura ↙ apanha.
-- **Agarrão**: encostado no adversário, **soco fraco + chute fraco** juntos (dá para apertar o segundo até 3 quadros depois). Segurando para trás, joga o adversário para o outro lado; senão, para a frente. Não dá para defender, e não pega quem está apanhando, defendendo, pulando ou caído. A mão leva um instante para chegar: se o outro não estiver perto, erra e fica aberto. Se os dois agarram ao mesmo tempo, eles se soltam sem dano.
-- **Cair e levantar**: a rasteira, o agarrão e qualquer golpe em quem está no ar derrubam. Enquanto está caído e levantando, nada acerta.
-- Agachado, o corpo fica mais baixo: golpes altos podem passar por cima.
+- **Standing** (`lp` … `hk`): can be blocked standing or crouching.
+- **Crouching** (`clp` … `chk`): punches can be blocked either way; **crouching kicks are low** and can only be blocked **crouching** (↙). The **crouching heavy punch** goes up: it's the anti-air and knocks down whoever comes jumping. The **crouching heavy kick** is the **sweep**: reaches far and knocks down, but leaves you open if it misses.
+- **Jumping** (`jlp` … `jhk`): hit from above and can only be blocked **standing**. Holding ↙ gets you hit.
+- **Throw**: right next to the opponent, **light punch + light kick** together (the second can be pressed up to 3 frames later). Holding back throws the opponent to the other side; otherwise, forward. It can't be blocked, and it doesn't grab someone who is getting hit, blocking, jumping or down. The hand takes a moment to arrive: if the other isn't close, it whiffs and leaves you open. If both throw at the same time, they break free without damage.
+- **Falling and getting up**: the sweep, the throw and any hit on someone in the air knock down. While down and getting up, nothing hits.
+- Crouching, the body is lower: high attacks can go over it.
 
-**Opções:** na tela de título, escolha **OPÇÕES** para ligar/desligar o filtro de TV antiga (CRT) e acertar o volume da música e dos efeitos. A tecla **C** também liga e desliga o filtro. Tudo fica salvo no navegador.
+**Options:** on the title screen, pick **OPÇÕES** to toggle the old-TV (CRT) filter and set the music and effects volume. The **C** key also toggles the filter. Everything is saved in the browser.
 
-**Controle de videogame (gamepad):** é só ligar (no Firefox, aperte um botão para ele aparecer). O primeiro controle ligado é o 1P, o segundo é o 2P.
+**Gamepad:** just plug it in (in Firefox, press a button for it to show up). The first gamepad connected is 1P, the second is 2P.
 
-|                         | Na luta                                                                                    | Nos menus            |
-| ----------------------- | ------------------------------------------------------------------------------------------ | -------------------- |
-| Analógico ou direcional | mover / pular / agachar (as diagonais saem fácil para ↓ ↘ →)                               | escolher             |
-| X · Y · RB              | soco fraco · médio · forte                                                                 | X confirma           |
-| A · B · RT              | chute fraco · médio · forte                                                                | A confirma · B volta |
-| LB                      | agarrão (soco + chute fracos)                                                              |                      |
-| LT                      | especial direto, como o **ESP** do celular (sozinho: tiro; ▼ + LT: gancho; ◀/▶ + LT: giro) |                      |
-| START                   | pausa                                                                                      | confirma / 2P entra  |
-| BACK                    |                                                                                            | volta                |
+|                | In the fight                                                                                | In menus                 |
+| -------------- | ------------------------------------------------------------------------------------------- | ------------------------ |
+| Stick or D-pad | move / jump / crouch (diagonals come out easily for ↓ ↘ →)                                  | choose                   |
+| X · Y · RB     | light · medium · heavy punch                                                                | X confirms               |
+| A · B · RT     | light · medium · heavy kick                                                                 | A confirms · B goes back |
+| LB             | throw (light punch + kick)                                                                  |                          |
+| LT             | direct special, like mobile's **ESP** (alone: projectile; ▼ + LT: uppercut; ◀/▶ + LT: spin) |                          |
+| START          | pause                                                                                       | confirm / 2P joins       |
+| BACK           |                                                                                             | go back                  |
 
-O controle vibra quando você apanha ou defende, forte no nocaute, e de leve nos menus (ao mudar de opção e ao confirmar). Botões apertados na hora em que um menu vira luta (ou o contrário) só valem depois de soltar, para o **A** que escolheu o lutador não sair como chute. O som do jogo só liga com uma tecla, clique ou toque: o navegador não conta botão de controle para isso.
+The gamepad rumbles when you get hit or block, hard on a knockout, and lightly in menus (when changing option and confirming). Buttons held at the moment a menu turns into a fight (or the other way around) only count after release, so the **A** that picked the fighter doesn't come out as a kick. Game sound only turns on with a key, click or touch: the browser doesn't count a gamepad button for that.
 
-**Celular:** aparecem botões na tela: os 3 socos em cima, os 3 chutes embaixo e o **ESP**, que solta os especiais direto (fazer ↓ ↘ → no toque é difícil).
+**Mobile:** on-screen buttons appear: the 3 punches on top, the 3 kicks below, and **ESP**, which fires the specials directly (doing ↓ ↘ → on touch is hard).
 
 ---
 
-## ➕ Adicionar um professor
+## ➕ Adding a teacher
 
-1. Copie a pasta `public/fighters/_modelo` e renomeie a cópia (ex.: `public/fighters/prof-ana`).
-   Use só letras minúsculas, números e hífen.
-2. Edite o `fighter.json` da pasta nova (veja os campos abaixo).
-3. Coloque o nome da pasta em `public/fighters/index.json`:
+1. Copy the `public/fighters/_modelo` folder and rename the copy (e.g. `public/fighters/prof-ana`).
+   Use only lowercase letters, numbers and hyphens.
+2. Edit the new folder's `fighter.json` (see the fields below).
+3. Add the folder name to `public/fighters/index.json`:
    ```json
    ["chamy", "tio-gui", "prof-ana"]
    ```
-4. Coloque as imagens na pasta (opcional: sem imagens, o jogo desenha um boneco provisório com as cores do JSON).
-5. Rode `npm test`: se algo estiver errado, o teste explica o quê.
+4. Put the images in the folder (optional: without images, the game draws a placeholder figure with the JSON's colors).
+5. Run `npm test`: if something is wrong, the test explains what.
 
-### Imagens-chave
+### Key images
 
-Todas são **opcionais**. Se faltar alguma, o jogo usa a `idle.png` no lugar (e deita ela no K.O., por exemplo).
+All of them are **optional**. If one is missing, the game uses `idle.png` instead (and lays it down on a K.O., for example).
 
-| Arquivo                             | Quando aparece                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idle.png`                          | Parado, em guarda. **É a mais importante**                                                                                                                                                                                                                                                                                                                                                         |
-| `walk.png`                          | Andando                                                                                                                                                                                                                                                                                                                                                                                            |
-| `jump.png`                          | Pulando                                                                                                                                                                                                                                                                                                                                                                                            |
-| `punch.png`                         | Socando                                                                                                                                                                                                                                                                                                                                                                                            |
-| `kick.png`                          | Chutando                                                                                                                                                                                                                                                                                                                                                                                           |
-| `lp.png` … `hk.png`                 | Opcional: uma imagem para cada golpe (soco fraco `lp`, médio `mp`, forte `hp`; chute fraco `lk`, médio `mk`, forte `hk`). Sem elas, usa `punch.png` / `kick.png`                                                                                                                                                                                                                                   |
-| `crouch.png`                        | Agachado                                                                                                                                                                                                                                                                                                                                                                                           |
-| `clp.png` … `chk.png`               | Golpes agachados. Sem eles, usa o golpe em pé **achatado**                                                                                                                                                                                                                                                                                                                                         |
-| `jlp.png` … `jhk.png`               | Golpes pulando. Sem eles, usa o golpe em pé                                                                                                                                                                                                                                                                                                                                                        |
-| `crouchBlock.png` / `crouchHit.png` | Defendendo / apanhando agachado                                                                                                                                                                                                                                                                                                                                                                    |
-| `throw.png`                         | Agarrando (sem ela, usa o soco forte)                                                                                                                                                                                                                                                                                                                                                              |
-| `rising.png` / `rush.png`           | Gancho subindo (sem ela, usa o soco forte agachado) / avanço girando (sem ela, usa o chute forte, espelhando para parecer que gira)                                                                                                                                                                                                                                                                |
-| `knockdown.png` / `getup.png`       | Caído no chão (sem ela, usa `ko.png`) / levantando                                                                                                                                                                                                                                                                                                                                                 |
-| `special.png`                       | Soltando o especial                                                                                                                                                                                                                                                                                                                                                                                |
-| `hit.png`                           | Apanhando                                                                                                                                                                                                                                                                                                                                                                                          |
-| `block.png`                         | Defendendo                                                                                                                                                                                                                                                                                                                                                                                         |
-| `ko.png`                            | Derrotado (deitado no chão)                                                                                                                                                                                                                                                                                                                                                                        |
-| `win.png`                           | Comemorando a vitória                                                                                                                                                                                                                                                                                                                                                                              |
-| `art.png`                           | Arte de corpo inteiro na tela de seleção (fundo transparente, alta resolução). Sem ela, aparece o sprite. Com `"hudFace": { "x": 344, "y": 32, "size": 187 }` no fighter.json (o quadrado do rosto no art.png, em pixels), os retratos da seleção e da luta são recortes desta arte, e o cabelo e os ombros saem da moldura sem corte. Sem `hudFace`, o retrato é o rosto recortado da pose parada |
-| `projectile.png`                    | O "tiro" do especial (sem ela, aparece uma nota musical ♪)                                                                                                                                                                                                                                                                                                                                         |
-| `rising-fx.png`                     | Opcional: o rastro do gancho subindo, uma coluna vertical do chão até o punho (sem ela, o jogo desenha uma coluna de fogo na cor do especial)                                                                                                                                                                                                                                                      |
-| `rush-fx.png`                       | Opcional: o redemoinho do avanço girando, largo e baixo, na altura da cintura (sem ela, o jogo desenha um redemoinho na cor do especial)                                                                                                                                                                                                                                                           |
+| File                                | When it shows                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idle.png`                          | Standing, on guard. **The most important one**                                                                                                                                                                                                                                                                                                                                                                  |
+| `walk.png`                          | Walking                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `jump.png`                          | Jumping                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `punch.png`                         | Punching                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `kick.png`                          | Kicking                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `lp.png` … `hk.png`                 | Optional: one image per attack (light punch `lp`, medium `mp`, heavy `hp`; light kick `lk`, medium `mk`, heavy `hk`). Without them, uses `punch.png` / `kick.png`                                                                                                                                                                                                                                               |
+| `crouch.png`                        | Crouching                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `clp.png` … `chk.png`               | Crouching attacks. Without them, uses the standing attack **squashed**                                                                                                                                                                                                                                                                                                                                          |
+| `jlp.png` … `jhk.png`               | Jumping attacks. Without them, uses the standing attack                                                                                                                                                                                                                                                                                                                                                         |
+| `crouchBlock.png` / `crouchHit.png` | Blocking / getting hit while crouching                                                                                                                                                                                                                                                                                                                                                                          |
+| `throw.png`                         | Throwing (without it, uses the heavy punch)                                                                                                                                                                                                                                                                                                                                                                     |
+| `rising.png` / `rush.png`           | Rising uppercut (without it, uses the crouching heavy punch) / spinning rush (without it, uses the heavy kick, mirrored to look like it's spinning)                                                                                                                                                                                                                                                             |
+| `knockdown.png` / `getup.png`       | Down on the floor (without it, uses `ko.png`) / getting up                                                                                                                                                                                                                                                                                                                                                      |
+| `special.png`                       | Firing the special                                                                                                                                                                                                                                                                                                                                                                                              |
+| `hit.png`                           | Getting hit                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `block.png`                         | Blocking                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `ko.png`                            | Defeated (lying on the floor)                                                                                                                                                                                                                                                                                                                                                                                   |
+| `win.png`                           | Celebrating the win                                                                                                                                                                                                                                                                                                                                                                                             |
+| `art.png`                           | Full-body art on the select screen (transparent background, high resolution). Without it, the sprite shows. With `"hudFace": { "x": 344, "y": 32, "size": 187 }` in fighter.json (the face square in art.png, in pixels), the select and fight portraits are crops of this art, and the hair and shoulders spill out of the frame uncut. Without `hudFace`, the portrait is the face cropped from the idle pose |
+| `projectile.png`                    | The special's "shot" (without it, a musical note ♪ shows)                                                                                                                                                                                                                                                                                                                                                       |
+| `rising-fx.png`                     | Optional: the rising uppercut's trail, a vertical column from the floor to the fist (without it, the game draws a column of fire in the special's color)                                                                                                                                                                                                                                                        |
+| `rush-fx.png`                       | Optional: the spinning rush's whirlwind, wide and low, at waist height (without it, the game draws a whirlwind in the special's color)                                                                                                                                                                                                                                                                          |
 
-Os efeitos ficam **fora** dos sprites: o jogo anima cada um à parte (o tiro voa, o rastro sobe com o lutador, o redemoinho gira). Por isso, nas poses dos especiais, desenhe só o corpo.
+The effects live **outside** the sprites: the game animates each one separately (the shot flies, the trail rises with the fighter, the whirlwind spins). So in the special poses, draw only the body.
 
-**Regras para as imagens ficarem alinhadas:**
+**Rules for the images to line up:**
 
-- Todas as poses com **o mesmo tamanho de arquivo** (ex.: 256×256).
-- **Fundo transparente** (PNG).
-- O professor **virado para a direita**. O jogo espelha sozinho quando ele vira.
-- **Pés encostados na borda de baixo**, centralizado na horizontal.
-- A altura na tela é controlada por `spriteHeight` no JSON.
-- Se as imagens forem pixel art, deixe `"pixelArt": true` em `public/game.json`. Se forem desenhos lisos, use `false`.
-- A música do menu (título e seleção) é o `"music"` de `public/game.json`, com o caminho a partir de `public/` (ex.: `"menu/music.mp3"`).
-- O vídeo de fundo da tela de título e das opções é o `"menuVideo"` (ex.: `"menu/background.mp4"`). Ele toca em loop, sem som; deixe `""` para fundo preto.
+- All poses with **the same file size** (e.g. 256×256).
+- **Transparent background** (PNG).
+- The teacher **facing right**. The game mirrors it automatically when they turn around.
+- **Feet touching the bottom edge**, centered horizontally.
+- The on-screen height is controlled by `spriteHeight` in the JSON.
+- If the images are pixel art, keep `"pixelArt": true` in `public/game.json`. If they are smooth drawings, use `false`.
+- The menu music (title and select) is the `"music"` in `public/game.json`, with the path from `public/` (e.g. `"menu/music.mp3"`).
+- The background video of the title and options screens is `"menuVideo"` (e.g. `"menu/background.mp4"`). It loops, without sound; leave it `""` for a black background.
 
-**Dica para gerar com IA:** gere primeiro a `idle.png` a partir da foto. Depois, para cada pose, use essa imagem como referência e peça a mesma pessoa, com a mesma roupa e o mesmo estilo, só trocando a pose. Exemplo de pedido: _"pixel art estilo jogo de luta 16-bit, corpo inteiro, virado para a direita, fundo transparente, dando um soco"_. Gere tudo no mesmo tamanho.
+**Tip for generating with AI:** first generate `idle.png` from the photo. Then, for each pose, use that image as a reference and ask for the same person, same outfit and same style, changing only the pose. Example prompt: _"16-bit fighting game pixel art, full body, facing right, transparent background, throwing a punch"_. Generate everything at the same size.
 
-### Folha de sprites (animação com vários quadros)
+### Sprite sheet (animation with several frames)
 
-Em vez de uma imagem por pose, você pode usar **uma imagem só com todas as poses em grade**, a `sheet.png`. Assim dá para animar: andar com 4 passos, preparo e soco, etc.
+Instead of one image per pose, you can use **a single image with all poses in a grid**, `sheet.png`. That allows animation: walking with 4 steps, windup and punch, etc.
 
 ```
 ┌────────┬────────┬────────┬────────┐
-│ 0 idle │ 1 walk │ 2 walk │ 3 walk │   os quadros são numerados da esquerda
-├────────┼────────┼────────┼────────┤   para a direita, de cima para baixo,
-│4 block │   5    │   6    │   7    │   começando no 0
+│ 0 idle │ 1 walk │ 2 walk │ 3 walk │   frames are numbered from left
+├────────┼────────┼────────┼────────┤   to right, top to bottom,
+│4 block │   5    │   6    │   7    │   starting at 0
 ├────────┼────────┼────────┼────────┤
 │8 punch │ 9 kick │10 jump │11 spec.│
 ├────────┼────────┼────────┼────────┤
@@ -149,7 +153,7 @@ Em vez de uma imagem por pose, você pode usar **uma imagem só com todas as pos
 └────────┴────────┴────────┴────────┘
 ```
 
-No `fighter.json`, diga a grade e qual quadro é cada pose:
+In `fighter.json`, give the grid and which frame each pose is:
 
 ```json
 "spriteHeight": 130,
@@ -173,80 +177,82 @@ No `fighter.json`, diga a grade e qual quadro é cada pose:
 }
 ```
 
-| Campo           | O que é                                                                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `cols` / `rows` | Colunas e linhas da grade. O tamanho de cada quadro é calculado sozinho (ex.: 1024×1024 em 4×4 = quadros de 256)                         |
-| `frames`        | O quadro de cada pose. Um número deixa a pose parada; uma lista anima                                                                    |
-| `fps`           | Velocidade da animação, em quadros por segundo (padrão 8)                                                                                |
-| `feet`          | Quantos pixels da imagem sobram entre os pés e a borda de baixo do quadro (padrão 0). Aumente se o professor estiver "afundando" no chão |
-| `spriteHeight`  | Com folha de sprites, é a altura do **quadro inteiro** na tela (não só do corpo)                                                         |
+| Field           | What it is                                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cols` / `rows` | Grid columns and rows. Each frame's size is computed automatically (e.g. 1024×1024 at 4×4 = 256 frames)                                         |
+| `frames`        | The frame for each pose. A number keeps the pose still; a list animates it                                                                      |
+| `fps`           | Animation speed, in frames per second (default 8)                                                                                               |
+| `feet`          | How many image pixels are left between the feet and the frame's bottom edge (default 0). Increase it if the teacher is "sinking" into the floor |
+| `spriteHeight`  | With a sprite sheet, it's the height of the **whole frame** on screen (not just the body)                                                       |
 
-- `idle` e `walk` repetem sem parar. As outras poses tocam uma vez e ficam no último quadro.
-- Em `punch`, `kick` e `special`, **o último quadro da lista é o do golpe acertando**; os anteriores são o preparo.
-- Cada um dos seis golpes pode ter os seus quadros: `lp`, `mp`, `hp` (soco fraco, médio, forte) e `lk`, `mk`, `hk` (chute). O que não estiver em `frames` usa os de `punch` ou `kick`. Ex.: `"hp": [12, 13, 14]`.
-- Os golpes agachados (`clp`…`chk`) e pulando (`jlp`…`jhk`), e as poses `crouch`, `crouchBlock`, `crouchHit`, `throw`, `knockdown` e `getup` também entram em `frames`. Sem elas, o jogo usa uma pose parecida: o golpe agachado usa o em pé achatado, o golpe no ar usa o em pé, `knockdown` usa `ko`.
-- Pose que não estiver em `frames` (nem uma parecida) usa o quadro do `idle`.
-- As regras de alinhamento são as mesmas de cima: virado para a direita, fundo transparente, pés na mesma altura em todos os quadros.
-- O `npm test` avisa se a imagem não dividir certinho na grade ou se um número de quadro não existir.
+- `idle` and `walk` loop nonstop. The other poses play once and hold on the last frame.
+- In `punch`, `kick` and `special`, **the last frame in the list is the one where the attack hits**; the earlier ones are the windup.
+- Each of the six attacks can have its own frames: `lp`, `mp`, `hp` (light, medium, heavy punch) and `lk`, `mk`, `hk` (kick). Whatever isn't in `frames` uses the `punch` or `kick` ones. E.g.: `"hp": [12, 13, 14]`.
+- Crouching (`clp`…`chk`) and jumping (`jlp`…`jhk`) attacks, and the poses `crouch`, `crouchBlock`, `crouchHit`, `throw`, `knockdown` and `getup` also go in `frames`. Without them, the game uses a similar pose: the crouching attack uses the standing one squashed, the air attack uses the standing one, `knockdown` uses `ko`.
+- A pose not in `frames` (nor a similar one) uses the `idle` frame.
+- The alignment rules are the same as above: facing right, transparent background, feet at the same height in every frame.
+- `npm test` warns if the image doesn't divide evenly into the grid or if a frame number doesn't exist.
 
-**Com IA:** peça a folha inteira de uma vez, por exemplo _"sprite sheet pixel art 16-bit de jogo de luta, grade 4×4 de quadros iguais, a mesma pessoa em todos, corpo inteiro, virado para a direita, fundo transparente. Linha 1: em guarda, andando (3 passos). Linha 2: defendendo... "_. Depois confira os números dos quadros e ajuste o `frames`.
+**With AI:** ask for the whole sheet at once, for example _"16-bit fighting game pixel art sprite sheet, 4×4 grid of equal frames, the same person in all of them, full body, facing right, transparent background. Row 1: on guard, walking (3 steps). Row 2: blocking... "_. Then check the frame numbers and adjust `frames`.
 
-**Folha torta?** Folhas feitas por IA quase nunca saem com a grade exata: as células têm tamanhos quebrados, os pés ficam em alturas diferentes e efeitos invadem a célula do lado. O script abaixo separa cada figura, monta uma grade certinha e põe os pés na base de cada célula (precisa só do Pillow: `pip install pillow`):
+**Crooked sheet?** AI-made sheets almost never come out with an exact grid: the cells have uneven sizes, the feet sit at different heights and effects spill into the neighboring cell. The script below separates each figure, builds a clean grid and puts the feet at the base of each cell (only needs Pillow: `pip install pillow`):
 
 ```bash
-python3 tools/repack_sheet.py ~/Downloads/folha.png public/fighters/<id>/sheet.png --cols 4 --rows 5 --jump 7
+python3 tools/repack_sheet.py ~/Downloads/sheet.png public/fighters/<id>/sheet.png --cols 4 --rows 5 --jump 7
 ```
 
-`--jump` é o número do quadro de pulo, que fica no ar.
+`--jump` is the number of the jump frame, which stays in the air.
 
-Com `--each`, cada quadro fica com o pixel mais baixo na base da célula, até os do ar (pulo, golpes pulando, gancho): o jogo é que sobe o lutador. É o jeito certo para a folha completa abaixo.
+With `--each`, every frame gets its lowest pixel at the cell's base, even the air frames (jump, jumping attacks, uppercut): the game is what raises the fighter. That's the right way for the full sheet below.
 
-**Folha completa (64 quadros, com os 18 golpes e os 3 especiais):** o pedido pronto para a IA, com a ordem dos quadros e o trecho de `frames` para o `fighter.json`, está em [tools/sprite-prompt.md](tools/sprite-prompt.md). A folha é gerada em 16 faixas de 4 poses (numa imagem só, as figuras saem pequenas e sem detalhe), e `tools/build_sheet.py` junta as faixas na `sheet.png`, todas do mesmo tamanho:
+**Full sheet (64 frames, with the 18 attacks and the 3 specials):** the ready-made AI prompt, with the frame order and the `frames` snippet for `fighter.json`, is in [tools/sprite-prompt.md](tools/sprite-prompt.md). The sheet is generated in 16 strips of 4 poses (in a single image, the figures come out small and without detail), and `tools/build_sheet.py` joins the strips into `sheet.png`, all at the same size:
 
-````bash
-python3 tools/build_sheet.py public/fighters/<id>/sheet.png ~/Downloads/<id>-faixas/strip*.png
-``` Os efeitos (o tiro, o rastro do gancho, o redemoinho do giro) **não vão no sprite**: o jogo desenha e anima à parte (veja `projectile.png`, `rising-fx.png` e `rush-fx.png` acima). No fim ele mostra quanto da célula a pose parada ocupa; use isso para ajustar o `spriteHeight` até o lutador ficar do tamanho certo.
+```bash
+python3 tools/build_sheet.py public/fighters/<id>/sheet.png ~/Downloads/<id>-strips/strip*.png
+```
 
-### Campos do `fighter.json`
+The effects (the shot, the uppercut trail, the spin's whirlwind) **don't go in the sprite**: the game draws and animates them separately (see `projectile.png`, `rising-fx.png` and `rush-fx.png` above). At the end it prints how much of the cell the idle pose fills; use that to adjust `spriteHeight` until the fighter is the right size.
 
-Só `name` é obrigatório. Todo o resto tem valor padrão (veja `src/core/config.ts`).
+### `fighter.json` fields
 
-| Campo | O que é |
-|---|---|
-| `name` | Nome que aparece no jogo |
-| `instrument` | Aparece embaixo do nome na seleção |
-| `heightCm` | Altura real da pessoa em cm. O jogo calcula sozinho o tamanho na tela e o corpo para colisão, medindo o desenho (substitui `spriteHeight`) |
-| `build` | Porte físico: `"slim"`, `"normal"` ou `"big"` (muda a largura do corpo para colisão) |
-| `height` / `width` | Tamanho do corpo para colisão, em pixels de jogo (padrão 80 × 28). Se informar, vale mais que `heightCm` e `build` |
-| `spriteHeight` | Altura com que as imagens aparecem na tela (use `heightCm` no lugar) |
-| `sheet` | Opcional: folha de sprites com animação (veja acima) |
-| `colors` | Cores do boneco provisório (`skin`, `hair`, `shirt`, `pants`) |
-| `stats.hp` | Vida (padrão 100) |
-| `stats.speed` | Velocidade andando (padrão 2) |
-| `stats.jump` | Força do pulo (padrão 7) |
-| `attacks` | Os 18 golpes: em pé `lp`, `mp`, `hp`, `lk`, `mk`, `hk`; agachado `clp` … `chk`; pulando `jlp` … `jhk` (veja abaixo) |
-| `special` | O tiro: nome, dano, velocidade, recarga, símbolo e cor. `size` é o tamanho do projétil na tela (padrão 28; a área que acerta cresce junto) |
-| `rising` | O gancho subindo: `name`, `color`, `damage`, `startup` (quadros no chão), `invuln` (quadros sem apanhar), `rise` (força da subida), `forward`, `reach`, `recovery` (quadros parado ao cair), `cooldown`, `push` |
-| `rush` | O avanço girando: `name`, `color`, `damage` (de cada acerto), `hits`, `startup`, `duration` (quadros avançando), `speed`, `reach`, `y`/`h` (altura da área do golpe), `recovery`, `cooldown`, `push` |
-| `quotes.win` | Frase de vitória |
-| `sounds` | Sons do professor (veja abaixo) |
+Only `name` is required. Everything else has a default value (see `src/core/config.ts`).
 
-**Golpes** (contados em quadros; o jogo roda a 60 quadros por segundo):
+| Field              | What it is                                                                                                                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | Name shown in the game                                                                                                                                                                                                 |
+| `instrument`       | Shown below the name on the select screen                                                                                                                                                                              |
+| `heightCm`         | The person's real height in cm. The game computes the on-screen size and the collision body on its own, by measuring the drawing (replaces `spriteHeight`)                                                             |
+| `build`            | Build: `"slim"`, `"normal"` or `"big"` (changes the collision body width)                                                                                                                                              |
+| `height` / `width` | Collision body size, in game pixels (default 80 × 28). If given, it overrides `heightCm` and `build`                                                                                                                   |
+| `spriteHeight`     | Height at which the images appear on screen (use `heightCm` instead)                                                                                                                                                   |
+| `sheet`            | Optional: sprite sheet with animation (see above)                                                                                                                                                                      |
+| `colors`           | Placeholder figure colors (`skin`, `hair`, `shirt`, `pants`)                                                                                                                                                           |
+| `stats.hp`         | Life (default 100)                                                                                                                                                                                                     |
+| `stats.speed`      | Walking speed (default 2)                                                                                                                                                                                              |
+| `stats.jump`       | Jump strength (default 7)                                                                                                                                                                                              |
+| `attacks`          | The 18 attacks: standing `lp`, `mp`, `hp`, `lk`, `mk`, `hk`; crouching `clp` … `chk`; jumping `jlp` … `jhk` (see below)                                                                                                |
+| `special`          | The projectile: name, damage, speed, cooldown, symbol and color. `size` is the projectile's size on screen (default 28; the hit area grows with it)                                                                    |
+| `rising`           | The rising uppercut: `name`, `color`, `damage`, `startup` (frames on the ground), `invuln` (invincible frames), `rise` (rising strength), `forward`, `reach`, `recovery` (frames stuck on landing), `cooldown`, `push` |
+| `rush`             | The spinning rush: `name`, `color`, `damage` (per hit), `hits`, `startup`, `duration` (frames advancing), `speed`, `reach`, `y`/`h` (height of the hit area), `recovery`, `cooldown`, `push`                           |
+| `quotes.win`       | Victory quote                                                                                                                                                                                                          |
+| `sounds`           | The teacher's sounds (see below)                                                                                                                                                                                       |
 
-- `startup`: quadros até o golpe começar a valer. Quanto menor, mais rápido.
-- `active`: quadros em que o golpe pode acertar.
-- `recovery`: quadros parado depois do golpe. Quanto maior, mais arriscado.
-- `damage`: dano.
-- `reach`: alcance, a partir do centro do corpo.
-- `y` / `h`: altura onde o golpe acerta (a partir do pé) e o tamanho dessa área.
-- `push`: o quanto o golpe empurra o adversário.
-- `level` (opcional): como o golpe precisa ser defendido. `"mid"` (em pé ou agachado, o padrão dos golpes em pé), `"low"` (só agachado; padrão dos chutes agachados) ou `"overhead"` (só em pé; padrão dos golpes pulando).
-- `knockdown` (opcional): `true` faz o golpe derrubar (padrão só na rasteira, `chk`).
-- Nos golpes pulando, `y` pode ser negativo: a área do golpe começa abaixo dos pés (pulando em cima do adversário).
+**Attacks** (counted in frames; the game runs at 60 frames per second):
 
-Para equilibrar: golpe forte deve ser lento (`startup` e `recovery` maiores).
+- `startup`: frames until the attack becomes active. Lower is faster.
+- `active`: frames in which the attack can hit.
+- `recovery`: frames stuck after the attack. Higher is riskier.
+- `damage`: damage.
+- `reach`: reach, from the center of the body.
+- `y` / `h`: height where the attack hits (from the feet) and the size of that area.
+- `push`: how far the attack pushes the opponent.
+- `level` (optional): how the attack must be blocked. `"mid"` (standing or crouching, the default for standing attacks), `"low"` (crouching only; default for crouching kicks) or `"overhead"` (standing only; default for jumping attacks).
+- `knockdown` (optional): `true` makes the attack knock down (default only on the sweep, `chk`).
+- On jumping attacks, `y` can be negative: the hit area starts below the feet (jumping onto the opponent).
 
-Só precisa informar o que quiser mudar; o resto vem do padrão. **Atalho:** informe só `"punch"` e `"kick"` (o formato antigo) e eles viram o soco e o chute **médios**; o jogo calcula sozinho as versões fraca (mais rápida, tira menos, alcança menos) e forte (mais lenta, tira mais, alcança mais):
+To balance: a heavy attack should be slow (larger `startup` and `recovery`).
+
+You only need to give what you want to change; the rest comes from the defaults. **Shortcut:** give only `"punch"` and `"kick"` (the old format) and they become the **medium** punch and kick; the game derives the light (faster, less damage, less reach) and heavy (slower, more damage, more reach) versions on its own:
 
 ```json
 "attacks": {
@@ -254,11 +260,11 @@ Só precisa informar o que quiser mudar; o resto vem do padrão. **Atalho:** inf
   "kick": { "damage": 10, "reach": 46 },
   "hk": { "damage": 18 }
 }
-````
+```
 
-### Sons e vozes
+### Sounds and voices
 
-Grave cada som em `.ogg` ou `.mp3` dentro de `sounds/` e aponte no JSON:
+Record each sound as `.ogg` or `.mp3` inside `sounds/` and point to it in the JSON:
 
 ```json
 "sounds": {
@@ -271,13 +277,13 @@ Grave cada som em `.ogg` ou `.mp3` dentro de `sounds/` e aponte no JSON:
 }
 ```
 
-Sem som configurado, o jogo toca um bipe retrô. O teste avisa se um arquivo listado não existir.
+Without a configured sound, the game plays a retro beep. The test warns if a listed file doesn't exist.
 
-O `"select"` é o **nome do professor falado pelo locutor** ao escolhê-lo na seleção: ele toca com o mesmo eco de fliperama das falas da luta (veja abaixo).
+`"select"` is the **teacher's name spoken by the announcer** when they're picked on the select screen: it plays with the same arcade echo as the fight lines (see below).
 
-### Locutor
+### Announcer
 
-As falas gravadas do locutor ficam em `public/announcer/`, e o `announcer.json` diz o arquivo de cada uma:
+The announcer's recorded lines live in `public/announcer/`, and `announcer.json` names the file for each one:
 
 ```json
 {
@@ -289,36 +295,36 @@ As falas gravadas do locutor ficam em `public/announcer/`, e o `announcer.json` 
 }
 ```
 
-As falas que o jogo procura:
+The lines the game looks for:
 
-| Fala                                     | Quando toca                                                          |
-| ---------------------------------------- | -------------------------------------------------------------------- |
-| `round-1`, `round-2`, `round-3`…         | Início de cada round                                                 |
-| `round-final`                            | No round decisivo, no lugar do número (opcional)                     |
-| `lutem`                                  | "LUTEM!"                                                             |
-| `nocaute`, `tempo`                       | Fim do round por K.O. ou por tempo                                   |
-| `venceu-<pasta do professor>`            | Quem venceu a luta, no fim (ex.: `venceu-chamy`)                     |
-| `empate`, `perfeito`                     | Round empatado; vitória sem levar nenhum golpe                       |
-| `contagem-3`, `contagem-2`, `contagem-1` | Últimos 3 segundos do relógio                                        |
-| `eita`, `oloko`                          | "COMBO MONSTRO!" (5 golpes seguidos); sorteia entre as que existirem |
+| Line                                     | When it plays                                                                 |
+| ---------------------------------------- | ----------------------------------------------------------------------------- |
+| `round-1`, `round-2`, `round-3`…         | Start of each round                                                           |
+| `round-final`                            | On the deciding round, instead of the number (optional)                       |
+| `lutem`                                  | "LUTEM!" ("FIGHT!")                                                           |
+| `nocaute`, `tempo`                       | End of the round by K.O. or by time                                           |
+| `venceu-<teacher folder>`                | Who won the fight, at the end (e.g. `venceu-chamy`)                           |
+| `empate`, `perfeito`                     | Drawn round; win without taking a single hit                                  |
+| `contagem-3`, `contagem-2`, `contagem-1` | Last 3 seconds on the clock                                                   |
+| `eita`, `oloko`                          | "COMBO MONSTRO!" (5 hits in a row); picks at random among the ones that exist |
 
-Fala sem gravação fica em silêncio (o letreiro aparece na tela do mesmo jeito); o jogo não usa a voz do navegador.
+A line without a recording stays silent (the on-screen banner shows anyway); the game doesn't use the browser's voice.
 
-Grave **seco** (sem eco), perto do microfone, num lugar silencioso, e limpe com:
+Record **dry** (no echo), close to the microphone, in a quiet place, and clean it with:
 
 ```sh
-tools/clean-voice.sh gravacao.mp4 public/announcer/lutem.mp3
+tools/clean-voice.sh recording.mp4 public/announcer/lutem.mp3
 ```
 
-O script (precisa do `ffmpeg`) tira o chiado e o ronco, corta o silêncio e os estalos de antes e depois da fala, equaliza, comprime e deixa todas as falas com o mesmo volume, em mono. Se o corte automático pegar errado, passe o início e o fim em segundos: `tools/clean-voice.sh entrada.mp4 saida.mp3 0.40 1.75`.
+The script (needs `ffmpeg`) removes hiss and rumble, trims the silence and the clicks before and after the speech, equalizes, compresses and gives all lines the same loudness, in mono. If the automatic trim gets it wrong, pass the start and end in seconds: `tools/clean-voice.sh input.mp4 output.mp3 0.40 1.75`.
 
-O eco e a reverberação de locutor de fliperama não ficam no arquivo: o jogo coloca na hora (`src/engine/announcer.ts`; o tamanho do eco e da reverberação são as constantes do começo do arquivo). O estilo é de jogo de luta moderno: a voz fica mais grave (o tom abaixa sem mudar a duração), mono, no meio, numa reverberação grande de arena em estéreo, com um eco discreto que pula de um lado para o outro; o "Nocaute!" ganha mais eco e mais arena.
+The arcade announcer echo and reverb aren't in the file: the game adds them on the fly (`src/engine/announcer.ts`; the echo and reverb sizes are the constants at the top of the file). The style is a modern fighting game's: the voice gets deeper (the pitch drops without changing the duration), mono, centered, in a large stereo arena reverb, with a subtle echo that bounces from side to side; "Nocaute!" gets more echo and more arena.
 
 ---
 
-## 🏟️ Adicionar um cenário
+## 🏟️ Adding a stage
 
-1. Crie `public/stages/nome-do-cenario/` com um `stage.json`:
+1. Create `public/stages/stage-name/` with a `stage.json`:
    ```json
    {
      "name": "Auditório",
@@ -328,91 +334,96 @@ O eco e a reverberação de locutor de fliperama não ficam no arquivo: o jogo c
      "lore": "Onde as turmas se apresentam no fim do semestre."
    }
    ```
-   O `lore` (opcional) é um parágrafo curto que aparece embaixo do nome na escolha de cenário (cabem umas 3 linhas).
-2. Coloque `background.png` ou `background.jpg` (e, se quiser, um `background.mp4` animado) e a música.
-3. Acrescente o nome da pasta em `public/stages/index.json`.
+   `lore` (optional) is a short paragraph shown below the name on stage select (about 3 lines fit).
+2. Add `background.png` or `background.jpg` (and, if you like, an animated `background.mp4`) and the music.
+3. Add the folder name to `public/stages/index.json`.
 
-### A câmera e o fundo
+### The camera and the background
 
-Como nos jogos de luta de fliperama, o cenário é **mais largo que a tela**. A câmera segue o ponto entre os dois professores e o fundo rola para a esquerda e para a direita. A tela mostra sempre 480×270; a borda da tela funciona como parede (os dois nunca ficam mais longe que uma tela).
+As in arcade fighting games, the stage is **wider than the screen**. The camera follows the point between the two teachers and the background scrolls left and right. The screen always shows 480×270; the screen edge works as a wall (the two are never more than a screen apart).
 
-| Campo   | O que é                                                                                    | Padrão |
-| ------- | ------------------------------------------------------------------------------------------ | ------ |
-| `width` | largura do cenário inteiro, em pixels de jogo (de 480 a 1440). 480 = câmera parada         | 640    |
-| `floor` | altura do chão na tela (de 100 a 270). Ajuste até os pés ficarem em cima do chão desenhado | 240    |
+| Field   | What it is                                                                          | Default |
+| ------- | ----------------------------------------------------------------------------------- | ------- |
+| `width` | width of the whole stage, in game pixels (480 to 1440). 480 = static camera         | 640     |
+| `floor` | floor height on screen (100 to 270). Adjust until the feet stand on the drawn floor | 240     |
 
-### Especificação do `background.png`
+### `background.png` spec
 
-|               | Tamanho 1×                       | Tamanho 2× (recomendado, mais nítido) |
-| ------------- | -------------------------------- | ------------------------------------- |
-| **Altura**    | 270 px                           | 540 px                                |
-| **Largura**   | igual a `width` → **640 px**     | 2 × `width` → **1280 px**             |
-| **Proporção** | `width` : 270 (640:270 ≈ 2,37:1) | igual                                 |
+|                  | 1× size                          | 2× size (recommended, sharper) |
+| ---------------- | -------------------------------- | ------------------------------ |
+| **Height**       | 270 px                           | 540 px                         |
+| **Width**        | equal to `width` → **640 px**    | 2 × `width` → **1280 px**      |
+| **Aspect ratio** | `width` : 270 (640:270 ≈ 2.37:1) | same                           |
 
-- Formato: PNG (de preferência) ou JPG. Pixel art fica melhor em PNG.
-- A imagem ocupa a altura da tela inteira e rola na largura. Se ela tiver **exatamente** a proporção acima, o chão anda junto com os lutadores (1 para 1). Uma imagem mais estreita também funciona, mas o chão vai "escorregar" debaixo dos pés.
-- Só aparecem 480 de cada 640 pixels de largura por vez (75%). O que estiver no **centro** aparece mais: coloque ali o que for mais importante (letreiro, bateria…). As pontas (80 px de cada lado, no 1×) só aparecem quando a luta vai para o canto.
-- **Faixa de cima** (0–48 px no 1×, 0–96 no 2×): é onde ficam as barras de vida. Deixe escura e sem detalhes importantes.
-- **Chão**: a linha onde os pés pisam fica em `floor` (240 no 1×, 480 no 2×). Do horizonte (uns 30 px acima disso) até embaixo, deixe o chão livre, sem objetos na frente.
-- Sem personagens e sem texto pequeno (fica ilegível na tela).
-- Cores um pouco mais escuras e menos saturadas que os lutadores, para eles se destacarem.
+- Format: PNG (preferably) or JPG. Pixel art looks better as PNG.
+- The image fills the whole screen height and scrolls horizontally. If it has **exactly** the ratio above, the floor moves with the fighters (1 to 1). A narrower image also works, but the floor will "slide" under their feet.
+- Only 480 of every 640 pixels of width show at a time (75%). Whatever is in the **center** shows the most: put the most important things there (sign, drum kit…). The ends (80 px on each side, at 1×) only show when the fight goes to the corner.
+- **Top strip** (0–48 px at 1×, 0–96 at 2×): that's where the life bars sit. Keep it dark and without important details.
+- **Floor**: the line where the feet stand is at `floor` (240 at 1×, 480 at 2×). From the horizon (about 30 px above that) to the bottom, keep the floor clear, with no objects in front.
+- No characters and no small text (it becomes unreadable on screen).
+- Colors a bit darker and less saturated than the fighters, so they stand out.
 
-### Fundo animado (`background.mp4`, opcional)
+### Animated background (`background.mp4`, optional)
 
-Coloque um `background.mp4` na pasta do cenário e ele toca em loop no lugar da imagem (exemplo: `public/stages/taverna/`). Deixe o `background.png` junto: ele aparece até o vídeo carregar e serve de reserva se o vídeo falhar.
+Put a `background.mp4` in the stage folder and it loops in place of the image (example: `public/stages/taverna/`). Keep `background.png` alongside it: it shows until the video loads and is the fallback if the video fails.
 
-- Vídeo 16:9 (ex.: 1600×900), **sem som** e com a **câmera parada**. Ele é ampliado até cobrir a largura do cenário (`width`) e encostado na borda de baixo, então um pedaço de cima é cortado.
-- Para o loop não dar pulo, deixe o vídeo ir e voltar (de trás para frente) com o ffmpeg:
+- 16:9 video (e.g. 1600×900), **no sound** and with a **static camera**. It's scaled up to cover the stage width (`width`) and aligned to the bottom edge, so a piece of the top gets cropped.
+- So the loop doesn't jump, make the video play forward and then backward with ffmpeg:
   `ffmpeg -i original.mp4 -filter_complex "[0:v]scale=1600:900,split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[out]" -map "[out]" -an -crf 23 -pix_fmt yuv420p -movflags +faststart background.mp4`
 
-Pedido de exemplo para gerar com IA: _"cenário de jogo de luta 16-bit pixel art, palco de uma escola de música, amplificadores, bateria, luzes coloridas, chão de madeira, sem personagens, vista lateral, panorama largo 1280×540, parte de cima escura"_.
+Example AI prompt: _"16-bit pixel art fighting game stage, a music school stage, amplifiers, drum kit, colored lights, wooden floor, no characters, side view, wide panorama 1280×540, dark top"_.
 
-Sem `background.png`/`.jpg`, o jogo desenha uma sala de ensaio (parede de tijolo, amplificadores, bateria e holofotes) usando as cores de `colors`, com o nome do cenário num letreiro neon. Nela a parede anda mais devagar que o chão, dando profundidade.
+Without `background.png`/`.jpg`, the game draws a rehearsal room (brick wall, amplifiers, drum kit and spotlights) using the `colors`, with the stage name on a neon sign. In it, the wall moves slower than the floor, giving depth.
 
-**Músicas 16-bit:** um caminho que funciona bem é converter a música da banda em MIDI e tocar num tracker com som de Mega Drive/Super Nintendo, como o [Furnace](https://github.com/tildearrow/furnace), e então exportar em `.ogg`. Lembre de pedir autorização de cada banda.
-
----
-
-## 🌐 Publicar no GitHub Pages
-
-1. Crie o repositório no GitHub e envie o projeto (`git push`).
-2. No GitHub, vá em **Settings → Pages → Build and deployment → Source** e escolha **GitHub Actions**.
-3. A cada push na `main`, o GitHub roda os testes e, se passarem, publica o jogo em
-   `https://SEU-USUARIO.github.io/NOME-DO-REPO/`.
-
-Pull requests também rodam os testes, mas não publicam.
-Depois do primeiro `npm install`, commite o `package-lock.json` e troque `npm install` por `npm ci` em `.github/workflows/deploy.yml`.
+**16-bit music:** one approach that works well is converting the band's song to MIDI and playing it in a tracker with a Mega Drive/Super Nintendo sound, like [Furnace](https://github.com/tildearrow/furnace), then exporting to `.ogg`. Remember to ask each band for permission.
 
 ---
 
-## 🗂️ Como o código está organizado
+## 🌐 Publishing to GitHub Pages
+
+1. Create the repository on GitHub and push the project (`git push`).
+2. On GitHub, go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+3. On every push to `main`, GitHub runs the tests and, if they pass, publishes the game at
+   `https://YOUR-USER.github.io/REPO-NAME/`.
+
+Pull requests also run the tests, but don't publish.
+After the first `npm install`, commit `package-lock.json` and replace `npm install` with `npm ci` in `.github/workflows/deploy.yml`.
+
+---
+
+## 🗂️ How the code is organized
 
 ```
-public/                 ← conteúdo (é aqui que você mexe no dia a dia)
-  game.json             ← título e subtítulo do jogo
-  fighters/             ← uma pasta por professor + index.json
-  stages/               ← uma pasta por cenário + index.json
+public/                 ← content (this is what you touch day to day)
+  game.json             ← the game's title and subtitle
+  fighters/             ← one folder per teacher + index.json
+  stages/               ← one folder per stage + index.json
+  announcer/            ← recorded announcer lines + announcer.json
+  menu/                 ← menu music and background video
 src/
-  core/                 ← regras do jogo, sem navegador (por isso dá para testar)
-    match.ts            ← rounds, tempo, acertos, defesa, projéteis
-    fighter.ts          ← estados e movimentos de um lutador
-    ai.ts               ← a CPU
-    motion.ts           ← comandos como ↓ ↘ →
-    animation.ts        ← qual quadro da folha de sprites mostrar
-    config.ts           ← constantes e valores padrão
-  content/              ← carrega e valida os JSON
-  engine/               ← teclado/toque, som e desenho no canvas
-    sfx.ts              ← efeitos sonoros sintetizados (vinhetas e "novo desafiante")
-    logo.ts             ← o emblema Allemande Fighter (desenhado em vetor, a partir do brasão da escola)
-  scenes/               ← telas: ficha, vinheta FABCOM, abertura, escolha, luta
-  main.ts               ← liga tudo
-tests/                  ← testes (node --test)
+  core/                 ← game rules, no browser (that's why it can be tested)
+    match.ts            ← rounds, time, hits, blocking, projectiles
+    fighter.ts          ← a fighter's states and moves
+    ai.ts               ← the CPU
+    motion.ts           ← commands like ↓ ↘ →
+    animation.ts        ← which sprite-sheet frame to show
+    controls.ts         ← button state and analog stick directions
+    config.ts           ← constants and default values
+  content/              ← loads and validates the JSON
+  engine/               ← keyboard/gamepad/touch, sound and canvas drawing
+    sfx.ts              ← synthesized sound effects (intros and "new challenger")
+    announcer.ts        ← plays the recorded lines with the arcade echo
+    pitch.ts            ← pitch shift for the announcer voice (pure, tested)
+    logo.ts             ← the Allemande Fighter emblem (drawn as vectors, from the school's crest)
+  scenes/               ← screens: coin, FABCOM intro, opening, select, fight
+  main.ts               ← wires everything together
+tests/                  ← tests (node --test)
+tools/                  ← sprite-sheet and voice-cleanup scripts
 ```
 
-A regra principal: **`src/core` não conhece o navegador.** A luta avisa o que aconteceu ("acertou", "K.O.") através de eventos, e é a tela de luta (`scenes/fight.ts`) que toca o som e desenha a faísca. Assim as regras são testadas sem abrir o jogo.
+The main rule: **`src/core` doesn't know about the browser.** The fight reports what happened ("hit", "K.O.") through events, and it's the fight screen (`scenes/fight.ts`) that plays the sound and draws the spark. That way the rules are tested without opening the game.
 
-### Ideias para depois
+### Ideas for later
 
-- Golpe agachado
-- Especiais diferentes para cada professor (hoje todos têm tiro, gancho e giro)
-- Modo história com sequência de lutas
+- Different specials for each teacher (today everyone has the projectile, uppercut and spin)
+- Story mode with a sequence of fights

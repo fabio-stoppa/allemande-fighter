@@ -1,5 +1,5 @@
-// Sons: usa os arquivos do professor/cenário quando existem,
-// e sons sintetizados na hora (sfx.ts) quando não existem.
+// Sounds: uses the teacher/stage files when they exist,
+// and sounds synthesized on the fly (sfx.ts) when they don't.
 import type { SoundKey } from '../core/types.ts';
 import { musicLevel, onSettingsChange, sfxLevel } from './settings.ts';
 
@@ -10,19 +10,19 @@ let music: HTMLAudioElement | null = null;
 
 const musicVolume = () => MUSIC_VOLUME * musicLevel();
 
-/** O AudioContext só quando ele está tocando; null enquanto o navegador bloqueia o som. */
+/** The AudioContext only while it's running; null while the browser blocks sound. */
 export function audioContext(): AudioContext | null {
   return ac?.state === 'running' ? ac : null;
 }
 
-/** O som já está liberado? (o navegador bloqueia até a primeira tecla/toque, a não ser que já confie no site) */
+/** Is sound already unlocked? (the browser blocks it until the first key/touch, unless it already trusts the site) */
 export function audioReady(): boolean {
   return ac?.state === 'running';
 }
 
 /**
- * Cria o AudioContext logo ao abrir a página. Se o navegador deixar (por exemplo, num site em que
- * a pessoa já mexeu antes), o som toca desde a vinheta; se não, ele fica suspenso até o primeiro toque.
+ * Creates the AudioContext as soon as the page opens. If the browser allows it (e.g. on a site the
+ * person has interacted with before), sound plays from the intro; otherwise it stays suspended until the first touch.
  */
 export function initAudio(): void {
   if (ac) return;
@@ -38,11 +38,11 @@ export function unlockAudio(): void {
   initAudio();
   if (!ac) return;
   if (ac.state === 'suspended') void ac.resume();
-  // a música que foi barrada antes do primeiro toque começa agora
+  // the music that was blocked before the first touch starts now
   if (music?.paused) music.play().catch(() => {});
 }
 
-/** Toca o som `key` do professor; se ele não tiver esse som, toca o som sintetizado `fallback`. */
+/** Plays the teacher's `key` sound; if they don't have it, plays the synthesized `fallback` sound. */
 export function playSfx(
   sounds: Partial<Record<SoundKey, HTMLAudioElement>>,
   key: SoundKey,
@@ -61,7 +61,7 @@ export function playSfx(
 
 export function playMusic(audio: HTMLAudioElement | null): void {
   if (audio && music === audio) {
-    // já é a música atual: continua de onde está (ex.: título → seleção)
+    // it's already the current music: continues from where it is (e.g. title → select)
     if (audio.paused) audio.play().catch(() => {});
     return;
   }
@@ -74,7 +74,7 @@ export function playMusic(audio: HTMLAudioElement | null): void {
   music.play().catch(() => {});
 }
 
-/** Pausa (true) ou continua (false) a música atual de onde parou. */
+/** Pauses (true) or resumes (false) the current music from where it stopped. */
 export function pauseMusic(paused: boolean): void {
   if (!music) return;
   if (paused) music.pause();
@@ -86,7 +86,7 @@ export function stopMusic(): void {
   music = null;
 }
 
-// mexeu no volume na tela de opções: a música que está tocando muda na hora
+// volume changed on the options screen: the music that's playing changes right away
 onSettingsChange(() => {
   if (music) music.volume = musicVolume();
 });

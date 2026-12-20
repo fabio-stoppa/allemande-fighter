@@ -7,7 +7,7 @@ export function fighter(overrides: object = {}): FighterData {
   return fighterDefaults(overrides);
 }
 
-/** Cria uma luta já no momento "LUTEM!", com os dois lutadores parados. */
+/** Creates a fight already at the "LUTEM!" moment, with both fighters standing still. */
 export function fightingMatch(options: MatchOptions & { defs?: [FighterData, FighterData] } = {}) {
   const c1 = new Controls();
   const c2 = new Controls();
@@ -17,7 +17,7 @@ export function fightingMatch(options: MatchOptions & { defs?: [FighterData, Fig
   return { match, a, b, c1, c2 };
 }
 
-/** Avança `frames` quadros com os botões indicados segurados. Devolve todos os eventos. */
+/** Advances `frames` frames with the given buttons held. Returns all events. */
 export function run(match: Match, frames: number, p1: ButtonState = {}, p2: ButtonState = {}): MatchEvent[] {
   const [c1, c2] = match.fighters.map(f => f.controls);
   const events: MatchEvent[] = [];
@@ -29,14 +29,14 @@ export function run(match: Match, frames: number, p1: ButtonState = {}, p2: Butt
   return events;
 }
 
-/** Aperta um botão por um quadro e solta. */
+/** Presses a button for one frame and releases it. */
 export function tap(match: Match, player: 0 | 1, button: keyof ButtonState, hold: ButtonState = {}): MatchEvent[] {
   const pressed = { ...hold, [button]: true };
   const events = player === 0 ? run(match, 1, pressed) : run(match, 1, {}, pressed);
   return events.concat(player === 0 ? run(match, 1, hold) : run(match, 1, {}, hold));
 }
 
-/** Coloca os dois lado a lado, a `distance` um do outro, virados um para o outro. */
+/** Places the two side by side, `distance` apart, facing each other. */
 export function placeClose(match: Match, distance = 36): void {
   const [a, b] = match.fighters;
   a.x = 240 - distance / 2;

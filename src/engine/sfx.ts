@@ -1,13 +1,13 @@
-// Efeitos sonoros das vinhetas, sintetizados na hora (sem arquivos):
-// sinos, guitarras distorcidas, chiados de vento, golpes de espada, impactos de golpe, subidas de tensão,
-// acordes de guitarra distorcida e prato de bateria. Tudo passa por um compressor
-// (o "bus"), para as pancadas soarem fortes sem estourar.
+// Sound effects for the intro sequences, synthesized on the fly (no files):
+// bells, distorted guitars, wind hiss, sword swings, hit impacts, tension risers,
+// distorted guitar chords and a drum cymbal. Everything goes through a compressor
+// (the "bus"), so the hits sound strong without clipping.
 import { audioContext } from './audio.ts';
 import { onSettingsChange, sfxLevel } from './settings.ts';
 
 const VOLUME = 0.5;
 
-/** Nota em Hz a partir do número MIDI (60 = dó central). */
+/** Frequency in Hz from the MIDI note number (60 = middle C). */
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
 let noiseBuf: AudioBuffer | null = null;
@@ -22,8 +22,8 @@ function noise(ac: AudioContext): AudioBufferSourceNode {
   return src;
 }
 
-/** Saída comum: compressor + um eco curto opcional (para as pancadas grandes). */
-// e, no fim, o volume dos efeitos escolhido na tela de opções
+/** Common output: compressor + an optional short echo (for the big hits). */
+// and, at the end, the effects volume chosen on the options screen
 const buses = new WeakMap<AudioContext, { main: AudioNode; echo: AudioNode }>();
 let master: GainNode | null = null;
 onSettingsChange(() => {
@@ -42,7 +42,7 @@ function bus(ac: AudioContext): { main: AudioNode; echo: AudioNode } {
     comp.attack.value = 0.003;
     comp.release.value = 0.2;
     comp.connect(master);
-    // eco: atraso de 0,16 s que volta um pouco mais fraco a cada repetição
+    // echo: 0.16 s delay that comes back a bit weaker on each repeat
     const echo = ac.createGain();
     echo.gain.value = 0.5;
     const delay = ac.createDelay(1);
@@ -61,7 +61,7 @@ function bus(ac: AudioContext): { main: AudioNode; echo: AudioNode } {
   return b;
 }
 
-/** Envelope: sobe rápido até `peak` e cai até sumir em `dur` segundos. */
+/** Envelope: rises fast to `peak` and decays to silence over `dur` seconds. */
 function env(ac: AudioContext, start: number, peak: number, dur: number, attack = 0.005, echo = false): GainNode {
   const g = ac.createGain();
   g.gain.setValueAtTime(0.0001, start);
@@ -73,7 +73,7 @@ function env(ac: AudioContext, start: number, peak: number, dur: number, attack 
   return g;
 }
 
-/** Distorção (saturação): deixa a onda "quadrada" e cheia de harmônicos. */
+/** Distortion (saturation): makes the wave "square" and full of harmonics. */
 let driveCurve: Float32Array<ArrayBuffer> | null = null;
 function drive(ac: AudioContext, amount = 6): WaveShaperNode {
   if (!driveCurve) {
@@ -89,7 +89,7 @@ function drive(ac: AudioContext, amount = 6): WaveShaperNode {
   return w;
 }
 
-/** Uma nota de sino (seno com harmônicos). */
+/** A bell note (sine with harmonics). */
 export function bell(midi: number, vol = 0.12, dur = 0.9, delay = 0): void {
   const ac = audioContext();
   if (!ac) return;
@@ -108,17 +108,17 @@ export function bell(midi: number, vol = 0.12, dur = 0.9, delay = 0): void {
   }
 }
 
-/** Sininho da vinheta FABCOM: um acorde de sinos subindo. */
+/** Chime for the FABCOM intro: a rising chord of bells. */
 export function chime(): void {
   [79, 83, 86, 91].forEach((n, i) => bell(n, 0.14, 1.4, i * 0.07));
 }
 
-/** Brilho: notas agudas rápidas subindo (para o reflexo passando pelas letras). */
+/** Sparkle: fast high notes rising (for the glint sweeping across the letters). */
 export function sparkle(notes = [84, 88, 91, 96], gap = 0.05, vol = 0.05): void {
   notes.forEach((n, i) => bell(n, vol, 0.5, i * gap));
 }
 
-/** Chiado de vento passando: ruído filtrado com o filtro varrendo de `from` a `to` Hz. */
+/** Wind hiss passing by: filtered noise with the filter sweeping from `from` to `to` Hz. */
 export function whoosh(dur = 0.4, from = 400, to = 3000, vol = 0.14, delay = 0): void {
   const ac = audioContext();
   if (!ac) return;
@@ -134,7 +134,7 @@ export function whoosh(dur = 0.4, from = 400, to = 3000, vol = 0.14, delay = 0):
   src.stop(t + dur + 0.05);
 }
 
-/** Prato de bateria: ruído agudo com cauda longa. */
+/** Drum cymbal: high noise with a long tail. */
 export function crash(vol = 0.16, dur = 1.6): void {
   const ac = audioContext();
   if (!ac) return;
@@ -148,9 +148,9 @@ export function crash(vol = 0.16, dur = 1.6): void {
   src.stop(t + dur + 0.05);
 }
 
-// ---------- sons de luta ----------
+// ---------- fight sounds ----------
 
-/** Golpe de espada: chiado agudo varrendo para cima. */
+/** Sword swing: high hiss sweeping upward. */
 export function slash(vol = 0.22, delay = 0): void {
   const ac = audioContext();
   if (!ac) return;
@@ -167,14 +167,14 @@ export function slash(vol = 0.22, delay = 0): void {
 }
 
 /**
- * Impacto de golpe: um "pá!" estalado (ruído médio que morre rápido) com um soco grave curto por baixo.
- * `big` deixa mais encorpado e com eco (para os momentos grandes).
+ * Hit impact: a snappy "pah!" (mid noise that dies fast) with a short low punch underneath.
+ * `big` makes it fuller and with echo (for the big moments).
  */
 export function hit(vol = 0.6, big = false, delay = 0): void {
   const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime + delay;
-  // o estalo: duas faixas de ruído, uma média e uma aguda
+  // the snap: two noise bands, one mid and one high
   for (const [freq, q, v, dur] of [
     [1100, 0.9, 1, big ? 0.2 : 0.12],
     [3800, 1.2, 0.5, 0.07],
@@ -191,7 +191,7 @@ export function hit(vol = 0.6, big = false, delay = 0): void {
     src.start(t);
     src.stop(t + dur + 0.02);
   }
-  // o corpo: soco grave bem curto (curto de propósito, para não virar tambor)
+  // the body: very short low punch (short on purpose, so it doesn't become a drum)
   const osc = ac.createOscillator();
   osc.type = 'sine';
   osc.frequency.setValueAtTime(120, t);
@@ -201,8 +201,8 @@ export function hit(vol = 0.6, big = false, delay = 0): void {
   osc.stop(t + 0.2);
 }
 
-/** Acorde de guitarra distorcida (quinta + oitava), como os "stabs" das telas de luta. */
-/** `mute`: palhetada abafada (mais grave e seca). */
+/** Distorted guitar chord (fifth + octave), like the "stabs" of fighting-game screens. */
+/** `mute`: palm-muted pick (lower and drier). */
 export function stab(rootMidi: number, vol = 0.22, dur = 1.2, delay = 0, mute = false): void {
   const ac = audioContext();
   if (!ac) return;
@@ -229,7 +229,7 @@ export function stab(rootMidi: number, vol = 0.22, dur = 1.2, delay = 0, mute = 
   }
 }
 
-/** Subida de tensão: ruído e um zumbido subindo de tom e de volume até `dur` segundos (e corta). */
+/** Tension riser: noise and a hum rising in pitch and volume until `dur` seconds (then cuts). */
 export function riser(dur: number, vol = 0.14, delay = 0): void {
   const ac = audioContext();
   if (!ac) return;
@@ -262,11 +262,11 @@ export function riser(dur: number, vol = 0.14, delay = 0): void {
   osc.stop(t + dur + 0.02);
 }
 
-// ---------- sons de luta no estilo fliperama ----------
-// Pancadas "gordas" como nos jogos de luta dos anos 90: um baque grave que despenca de tom,
-// um estalo seco por cima e, nos golpes fortes, um tapa encorpado com eco.
+// ---------- arcade-style fight sounds ----------
+// "Fat" hits like in 90s fighting games: a low thud that drops in pitch,
+// a dry snap on top and, on heavy hits, a full slap with echo.
 
-/** Um tom com o tom despencando de `from` a `to` Hz (o "corpo" das pancadas). */
+/** A tone with the pitch dropping from `from` to `to` Hz (the "body" of the hits). */
 function thump(
   ac: AudioContext,
   t: number,
@@ -287,7 +287,7 @@ function thump(
   osc.stop(t + dur + 0.05);
 }
 
-/** Uma rajada curta de ruído filtrado. */
+/** A short burst of filtered noise. */
 function burst(
   ac: AudioContext,
   t: number,
@@ -310,12 +310,12 @@ function burst(
   src.stop(t + dur + 0.02);
 }
 
-/** Um pouco de variação para dois socos seguidos não soarem idênticos. */
+/** A bit of variation so two consecutive punches don't sound identical. */
 const vary = (x: number, amount = 0.08) => x * (1 + (Math.random() * 2 - 1) * amount);
 
 /**
- * Golpe acertando, no estilo fliperama. `power` vai de 0 (soco fraco: um tapa seco e rápido)
- * a 1 (chute forte: um "PÓ!" grave, estalado e com eco).
+ * Hit landing, arcade style. `power` goes from 0 (light punch: a dry, quick slap)
+ * to 1 (heavy kick: a low, snappy "POW!" with echo).
  */
 export function punch(power = 0.5, vol = 0.7, delay = 0): void {
   const ac = audioContext();
@@ -323,25 +323,25 @@ export function punch(power = 0.5, vol = 0.7, delay = 0): void {
   const t = ac.currentTime + delay;
   const p = Math.max(0, Math.min(1, power));
   const heavy = p > 0.6;
-  // baque grave: despenca de tom (quanto mais forte, mais grave e mais longo)
+  // low thud: drops in pitch (the stronger, the lower and longer)
   thump(ac, t, vary(220 - p * 90), 38, 0.09 + p * 0.16, vol * (0.7 + p * 0.3), 'sine', heavy, 3);
-  // meio do corpo: onda triangular saturada, dá o "punch"
+  // middle of the body: saturated triangle wave, gives the "punch"
   thump(ac, t, vary(480 - p * 200), 90, 0.05 + p * 0.06, vol * 0.45, 'triangle', false, 6);
-  // estalo seco: ruído saturado bem curtinho
+  // dry snap: very short saturated noise
   burst(ac, t, 'bandpass', vary(2600 - p * 1300), 0.8, 0.035 + p * 0.03, vol * 0.9, false, 4);
-  // tapa encorpado (golpes médios e fortes)
+  // full slap (medium and heavy hits)
   if (p > 0.3) burst(ac, t, 'lowpass', 2200, 0.7, 0.08 + p * 0.14, vol * 0.55 * p, heavy, 2);
-  // "chiado" agudo de impacto
+  // high impact "hiss"
   burst(ac, t, 'highpass', 6000, 0.7, 0.03, vol * 0.25);
 }
 
-/** Golpe cortando o ar (antes de acertar): curto e agudo nos fracos, mais longo e grave nos fortes. */
+/** Attack cutting the air (before hitting): short and high on light ones, longer and lower on heavy ones. */
 export function swing(power = 0.5, vol = 0.16, delay = 0): void {
   const p = Math.max(0, Math.min(1, power));
   whoosh(0.1 + p * 0.12, vary(1400 - p * 800), vary(4200 - p * 1600), vol * (0.7 + p * 0.5), delay);
 }
 
-/** Defesa: um "tchk!" seco e brilhante, sem grave (para soar diferente de apanhar). */
+/** Block: a dry, bright "tchk!", without lows (to sound different from getting hit). */
 export function guard(vol = 0.5): void {
   const ac = audioContext();
   if (!ac) return;
@@ -352,7 +352,7 @@ export function guard(vol = 0.5): void {
   thump(ac, t, 160, 90, 0.05, vol * 0.4);
 }
 
-/** Dois golpes se chocando: estalo + um "tiiing" metálico (parciais desafinadas que somem devagar). */
+/** Two attacks clashing: snap + a metallic "tiiing" (detuned partials that fade slowly). */
 export function clang(vol = 0.45): void {
   const ac = audioContext();
   if (!ac) return;
@@ -373,12 +373,12 @@ export function clang(vol = 0.45): void {
   }
 }
 
-/** Golpe especial sendo lançado: um rugido de energia descendo + um zap subindo + vento. */
+/** Special move being launched: a descending energy roar + a rising zap + wind. */
 export function energy(vol = 0.4, delay = 0): void {
   const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime + delay;
-  // rugido: serra saturada descendo, com filtro abrindo e fechando
+  // roar: saturated saw descending, with the filter opening and closing
   const f = ac.createBiquadFilter();
   f.type = 'lowpass';
   f.Q.value = 6;
@@ -398,7 +398,7 @@ export function energy(vol = 0.4, delay = 0): void {
     osc.start(t);
     osc.stop(t + 0.65);
   }
-  // zap: quadrada subindo rápido
+  // zap: square rising fast
   const zap = ac.createOscillator();
   zap.type = 'square';
   zap.frequency.setValueAtTime(320, t);
@@ -409,7 +409,7 @@ export function energy(vol = 0.4, delay = 0): void {
   whoosh(0.45, 2400, 500, vol * 0.4, delay);
 }
 
-/** Nocaute: a pancada mais forte, com um estrondo grave que demora a sumir e o prato. */
+/** Knockout: the strongest hit, with a low rumble that takes a while to fade, and the cymbal. */
 export function knockout(vol = 0.8): void {
   const ac = audioContext();
   if (!ac) return;
@@ -421,8 +421,8 @@ export function knockout(vol = 0.8): void {
 }
 
 /**
- * "Boom" de meme: um grave enorme que desce devagar e fica ressoando, com uma batida
- * abafada na frente e uma camada saturada por cima (o "estouro" da caixa de som).
+ * Meme "boom": a huge low tone that drops slowly and keeps ringing, with a muffled
+ * hit in front and a saturated layer on top (the speaker "blowing out").
  */
 export function boom(vol = 0.9): void {
   const ac = audioContext();
@@ -433,20 +433,20 @@ export function boom(vol = 0.9): void {
   burst(ac, t, 'lowpass', 400, 0.7, 0.25, vol * 0.6, false, 4);
 }
 
-/** Menus: quem quiser reagir ao bipe e ao confirmar (main.ts vibra o controle). */
+/** Menus: whoever wants to react to the blip and the confirm (main.ts rumbles the gamepad). */
 type MenuFeel = 'move' | 'confirm';
 let menuFeel: ((kind: MenuFeel) => void) | null = null;
 export function onMenuSound(fn: (kind: MenuFeel) => void): void {
   menuFeel = fn;
 }
-/** Para quando a tela toca um som próprio no lugar do bipe ou do confirmar. */
+/** For when the screen plays its own sound instead of the blip or the confirm. */
 export function menuFeedback(kind: MenuFeel): void {
   menuFeel?.(kind);
 }
 
-/** Cursor do menu andando: um bipe quadrado curtinho e brilhante. */
+/** Menu cursor moving: a very short, bright square blip. */
 export function blip(vol = 0.1): void {
-  // antes do som: o controle vibra mesmo com o áudio ainda bloqueado
+  // before the sound: the gamepad rumbles even while audio is still blocked
   menuFeel?.('move');
   const ac = audioContext();
   if (!ac) return;
@@ -464,14 +464,14 @@ export function blip(vol = 0.1): void {
   }
 }
 
-/** Confirmar escolha: pancada média + acorde de guitarra curto. */
+/** Confirm choice: medium hit + short guitar chord. */
 export function confirmHit(vol = 0.5): void {
   menuFeel?.('confirm');
   punch(0.55, vol);
   stab(45, 0.16, 0.5, 0, true);
 }
 
-/** Início da luta: pancada com eco e o prato, para acompanhar o "LUTEM!". */
+/** Fight start: hit with echo and the cymbal, to go with "LUTEM!". */
 export function fightHit(): void {
   punch(0.9, 0.6);
   crash(0.12, 1.4);
