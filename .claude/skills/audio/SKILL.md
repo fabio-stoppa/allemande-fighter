@@ -30,6 +30,7 @@ reverb length, pre-delay, EQ, exciter, extra send for "big" lines). Don't bake e
 | Teacher's name (said on select) | `public/fighters/<id>/sounds/nome.mp3`         | `"sounds": {"select": "sounds/nome.mp3"}`                     |
 | Teacher hit/attack/ko/win       | `public/fighters/<id>/sounds/*.mp3`            | `sounds.attack/special/hit/ko/win` (`SoundKey` in `types.ts`) |
 | Winner line                     | `public/announcer/venceu-<fighter-folder>.mp3` | key `venceu-<id>`                                             |
+| Fight SFX (hits, swings, fall)  | `public/sfx/<kind>-<n>.mp3`                    | lists per kind in `public/sfx/sfx.json`                       |
 | Menu music                      | `public/menu/music.mp3`                        | `"music"` in `public/game.json`                               |
 | Stage music                     | `public/stages/<id>/music.mp3`                 | `"music"` in stage.json                                       |
 
@@ -43,9 +44,23 @@ A missing line stays silent. `npm test` fails if announcer.json points at a miss
   recorded pitch (no pitch shifting).
 - Browsers block audio until a key, click or touch. **A gamepad button doesn't count.** `StartScene`
   ("INSIRA UMA FICHA") exists for this.
-- `src/engine/sfx.ts`: all synthesized SFX (hits by `power` 0..1, block, clash, special, knockout, `boom`,
-  menu `blip`/`confirmHit`). They are used when a teacher has no file for that `SoundKey`.
-  `blip`/`confirmHit` also fire the gamepad menu rumble via `onMenuSound`.
+- Downloaded SFX: `tools/clean-sfx.sh in.mp3 public/sfx/hit-heavy-6.mp3 [max_s]` (trims silence, mono, peak -1 dB),
+  then add it to `sfx.json` (several takes per kind = random pick, never the same twice in a row).
+  Kinds: `hit-light/medium/heavy` (by damage) and `swing-light/heavy`: `punch()`/`swing()` synthesize if the kind
+  has no files. Every other kind is recording only (silent without files): `block`, `clash`, `special` (teachers
+  without their own), `fall` (KO, 0.45 s after the blow), `impact` (KO, intro badge, new challenger, "LUTEM!"), `impact-big`
+  (intro slam), `boom` (perfect), `logo` (splash), `slash`, `whoosh` (`len` cuts it short),
+  `guitar` (an Em strum, once in the intro; `stab(semitones, vol, dur)`), `coin` (insert coin), `victory` (rock-guitar jingle under "X venceu!", with a stereo echo and hall reverb baked in: mix in 32-bit float and turn it down before `clean-sfx.sh`, whose peak reading caps at 0 dB), `riser` (`riserTo(dur)`
+  lines its cut-off up with the next hit; the file must end at the cut). Stereo: `CH=2 tools/clean-sfx.sh ...`.
+  `block-1..4` are made from `hit-light-1..3` and `hit-medium-1` (pitched up 20%, lows cut below ~900 Hz, boost at
+  3.2 kHz, 0.22 s): `ffmpeg -i hit.mp3 -af "asetrate=44100*1.2,aresample=44100,highpass=f=900:poles=2,highpass=f=900:poles=2,equalizer=f=3200:t=q:w=1:g=4,atrim=0:0.22,afade=t=out:st=0.06:d=0.16" b.wav`
+  then `tools/clean-sfx.sh b.wav public/sfx/block-N.mp3 0.22`.
+  Gains: the `vol` passed at each call site, plus the `*_GAIN` constants in `sfx.ts`.
+- `src/engine/sfx.ts`: the menu `blip`, `confirmHit` and `cancelHit` (every back action) stay synthesized on purpose. Teacher files
+  (`SoundKey`) win over all of these. `blip`/`confirmHit` also fire the gamepad menu rumble via `onMenuSound`.
+- Everything (music too, via `createMediaElementSource`) connects to `mixOutput()` in `audio.ts`, not
+  `ac.destination`. Pausing the fight calls `pauseMusic(true, true)`: the mix rings out in a hall reverb
+  (`TAIL_*` constants). The convolver exists only while the tail rings. Teacher sounds are decoded `AudioBuffer`s through the same mix.
 - Volumes come from `settings.ts` (`musicLevel()`/`sfxLevel()`). The options screen changes them live.
 
 ## Video audio

@@ -3,7 +3,7 @@ import { IMPACT } from '../engine/fonts.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { playSfx } from '../engine/audio.ts';
 import { announce } from '../engine/announcer.ts';
-import { blip, confirmHit, crash, hit, menuFeedback, slash, stab } from '../engine/sfx.ts';
+import { blip, cancelHit, confirmHit, cue, menuFeedback } from '../engine/sfx.ts';
 import { drawFighterSprite, drawText, textWidth } from '../engine/render.ts';
 import { cameraRange, drawStage } from '../engine/stage.ts';
 import {
@@ -137,14 +137,14 @@ export class SelectScene implements Scene {
       const c = input.players[0];
       const side = this.locked[0] ? 1 : 0;
       if (this.locked[1]) {
-        if (c.pressedAny(KICKS)) this.locked[1] = false;
+        if (c.pressedAny(KICKS)) this.unlock(1);
       } else {
         if (c.pressed('left')) this.move(side, -1);
         if (c.pressed('right')) this.move(side, 1);
         if (c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(side);
         else if (c.pressedAny(KICKS)) {
-          if (side === 1) this.locked[0] = false;
-          else return this.game.goTitle();
+          if (side === 1) this.unlock(0);
+          else return this.back();
         }
       }
     } else {
@@ -154,9 +154,9 @@ export class SelectScene implements Scene {
           if (c.pressed('left')) this.move(i, -1);
           if (c.pressed('right')) this.move(i, 1);
           if (c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(i);
-          if (c.pressedAny(KICKS) && i === 0) return this.game.goTitle();
+          if (c.pressedAny(KICKS) && i === 0) return this.back();
         } else if (c.pressedAny(KICKS)) {
-          this.locked[i] = false;
+          this.unlock(i);
         }
       }
     }
@@ -180,10 +180,8 @@ export class SelectScene implements Scene {
     this.readyT = 0;
     this.phase = 'fighters';
     this.challenger = 100;
-    hit(0.8, true);
-    crash(0.16, 1.6);
-    stab(43, 0.22, 1.4);
-    slash(0.14, 0.12);
+    cue('impact', 0.8);
+    cue('slash', 0.4, 0.12);
   }
 
   /** Whether the side's cursor is on the random slot (the last one, after the teachers). */
@@ -208,6 +206,18 @@ export class SelectScene implements Scene {
     this.cursor[player] = (this.cursor[player] + delta + slots) % slots;
     this.artT[player] = 0;
     blip();
+  }
+
+  /** Kick on a picked teacher: drops the pick. */
+  private unlock(player: number): void {
+    this.locked[player] = false;
+    cancelHit();
+  }
+
+  /** Kick with nothing picked: back to the title screen. */
+  private back(): void {
+    cancelHit();
+    this.game.goTitle();
   }
 
   private lock(player: number): void {
@@ -261,6 +271,7 @@ export class SelectScene implements Scene {
       blip();
     }
     if (input.anyPressed(...KICKS)) {
+      cancelHit();
       this.game.transition(() => {
         this.phase = 'fighters';
         this.locked = [false, false];

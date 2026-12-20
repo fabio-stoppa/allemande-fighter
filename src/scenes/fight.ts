@@ -6,7 +6,20 @@ import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/ma
 import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
 import { pauseMusic, playMusic, playSfx, stopMusic } from '../engine/audio.ts';
 import { announce, roundCall, silenceAnnouncer, type Call } from '../engine/announcer.ts';
-import { blip, boom, clang, confirmHit, energy, fightHit, guard, knockout, punch, swing } from '../engine/sfx.ts';
+import {
+  blip,
+  boom,
+  cancelHit,
+  clang,
+  confirmHit,
+  cue,
+  energy,
+  fightHit,
+  guard,
+  knockout,
+  punch,
+  swing,
+} from '../engine/sfx.ts';
 import { hasSpinFrames } from '../core/animation.ts';
 import {
   drawFighterShadow,
@@ -367,9 +380,11 @@ export class FightScene implements Scene {
     this.pauseT = 0;
     this.options = null;
     this.frozen = null;
-    pauseMusic(paused);
-    if (paused) silenceAnnouncer();
-    blip();
+    pauseMusic(paused, true);
+    // the announcer is cut a moment later, so its voice also rings into the pause reverb
+    if (paused) setTimeout(silenceAnnouncer, 120);
+    if (paused) blip();
+    else cancelHit();
   }
 
   /** ↑ ↓ picks, punch/START confirms, kick or Esc returns to the fight. */
@@ -394,7 +409,7 @@ export class FightScene implements Scene {
 
   private closeOptions(): void {
     this.options = null;
-    blip();
+    cancelHit();
   }
 
   private choosePause(item: PauseItem): void {
@@ -473,10 +488,6 @@ export class FightScene implements Scene {
           { hits: 0, life: 0 },
         ];
         this.camX = this.cameraTarget();
-        break;
-      case 'fight':
-        fightHit();
-        this.flash = 0.5;
         break;
       case 'attack':
         playSfx(this.loaded(e.fighter).audio, 'attack', () => swing(power(e.fighter.attack?.damage ?? 8)));
@@ -1350,6 +1361,9 @@ export class FightScene implements Scene {
         break;
       }
       case 'fight':
+        // the impact and the flash land with the voice (all start as the banner shows)
+        fightHit();
+        this.flash = 0.5;
         calls.push({ clip: clips.lutem });
         break;
       case 'ko':
@@ -1369,8 +1383,9 @@ export class FightScene implements Scene {
         break;
       }
       case 'end': {
-        // end of the fight: recorded "So-and-so wins!"
+        // end of the fight: recorded "So-and-so wins!" over the victory jingle
         const clip = m.matchWinner ? clips[`venceu-${this.loaded(m.matchWinner).id}`] : undefined;
+        if (m.matchWinner) cue('victory', 0.6);
         if (clip) calls.push({ clip });
         break;
       }

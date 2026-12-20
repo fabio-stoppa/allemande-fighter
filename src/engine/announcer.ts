@@ -5,8 +5,8 @@
 // bounces side to side ("Nocaute!" gets more echo and arena). The recordings stay "dry"
 // (tools/clean-voice.sh only cleans them); the effect is done entirely here, on the fly.
 // A line without a recording stays silent (the on-screen banner still shows).
-import { audioContext } from './audio.ts';
-import { onSettingsChange, sfxLevel } from './settings.ts';
+import { audioContext, mixOutput } from './audio.ts';
+import { onSettingsChange, voiceLevel } from './settings.ts';
 
 // ---------- recordings ----------
 
@@ -78,7 +78,7 @@ interface Chain {
 const chains = new WeakMap<AudioContext, Chain>();
 let master: GainNode | null = null;
 onSettingsChange(() => {
-  if (master) master.gain.value = VOICE_VOLUME * sfxLevel();
+  if (master) master.gain.value = VOICE_VOLUME * voiceLevel();
 });
 
 /** Builds (once) the announcer effect. */
@@ -86,8 +86,8 @@ function chain(ac: AudioContext): Chain {
   let c = chains.get(ac);
   if (c) return c;
   const out = ac.createGain();
-  out.gain.value = VOICE_VOLUME * sfxLevel();
-  out.connect(ac.destination);
+  out.gain.value = VOICE_VOLUME * voiceLevel();
+  out.connect(mixOutput(ac));
   master = out;
 
   // voice: cuts the lows, boosts presence, saturates lightly and compresses hard (the voice "in your face")
@@ -228,7 +228,7 @@ export interface Call {
 
 /** Plays the recorded lines in sequence. The previous one ends underneath ("Round threee" flows into "Lutem!", as in the arcade). */
 export function announce(...calls: Call[]): void {
-  if (sfxLevel() <= 0) return;
+  if (voiceLevel() <= 0) return;
   const ac = audioContext();
   if (!ac) return;
   let at = 0; // when the next line starts (s from now)

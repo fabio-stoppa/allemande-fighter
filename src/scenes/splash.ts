@@ -1,11 +1,11 @@
 // "FABCOM" intro, before the opening: the blue lettering with a gold outline appears on black,
-// a glint passes over it, a chime plays and everything fades. It's a nod to the intros
+// a glint passes over it, the logo-reveal sound swells and everything fades. It's a nod to the intros
 // of 90s arcade manufacturers. Any button skips to the opening (not past it) —
 // except the first press while sound is still blocked: it turns sound on and restarts the intro.
 import { H, W } from '../core/config.ts';
 import { PUNCHES } from '../core/types.ts';
 import { audioReady } from '../engine/audio.ts';
-import { chime, sparkle, whoosh } from '../engine/sfx.ts';
+import { cue, whoosh } from '../engine/sfx.ts';
 import { IMPACT } from '../engine/fonts.ts';
 import { easeBack } from '../engine/logo.ts';
 import { drawText } from '../engine/render.ts';
@@ -39,10 +39,9 @@ export class SplashScene implements Scene {
       return;
     }
     this.t++;
-    if (this.t === IN[0]) whoosh(0.5, 300, 4000, 0.12);
-    if (this.t === IN[1]) chime();
-    if (this.t === SHINE[0]) sparkle([91, 95, 98, 103], 0.06, 0.035);
-    if (this.t === OUT[0]) whoosh(0.4, 2500, 300, 0.05);
+    // the recorded reveal swells as the lettering arrives and peaks as it lands
+    if (this.t === IN[0]) cue('logo', 0.35);
+    if (this.t === OUT[0]) whoosh(0.12, 0, 0.6);
     if (pressed || this.t >= END) {
       this.done = true;
       this.game.goIntro();

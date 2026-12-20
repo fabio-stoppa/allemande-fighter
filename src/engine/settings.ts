@@ -38,8 +38,10 @@ export interface Settings {
   resolution: Resolution;
   /** music volume, from 0 to VOLUME_STEPS */
   music: number;
-  /** sound-effects and announcer volume, from 0 to VOLUME_STEPS */
+  /** sound-effects volume, from 0 to VOLUME_STEPS */
   sfx: number;
+  /** announcer volume (lines and the teachers' name calls), from 0 to VOLUME_STEPS */
+  voice: number;
   /** FPS counter in the corner (F3) */
   fps: boolean;
 }
@@ -48,7 +50,7 @@ export const VOLUME_STEPS = 10;
 const KEY = 'options';
 
 function load(): Settings {
-  const s: Settings = { crt: true, resolution: '16bit', music: 8, sfx: 8, fps: false };
+  const s: Settings = { crt: true, resolution: '16bit', music: 8, sfx: 8, voice: 8, fps: false };
   try {
     // the old 'crt' key came from the C key, before the options screen existed
     if (localStorage.getItem('crt') === 'off') s.crt = false;
@@ -58,7 +60,9 @@ function load(): Settings {
     if (typeof saved.pixels === 'boolean') s.resolution = saved.pixels ? '16bit' : '1080p';
     if (isResolution(saved.resolution)) s.resolution = saved.resolution;
     if (typeof saved.fps === 'boolean') s.fps = saved.fps;
-    for (const k of ['music', 'sfx'] as const) {
+    // before its own row, the announcer followed the effects volume
+    if (saved.voice === undefined && typeof saved.sfx === 'number') saved.voice = saved.sfx;
+    for (const k of ['music', 'sfx', 'voice'] as const) {
       const v = saved[k];
       if (typeof v === 'number' && Number.isFinite(v)) s[k] = Math.max(0, Math.min(VOLUME_STEPS, Math.round(v)));
     }
@@ -90,5 +94,9 @@ export function updateSettings(change: Partial<Settings>): void {
 
 /** Music volume from 0 to 1. */
 export const musicLevel = (): number => settings.music / VOLUME_STEPS;
-/** Effects volume from 0 to 1. */
-export const sfxLevel = (): number => settings.sfx / VOLUME_STEPS;
+/** The effects at full volume, relative to the recordings' peak (so they sit near the music, not over it). */
+export const SFX_MAX = 0.6;
+/** Effects volume from 0 to SFX_MAX. */
+export const sfxLevel = (): number => (settings.sfx / VOLUME_STEPS) * SFX_MAX;
+/** Announcer volume from 0 to 1. */
+export const voiceLevel = (): number => settings.voice / VOLUME_STEPS;

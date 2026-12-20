@@ -1,14 +1,11 @@
-// Sound effects for the intro sequences, synthesized on the fly (no files):
-// bells, distorted guitars, wind hiss, sword swings, hit impacts, tension risers,
-// distorted guitar chords and a drum cymbal. Everything goes through a compressor
+// Sound effects. Everything plays the recordings in public/sfx/ (sfx.json); a kind without files
+// stays silent, except punch() and swing(), which synthesize an arcade hit and an air sweep then.
+// The menu blip, confirm and cancel are synthesized on purpose. Everything goes through a compressor
 // (the "bus"), so the hits sound strong without clipping.
-import { audioContext } from './audio.ts';
+import { audioContext, mixOutput } from './audio.ts';
 import { onSettingsChange, sfxLevel } from './settings.ts';
 
 const VOLUME = 0.5;
-
-/** Frequency in Hz from the MIDI note number (60 = middle C). */
-const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
 let noiseBuf: AudioBuffer | null = null;
 function noise(ac: AudioContext): AudioBufferSourceNode {
@@ -34,7 +31,7 @@ function bus(ac: AudioContext): { main: AudioNode; echo: AudioNode } {
   if (!b) {
     master = ac.createGain();
     master.gain.value = sfxLevel();
-    master.connect(ac.destination);
+    master.connect(mixOutput(ac));
     const comp = ac.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.knee.value = 6;
@@ -89,37 +86,8 @@ function drive(ac: AudioContext, amount = 6): WaveShaperNode {
   return w;
 }
 
-/** A bell note (sine with harmonics). */
-export function bell(midi: number, vol = 0.12, dur = 0.9, delay = 0): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime + delay;
-  for (const [mult, v, type] of [
-    [1, vol, 'sine'],
-    [2, vol * 0.3, 'sine'],
-    [3.01, vol * 0.12, 'triangle'],
-  ] as const) {
-    const osc = ac.createOscillator();
-    osc.type = type;
-    osc.frequency.value = hz(midi) * mult;
-    osc.connect(env(ac, t, v, dur * (mult === 1 ? 1 : 0.5)));
-    osc.start(t);
-    osc.stop(t + dur + 0.05);
-  }
-}
-
-/** Chime for the FABCOM intro: a rising chord of bells. */
-export function chime(): void {
-  [79, 83, 86, 91].forEach((n, i) => bell(n, 0.14, 1.4, i * 0.07));
-}
-
-/** Sparkle: fast high notes rising (for the glint sweeping across the letters). */
-export function sparkle(notes = [84, 88, 91, 96], gap = 0.05, vol = 0.05): void {
-  notes.forEach((n, i) => bell(n, vol, 0.5, i * gap));
-}
-
-/** Wind hiss passing by: filtered noise with the filter sweeping from `from` to `to` Hz. */
-export function whoosh(dur = 0.4, from = 400, to = 3000, vol = 0.14, delay = 0): void {
+/** Wind hiss passing by: filtered noise with the filter sweeping from `from` to `to` Hz (swing without recordings). */
+function airSweep(dur: number, from: number, to: number, vol: number, delay = 0): void {
   const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime + delay;
@@ -132,134 +100,6 @@ export function whoosh(dur = 0.4, from = 400, to = 3000, vol = 0.14, delay = 0):
   src.connect(f).connect(env(ac, t, vol, dur, dur * 0.6));
   src.start(t);
   src.stop(t + dur + 0.05);
-}
-
-/** Drum cymbal: high noise with a long tail. */
-export function crash(vol = 0.16, dur = 1.6): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime;
-  const src = noise(ac);
-  const f = ac.createBiquadFilter();
-  f.type = 'highpass';
-  f.frequency.value = 5000;
-  src.connect(f).connect(env(ac, t, vol, dur, 0.002));
-  src.start(t);
-  src.stop(t + dur + 0.05);
-}
-
-// ---------- fight sounds ----------
-
-/** Sword swing: high hiss sweeping upward. */
-export function slash(vol = 0.22, delay = 0): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime + delay;
-  const src = noise(ac);
-  const f = ac.createBiquadFilter();
-  f.type = 'bandpass';
-  f.Q.value = 2;
-  f.frequency.setValueAtTime(1500, t);
-  f.frequency.exponentialRampToValueAtTime(9000, t + 0.14);
-  src.connect(f).connect(env(ac, t, vol, 0.18, 0.02));
-  src.start(t);
-  src.stop(t + 0.2);
-}
-
-/**
- * Hit impact: a snappy "pah!" (mid noise that dies fast) with a short low punch underneath.
- * `big` makes it fuller and with echo (for the big moments).
- */
-export function hit(vol = 0.6, big = false, delay = 0): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime + delay;
-  // the snap: two noise bands, one mid and one high
-  for (const [freq, q, v, dur] of [
-    [1100, 0.9, 1, big ? 0.2 : 0.12],
-    [3800, 1.2, 0.5, 0.07],
-  ] as const) {
-    const src = noise(ac);
-    const f = ac.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = freq;
-    f.Q.value = q;
-    src
-      .connect(drive(ac, 3))
-      .connect(f)
-      .connect(env(ac, t, vol * v, dur, 0.001, big));
-    src.start(t);
-    src.stop(t + dur + 0.02);
-  }
-  // the body: very short low punch (short on purpose, so it doesn't become a drum)
-  const osc = ac.createOscillator();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(120, t);
-  osc.frequency.exponentialRampToValueAtTime(55, t + 0.08);
-  osc.connect(env(ac, t, vol * (big ? 0.8 : 0.5), big ? 0.16 : 0.1, 0.001));
-  osc.start(t);
-  osc.stop(t + 0.2);
-}
-
-/** Distorted guitar chord (fifth + octave), like the "stabs" of fighting-game screens. */
-/** `mute`: palm-muted pick (lower and drier). */
-export function stab(rootMidi: number, vol = 0.22, dur = 1.2, delay = 0, mute = false): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime + delay;
-  const f = ac.createBiquadFilter();
-  f.type = 'lowpass';
-  f.frequency.setValueAtTime(mute ? 1200 : 4200, t);
-  f.frequency.exponentialRampToValueAtTime(mute ? 400 : 700, t + dur);
-  const out = env(ac, t, vol, dur, 0.004, true);
-  const dist = drive(ac, 8);
-  dist.connect(f).connect(out);
-  for (const interval of [0, 7, 12]) {
-    for (const detune of [-9, 9]) {
-      const osc = ac.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.value = hz(rootMidi + interval);
-      osc.detune.value = detune;
-      const g = ac.createGain();
-      g.gain.value = 0.22;
-      osc.connect(g).connect(dist);
-      osc.start(t);
-      osc.stop(t + dur + 0.05);
-    }
-  }
-}
-
-/** Tension riser: noise and a hum rising in pitch and volume until `dur` seconds (then cuts). */
-export function riser(dur: number, vol = 0.14, delay = 0): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime + delay;
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol * VOLUME, t + dur);
-  g.gain.setValueAtTime(0.0001, t + dur + 0.01);
-  g.connect(bus(ac).main);
-  const src = noise(ac);
-  const f = ac.createBiquadFilter();
-  f.type = 'bandpass';
-  f.Q.value = 3;
-  f.frequency.setValueAtTime(300, t);
-  f.frequency.exponentialRampToValueAtTime(7000, t + dur);
-  src.connect(f).connect(g);
-  src.start(t);
-  src.stop(t + dur + 0.02);
-  const osc = ac.createOscillator();
-  osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(70, t);
-  osc.frequency.exponentialRampToValueAtTime(560, t + dur);
-  const lp = ac.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.value = 1800;
-  const og = ac.createGain();
-  og.gain.value = 0.5;
-  osc.connect(lp).connect(og).connect(g);
-  osc.start(t);
-  osc.stop(t + dur + 0.02);
 }
 
 // ---------- arcade-style fight sounds ----------
@@ -313,16 +153,132 @@ function burst(
 /** A bit of variation so two consecutive punches don't sound identical. */
 const vary = (x: number, amount = 0.08) => x * (1 + (Math.random() * 2 - 1) * amount);
 
+// ---------- recorded SFX (public/sfx/) ----------
+
+/** Kinds listed in public/sfx/sfx.json; each has one or more takes, picked at random. */
+export type SampleKind =
+  | 'hit-light'
+  | 'hit-medium'
+  | 'hit-heavy'
+  | 'swing-light'
+  | 'swing-heavy'
+  | 'fall'
+  | 'impact'
+  | 'impact-big'
+  | 'riser'
+  | 'boom'
+  | 'logo'
+  | 'slash'
+  | 'block'
+  | 'clash'
+  | 'special'
+  | 'guitar'
+  | 'whoosh'
+  | 'coin'
+  | 'victory';
+export type SampleBank = Partial<Record<SampleKind, AudioBuffer[]>>;
+
+/** Recording volume relative to the `vol` the synth functions take. */
+const HIT_GAIN = 0.85;
+const SWING_GAIN = 2.2;
+const FALL_GAIN = 0.9;
+const IMPACT_GAIN = 0.9;
+/** When the knocked-out fighter hits the floor, after the blow (s). */
+const FALL_DELAY = 0.45;
+
+let samples: SampleBank = {};
+const lastTake = new Map<SampleKind, AudioBuffer>();
+
+/** Recordings loaded by content/loader.ts. Kinds without takes keep the synthesized sound. */
+export function setSamples(bank: SampleBank): void {
+  samples = bank;
+  lastTake.clear();
+}
+
+interface Play {
+  delay?: number;
+  /** also into the short echo (heavy hits) */
+  echo?: boolean;
+  /** the take must end exactly this many s from now (risers): starts partway in, or later */
+  endIn?: number;
+  /** playback speed (pitch); default: a slight random variation */
+  rate?: number;
+  /** cut it after this many s, with a short fade */
+  len?: number;
+}
+
+/**
+ * Plays a random take of `kind` (never the same one twice in a row). false when there's no
+ * recording (only punch() and swing() synthesize then).
+ */
+function sample(kind: SampleKind, vol: number, { delay = 0, echo = false, endIn, rate, len }: Play = {}): boolean {
+  const takes = samples[kind];
+  if (!takes?.length) return false;
+  const ac = audioContext();
+  if (!ac) return true;
+  const fresh = takes.length > 1 ? takes.filter(b => b !== lastTake.get(kind)) : takes;
+  const buf = fresh[Math.floor(Math.random() * fresh.length)];
+  lastTake.set(kind, buf);
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = rate ?? (endIn === undefined ? vary(1, 0.04) : 1);
+  const skip = endIn === undefined ? 0 : Math.max(0, buf.duration - endIn);
+  const t = ac.currentTime + delay + (endIn === undefined ? 0 : Math.max(0, endIn - buf.duration));
+  const g = ac.createGain();
+  g.gain.setValueAtTime(vol * VOLUME, t);
+  if (len !== undefined) {
+    g.gain.setValueAtTime(vol * VOLUME, t + Math.max(0, len - 0.12));
+    g.gain.linearRampToValueAtTime(0, t + len);
+  }
+  const b = bus(ac);
+  src.connect(g).connect(b.main);
+  if (echo) g.connect(b.echo);
+  src.start(t, skip);
+  if (len !== undefined) src.stop(t + len + 0.02);
+  return true;
+}
+
+/** Recording only, silent without the file. */
+export function cue(kind: SampleKind, vol = 0.8, delay = 0, len?: number): void {
+  sample(kind, vol, { delay, len });
+}
+
+/** Tension rising until `dur` s from now, when the recorded riser cuts off. */
+export function riserTo(dur: number, vol = 0.5, delay = 0): void {
+  sample('riser', vol, { delay, endIn: dur });
+}
+
+/** Recorded cinematic whoosh; `len` cuts it shorter. */
+export function whoosh(vol = 0.4, delay = 0, len?: number): void {
+  sample('whoosh', vol, { delay, len });
+}
+
+/**
+ * Recorded guitar strum (an Em chord), `semitones` above or below it; rings `dur` s and fades,
+ * like the "stabs" of fighting-game screens.
+ */
+export function stab(semitones: number, vol = 0.5, dur = 1.2, delay = 0): void {
+  sample('guitar', vol, { delay, rate: 2 ** (semitones / 12), len: dur });
+}
+
 /**
  * Hit landing, arcade style. `power` goes from 0 (light punch: a dry, quick slap)
  * to 1 (heavy kick: a low, snappy "POW!" with echo).
  */
 export function punch(power = 0.5, vol = 0.7, delay = 0): void {
+  const p = Math.max(0, Math.min(1, power));
+  const heavy = p > 0.6;
+  const kind = heavy ? 'hit-heavy' : p > 0.3 ? 'hit-medium' : 'hit-light';
+  const v = vol * HIT_GAIN * (0.8 + p * 0.25);
+  if (!sample(kind, v, { delay, echo: heavy })) synthPunch(p, vol, delay);
+}
+
+/** The synthesized arcade hit: the menu confirm, and punch() without recordings. */
+function synthPunch(p: number, vol: number, delay = 0): void {
+  const heavy = p > 0.6;
   const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime + delay;
-  const p = Math.max(0, Math.min(1, power));
-  const heavy = p > 0.6;
   // low thud: drops in pitch (the stronger, the lower and longer)
   thump(ac, t, vary(220 - p * 90), 38, 0.09 + p * 0.16, vol * (0.7 + p * 0.3), 'sine', heavy, 3);
   // middle of the body: saturated triangle wave, gives the "punch"
@@ -338,99 +294,35 @@ export function punch(power = 0.5, vol = 0.7, delay = 0): void {
 /** Attack cutting the air (before hitting): short and high on light ones, longer and lower on heavy ones. */
 export function swing(power = 0.5, vol = 0.16, delay = 0): void {
   const p = Math.max(0, Math.min(1, power));
-  whoosh(0.1 + p * 0.12, vary(1400 - p * 800), vary(4200 - p * 1600), vol * (0.7 + p * 0.5), delay);
+  if (sample(p > 0.5 ? 'swing-heavy' : 'swing-light', vol * SWING_GAIN * (0.8 + p * 0.3), { delay })) return;
+  airSweep(0.1 + p * 0.12, vary(1400 - p * 800), vary(4200 - p * 1600), vol * (0.7 + p * 0.5), delay);
 }
 
-/** Block: a dry, bright "tchk!", without lows (to sound different from getting hit). */
-export function guard(vol = 0.5): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime;
-  burst(ac, t, 'bandpass', vary(3400), 1.6, 0.05, vol, false, 3);
-  burst(ac, t, 'highpass', 7000, 0.7, 0.025, vol * 0.4);
-  thump(ac, t, 900, 500, 0.05, vol * 0.35, 'square', false, 1);
-  thump(ac, t, 160, 90, 0.05, vol * 0.4);
+/** Block (recorded). */
+export function guard(vol = 0.6): void {
+  sample('block', vol);
 }
 
-/** Two attacks clashing: snap + a metallic "tiiing" (detuned partials that fade slowly). */
-export function clang(vol = 0.45): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime;
-  guard(vol);
-  for (const [f, v] of [
-    [1180, 1],
-    [1873, 0.6],
-    [2647, 0.45],
-    [3911, 0.3],
-  ] as const) {
-    const osc = ac.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = vary(f, 0.02);
-    osc.connect(env(ac, t, vol * 0.18 * v, 0.5, 0.001, true));
-    osc.start(t);
-    osc.stop(t + 0.55);
-  }
+/** Two attacks clashing, or a throw broken (recorded). */
+export function clang(vol = 0.7): void {
+  sample('clash', vol);
 }
 
-/** Special move being launched: a descending energy roar + a rising zap + wind. */
-export function energy(vol = 0.4, delay = 0): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime + delay;
-  // roar: saturated saw descending, with the filter opening and closing
-  const f = ac.createBiquadFilter();
-  f.type = 'lowpass';
-  f.Q.value = 6;
-  f.frequency.setValueAtTime(400, t);
-  f.frequency.exponentialRampToValueAtTime(3200, t + 0.08);
-  f.frequency.exponentialRampToValueAtTime(300, t + 0.55);
-  const out = env(ac, t, vol * 0.55, 0.6, 0.01, true);
-  const dist = drive(ac, 7);
-  dist.connect(f).connect(out);
-  for (const detune of [-14, 0, 14]) {
-    const osc = ac.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(240, t);
-    osc.frequency.exponentialRampToValueAtTime(70, t + 0.55);
-    osc.detune.value = detune;
-    osc.connect(dist);
-    osc.start(t);
-    osc.stop(t + 0.65);
-  }
-  // zap: square rising fast
-  const zap = ac.createOscillator();
-  zap.type = 'square';
-  zap.frequency.setValueAtTime(320, t);
-  zap.frequency.exponentialRampToValueAtTime(1900, t + 0.12);
-  zap.connect(env(ac, t, vol * 0.22, 0.16, 0.002));
-  zap.start(t);
-  zap.stop(t + 0.2);
-  whoosh(0.45, 2400, 500, vol * 0.4, delay);
+/** Special move being launched (recorded). */
+export function energy(vol = 0.7, delay = 0): void {
+  sample('special', vol, { delay });
 }
 
-/** Knockout: the strongest hit, with a low rumble that takes a while to fade, and the cymbal. */
+/** Knockout: the strongest hit, the recorded cinematic impact and, a moment later, the body falling. */
 export function knockout(vol = 0.8): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime;
   punch(1, vol);
-  thump(ac, t, 110, 28, 1.1, vol * 0.9, 'sine', true, 2);
-  burst(ac, t, 'lowpass', 900, 0.7, 0.5, vol * 0.5, true, 3);
-  crash(0.12, 2);
+  cue('impact', vol * IMPACT_GAIN);
+  cue('fall', vol * FALL_GAIN, FALL_DELAY);
 }
 
-/**
- * Meme "boom": a huge low tone that drops slowly and keeps ringing, with a muffled
- * hit in front and a saturated layer on top (the speaker "blowing out").
- */
+/** "Perfect" boom: the recorded cinematic boom. */
 export function boom(vol = 0.9): void {
-  const ac = audioContext();
-  if (!ac) return;
-  const t = ac.currentTime;
-  thump(ac, t, 150, 42, 2.2, vol, 'sine', true, 1.5);
-  thump(ac, t, 300, 84, 1.2, vol * 0.25, 'triangle', false, 8);
-  burst(ac, t, 'lowpass', 400, 0.7, 0.25, vol * 0.6, false, 4);
+  cue('boom', vol);
 }
 
 /** Menus: whoever wants to react to the blip and the confirm (main.ts rumbles the gamepad). */
@@ -464,15 +356,63 @@ export function blip(vol = 0.1): void {
   }
 }
 
-/** Confirm choice: medium hit + short guitar chord. */
+/** Confirm in the menus, synthesized on purpose: medium arcade hit + short palm-muted guitar chord. */
 export function confirmHit(vol = 0.5): void {
   menuFeel?.('confirm');
-  punch(0.55, vol);
-  stab(45, 0.16, 0.5, 0, true);
+  synthPunch(0.55, vol);
+  mutedStab(45, 0.16, 0.5);
 }
 
-/** Fight start: hit with echo and the cymbal, to go with "LUTEM!". */
+/** Back / cancel in the menus (synthesized): two quick square notes falling, softer than the confirm. */
+export function cancelHit(vol = 0.11): void {
+  menuFeel?.('move');
+  const ac = audioContext();
+  if (!ac) return;
+  const t = ac.currentTime;
+  for (const [f, at] of [
+    [1318, 0],
+    [784, 0.065],
+  ] as const) {
+    const osc = ac.createOscillator();
+    osc.type = 'square';
+    osc.frequency.value = f;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 3200;
+    osc.connect(lp).connect(env(ac, t + at, vol, 0.09, 0.001));
+    osc.start(t + at);
+    osc.stop(t + at + 0.11);
+  }
+}
+
+/** Synth guitar chord (fifth + octave), palm-muted: low and dry. */
+function mutedStab(rootMidi: number, vol: number, dur: number): void {
+  const ac = audioContext();
+  if (!ac) return;
+  const t = ac.currentTime;
+  const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+  const f = ac.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(1200, t);
+  f.frequency.exponentialRampToValueAtTime(400, t + dur);
+  const dist = drive(ac, 8);
+  dist.connect(f).connect(env(ac, t, vol, dur, 0.004, true));
+  for (const interval of [0, 7, 12]) {
+    for (const detune of [-9, 9]) {
+      const osc = ac.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = hz(rootMidi + interval);
+      osc.detune.value = detune;
+      const g = ac.createGain();
+      g.gain.value = 0.22;
+      osc.connect(g).connect(dist);
+      osc.start(t);
+      osc.stop(t + dur + 0.05);
+    }
+  }
+}
+
+/** Fight start: the recorded cinematic impact, to go with "LUTEM!". */
 export function fightHit(): void {
-  punch(0.9, 0.6);
-  crash(0.12, 1.4);
+  cue('impact', 0.75);
 }

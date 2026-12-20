@@ -3,7 +3,7 @@
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { drawText } from '../engine/render.ts';
-import { hit } from '../engine/sfx.ts';
+import { cue } from '../engine/sfx.ts';
 import type { Game, Scene } from './scene.ts';
 
 export class StartScene implements Scene {
@@ -26,7 +26,7 @@ export class StartScene implements Scene {
     this.t++;
     if (this.leaving >= 0) {
       // the press sound: waits for the browser to turn audio on (takes a moment after the touch)
-      if (this.leaving === 2) hit(0.4);
+      if (this.leaving === 2) cue('coin', 0.6);
       if (++this.leaving === 30) this.game.goSplash();
       return;
     }

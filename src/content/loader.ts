@@ -15,6 +15,7 @@ import {
 import type { FighterData, Pose, SoundKey, StageData } from '../core/types.ts';
 import { validateFighter, validateStage } from './validate.ts';
 import { loadClip, type AnnouncerClips } from '../engine/announcer.ts';
+import type { SampleBank, SampleKind } from '../engine/sfx.ts';
 
 export type ImageName = Pose | (typeof EXTRA_IMAGES)[number];
 
@@ -33,8 +34,8 @@ export interface LoadedFighter extends FighterData {
   images: Partial<Record<ImageName, HTMLImageElement>>;
   /** sheet.png, when fighter.json has "sheet" */
   sheetImage: HTMLImageElement | null;
-  /** already-loaded sounds (the paths live in `sounds`) */
-  audio: Partial<Record<SoundKey, HTMLAudioElement>>;
+  /** already-decoded sounds (the paths live in `sounds`); null when the file didn't load */
+  audio: Partial<Record<SoundKey, AudioBuffer | null>>;
   /** the "select" sound (the teacher's name) already decoded, so the announcer can say it with echo */
   nameVoice: AudioBuffer | null;
 }
@@ -55,6 +56,8 @@ export interface Content {
   stages: LoadedStage[];
   /** recorded announcer lines (public/announcer/announcer.json) */
   announcer: AnnouncerClips;
+  /** recorded fight sound effects (public/sfx/sfx.json) */
+  sfx: SampleBank;
 }
 
 async function loadJSON(path: string): Promise<unknown> {
@@ -128,10 +131,15 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
   scaleFighter(def, FIGHTER_SCALE);
 
   const audio: LoadedFighter['audio'] = {};
-  for (const [key, file] of Object.entries(def.sounds) as [SoundKey, string][]) {
-    if (file) audio[key] = loadAudio(base + file);
-  }
-  const nameVoice = def.sounds.select ? await loadClip(base + def.sounds.select) : null;
+  await Promise.all(
+    (Object.entries(def.sounds) as [SoundKey, string][]).map(async ([key, file]) => {
+      if (!file) return;
+      const clip = await loadClip(base + file);
+      audio[key] = clip;
+      if (!clip) console.warn(`${base}fighter.json: não consegui abrir ${file} (som "${key}")`);
+    }),
+  );
+  const nameVoice = audio.select ?? null;
   return { ...def, id, images, sheetImage, audio, nameVoice };
 }
 
@@ -214,6 +222,34 @@ async function loadAnnouncer(): Promise<AnnouncerClips> {
   return clips;
 }
 
+/** Fight SFX: sfx.json lists the files for each kind. Without the folder, the synthesized sounds play. */
+async function loadSfx(): Promise<SampleBank> {
+  const base = 'sfx/';
+  let list: unknown;
+  try {
+    list = await loadJSON(base + 'sfx.json');
+  } catch {
+    return {};
+  }
+  const bank: SampleBank = {};
+  if (!list || typeof list !== 'object') return bank;
+  await Promise.all(
+    Object.entries(list as Record<string, unknown>).map(async ([kind, files]) => {
+      if (!Array.isArray(files)) return;
+      const clips = await Promise.all(
+        files.map(async (file: unknown) => {
+          const clip = typeof file === 'string' && file ? await loadClip(base + file) : null;
+          if (!clip) console.warn(`${base}sfx.json: não consegui abrir ${String(file)} (som "${kind}")`);
+          return clip;
+        }),
+      );
+      const ok = clips.filter((c): c is AudioBuffer => c !== null);
+      if (ok.length) bank[kind as SampleKind] = ok;
+    }),
+  );
+  return bank;
+}
+
 export async function loadContent(): Promise<Content> {
   const [game, fighterIds, stageIds] = await Promise.all([
     loadJSON('game.json'),
@@ -222,7 +258,7 @@ export async function loadContent(): Promise<Content> {
   ]);
   const fighters = await Promise.all((fighterIds as string[]).map(loadFighter));
   const stages = await Promise.all((stageIds as string[]).map(loadStage));
-  const announcer = await loadAnnouncer();
+  const [announcer, sfx] = await Promise.all([loadAnnouncer(), loadSfx()]);
   if (!fighters.length) throw new Error('fighters/index.json está vazio');
   if (!stages.length) throw new Error('stages/index.json está vazio');
   const info = withDefaults(game, {
@@ -239,5 +275,6 @@ export async function loadContent(): Promise<Content> {
     fighters,
     stages,
     announcer,
+    sfx,
   };
 }

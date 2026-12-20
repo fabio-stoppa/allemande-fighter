@@ -5,7 +5,7 @@
 import { H, W } from '../core/config.ts';
 import { PUNCHES } from '../core/types.ts';
 import { audioReady, playMusic } from '../engine/audio.ts';
-import { blip, crash, hit, riser, slash, stab, whoosh } from '../engine/sfx.ts';
+import { blip, confirmHit, cue, riserTo, stab, whoosh } from '../engine/sfx.ts';
 import { drawText } from '../engine/render.ts';
 import { drawEmblem, easeOut, PALETTE, type EmblemState } from '../engine/logo.ts';
 import { drawMenuCard, drawMenuVideo } from '../engine/ui.ts';
@@ -55,9 +55,6 @@ const hash = (n: number): number => {
   const v = Math.sin(n * 12.9898) * 43758.5453;
   return v - Math.floor(v);
 };
-
-/** Notes (MIDI) of the five lines of the treble-clef staff, an octave down: E, G, B, D, F. */
-const STAFF_CHORDS = [52, 55, 59, 62, 65];
 
 const phase = (t: number, [a, b]: readonly [number, number]) => Math.max(0, Math.min(1, (t - a) / (b - a)));
 
@@ -125,47 +122,22 @@ export class IntroScene implements Scene {
     }
     if (pressed) {
       this.done = true;
+      confirmHit();
       if (t >= READY && MENU[this.menu].item === 'options') this.game.goOptions();
       else this.game.goSelect({ newGame: true });
     }
   }
 
-  /** The sounds, each on the frame its piece appears. */
+  /** The sounds: one build-up and one payoff (a sound for every piece was too busy). */
   private sounds(t: number): void {
     const sec = (frames: number) => frames / 60;
-    // the staff: each line is a distorted guitar chord, on the notes of the treble-clef lines
-    // (E, G, B, D, F), rising like a riff; the last one keeps ringing
-    STAFF_CHORDS.forEach((n, i) => {
-      if (t === STAFF[0] + Math.round(i * 5 * SLOW)) stab(n, 0.17, i === STAFF_CHORDS.length - 1 ? 1.1 : 0.32);
-    });
-    // the clef: tension rising while the pen draws
-    if (t === CLEF[0]) riser(sec(CLEF[1] - CLEF[0]), 0.12);
-    // the circle opens: hit + distorted chord + blade
-    if (t === BADGE[0]) {
-      hit(0.7, true);
-      stab(40, 0.18, 1.0);
-      slash(0.1);
-    }
-    // the laurels growing: wind rising on both sides
-    if (t === LAUREL[0]) whoosh(sec(LAUREL[1] - LAUREL[0]) * 0.8, 400, 6000, 0.12);
-    // the banner opening: whip + blade
-    if (t === BANNER[0]) {
-      whoosh(0.3, 300, 4000, 0.2);
-      slash(0.14);
-    }
-    // tension until FIGHTER slams
-    if (t === BANNER[1]) riser(sec(SLAM[1] - BANNER[1]), 0.16);
-    if (t === SLAM[0]) whoosh(0.22, 5000, 400, 0.18);
-    if (t === SLAM[1]) {
-      hit(0.95, true);
-      crash(0.2, 2.2);
-      stab(40, 0.26, 2.0);
-    }
-    // the glint sweeping across the letters: blade leaving its sheath
-    if (t === SLAM[1] + 20) slash(0.2);
-    if (t === READY) whoosh(0.5, 1800, 400, 0.06);
+    // the staff starts drawing: one guitar strum that rings while the lines appear
+    if (t === STAFF[0]) stab(0, 0.45, 2.8);
+    // one riser through the whole construction, cutting off as FIGHTER slams
+    if (t === CLEF[0]) riserTo(sec(SLAM[1] - CLEF[0]), 0.4);
+    if (t === SLAM[1]) cue('impact-big', 0.95);
     // the camera pulling back from the sky
-    if (t === DROP[0]) whoosh(sec(DROP[1] - DROP[0]), 2400, 300, 0.07);
+    if (t === DROP[0]) whoosh(0.2);
   }
 
   draw(ctx: CanvasRenderingContext2D): void {

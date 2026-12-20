@@ -93,6 +93,26 @@ describe('announcer (public/announcer)', () => {
   });
 });
 
+describe('fight sound effects (public/sfx)', () => {
+  it('the sfx.json files exist', () => {
+    const json = join(PUBLIC, 'sfx', 'sfx.json');
+    if (!existsSync(json)) return; // no recordings: the synthesized sounds play
+    const kinds = ['hit-light', 'hit-medium', 'hit-heavy', 'swing-light', 'swing-heavy', 'fall'];
+    kinds.push('impact', 'impact-big', 'riser', 'boom', 'logo', 'slash');
+    kinds.push('block', 'clash', 'special', 'guitar', 'whoosh', 'coin', 'victory');
+    const list = readJSON(json) as Record<string, unknown>;
+    for (const [kind, files] of Object.entries(list)) {
+      assert.ok(kinds.includes(kind), `o som "${kind}" não existe (use: ${kinds.join(', ')})`);
+      assert.ok(Array.isArray(files) && files.length, `o som "${kind}" precisa ser uma lista de arquivos`);
+      for (const file of files as unknown[])
+        assert.ok(
+          typeof file === 'string' && existsSync(join(PUBLIC, 'sfx', file)),
+          `o som "${kind}" aponta para ${String(file)}, que não existe`,
+        );
+    }
+  });
+});
+
 describe('validators', () => {
   it('points out wrong fields in Portuguese', () => {
     const errors = validateFighter({ name: '', stats: { hp: -5 }, attacks: { soco: {} }, sounds: { grito: 'a.ogg' } });

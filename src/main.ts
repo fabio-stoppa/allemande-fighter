@@ -8,7 +8,7 @@ import { H, W } from './core/config.ts';
 import { FpsMeter, WindowAverage } from './core/fps.ts';
 import { loadContent, type Content } from './content/loader.ts';
 import { initAudio, playMusic } from './engine/audio.ts';
-import { onMenuSound } from './engine/sfx.ts';
+import { onMenuSound, setSamples } from './engine/sfx.ts';
 import { Crt } from './engine/crt.ts';
 import { Input } from './engine/input.ts';
 import { loadFonts } from './engine/fonts.ts';
@@ -391,6 +391,7 @@ async function start(): Promise<void> {
     return;
   }
   document.title = content.game.title;
+  setSamples(content.sfx);
   const app = new App(content);
   (window as unknown as { game: App }).game = app; // handy for debugging in the console
 

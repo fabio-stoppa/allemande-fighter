@@ -1,11 +1,12 @@
-// OPÇÕES screen (opened from the title screen): TV filter, resolution, full screen, FPS counter, volumes,
-// DualSense rumble (where the browser supports WebHID) and the controls.
+// OPÇÕES screen (opened from the title screen): TV filter, resolution, full screen, FPS counter, volumes and
+// the controls.
 // ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { drawText } from '../engine/render.ts';
 import { RESOLUTIONS, settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
-import { blip, confirmHit, punch } from '../engine/sfx.ts';
+import { announce, silenceAnnouncer } from '../engine/announcer.ts';
+import { blip, cancelHit, confirmHit, punch } from '../engine/sfx.ts';
 import { CONTROLS_PANEL_H, controlsKind, drawControlsPanel } from './help.ts';
 import {
   drawFrameBack,
@@ -19,11 +20,9 @@ import {
 } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-type Row = 'crt' | 'resolution' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'dualsense' | 'controls' | 'back';
+type Row = 'crt' | 'resolution' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'voice' | 'controls' | 'back';
 /** the full-screen row only shows where the browser allows it (not on iPhone Safari, nor inside some iframes) */
 const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
-/** the DualSense row only shows where the page can talk to the controller directly (Chrome or Edge, HTTPS) */
-const canHid = typeof navigator !== 'undefined' && 'hid' in navigator;
 const ROWS: Row[] = [
   'crt',
   'resolution',
@@ -31,7 +30,7 @@ const ROWS: Row[] = [
   'fps',
   'music',
   'sfx',
-  ...(canHid ? ['dualsense' as const] : []),
+  'voice',
   'controls',
   'back',
 ];
@@ -42,7 +41,7 @@ const LABELS: Record<Row, string> = {
   fps: 'MOSTRAR FPS',
   music: 'MÚSICA',
   sfx: 'EFEITOS',
-  dualsense: 'VIBRAÇÃO DUALSENSE',
+  voice: 'LOCUTOR',
   controls: 'CONTROLES',
   back: 'VOLTAR',
 };
@@ -90,7 +89,7 @@ export class OptionsScene implements Scene {
     if (this.showControls) {
       if (input.anyPressed(...KICKS, ...PUNCHES, 'start')) {
         this.showControls = false;
-        blip();
+        cancelHit();
       }
       return;
     }
@@ -108,7 +107,6 @@ export class OptionsScene implements Scene {
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
       if (row === 'controls') return this.openControls();
-      if (row === 'dualsense') return this.allowDualSense();
       if (row === 'crt' || row === 'resolution' || row === 'fullscreen' || row === 'fps') this.change(row, 1, true);
     }
   }
@@ -116,12 +114,6 @@ export class OptionsScene implements Scene {
   private move(d: number): void {
     this.row = (this.row + d + ROWS.length) % ROWS.length;
     blip();
-  }
-
-  /** Asks the browser for the DualSense (once allowed, it's remembered on the next visits). */
-  private allowDualSense(): void {
-    confirmHit(0.3);
-    void this.game.input.dualsense.request();
   }
 
   private openControls(): void {
@@ -147,18 +139,27 @@ export class OptionsScene implements Scene {
       if (RESOLUTIONS[next].id === settings.resolution) return;
       updateSettings({ resolution: RESOLUTIONS[next].id });
       blip();
-    } else if (row === 'music' || row === 'sfx') {
+    } else if (row === 'music' || row === 'sfx' || row === 'voice') {
       const v = Math.max(0, Math.min(VOLUME_STEPS, settings[row] + d));
       if (v === settings[row]) return;
       updateSettings({ [row]: v });
-      // the effects play a sample of the new volume (the music already changes while playing)
+      // effects and announcer play a sample of the new volume (the music already changes while playing)
       if (row === 'sfx') punch(0.4, 0.5);
+      else if (row === 'voice') this.sayVolume();
       else blip();
     }
   }
 
+  /** The announcer says "LUTEM!" at the new volume (cutting the previous sample short). */
+  private sayVolume(): void {
+    silenceAnnouncer();
+    const clip = this.game.content.announcer.lutem;
+    if (clip) announce({ clip });
+    else blip();
+  }
+
   private leave(): void {
-    confirmHit(0.3);
+    cancelHit();
     if (this.o.onBack) this.o.onBack();
     else this.game.goTitle({ focus: 'options' });
   }
@@ -219,12 +220,7 @@ export class OptionsScene implements Scene {
       else if (row === 'fullscreen')
         this.drawSegments(ctx, y, ['NÃO', 'SIM'], document.fullscreenElement ? 1 : 0, selected);
       else if (row === 'controls') this.drawOpen(ctx, y, 'VER', selected);
-      else if (row === 'dualsense') {
-        const status = this.game.input.dualsense.status;
-        // gamepad buttons can't open the browser's prompt: it waits for a key press or a click
-        const label = { off: 'ATIVAR', waiting: 'APERTE TECLA', on: 'ATIVA' }[status];
-        this.drawOpen(ctx, y, label, selected);
-      } else this.drawVolume(ctx, y, settings[row], selected);
+      else this.drawVolume(ctx, y, settings[row], selected);
     });
 
     const help = {
