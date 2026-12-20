@@ -1,4 +1,5 @@
-// OPÇÕES screen (opened from the title screen): TV filter, resolution, full screen, volumes and the controls.
+// OPÇÕES screen (opened from the title screen): TV filter, resolution, full screen, FPS counter, volumes and
+// the controls.
 // ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
@@ -18,13 +19,14 @@ import {
 } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-type Row = 'crt' | 'resolution' | 'fullscreen' | 'music' | 'sfx' | 'controls' | 'back';
+type Row = 'crt' | 'resolution' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'controls' | 'back';
 /** the full-screen row only shows where the browser allows it (not on iPhone Safari, nor inside some iframes) */
 const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
 const ROWS: Row[] = [
   'crt',
   'resolution',
   ...(canFullscreen ? ['fullscreen' as const] : []),
+  'fps',
   'music',
   'sfx',
   'controls',
@@ -34,13 +36,15 @@ const LABELS: Record<Row, string> = {
   crt: 'FILTRO DE TV',
   resolution: 'RESOLUÇÃO',
   fullscreen: 'TELA CHEIA',
+  fps: 'MOSTRAR FPS',
   music: 'MÚSICA',
   sfx: 'EFEITOS',
   controls: 'CONTROLES',
   back: 'VOLTAR',
 };
 
-const PITCH = 22;
+/** rows get a little tighter once there are more than 7, so the panel still clears the help line */
+const PITCH = ROWS.length > 7 ? 20 : 22;
 /** grows with the rows; each extra row also lifts the panel a little so it stays clear of the help line */
 const PANEL = { x: W / 2 - 150, y: 72 - (ROWS.length - 6) * 10, w: 300, h: 18 + ROWS.length * PITCH };
 /** VOLTAR is separated from the options by a trim line */
@@ -100,7 +104,7 @@ export class OptionsScene implements Scene {
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
       if (row === 'controls') return this.openControls();
-      if (row === 'crt' || row === 'resolution' || row === 'fullscreen') this.change(row, 1, true);
+      if (row === 'crt' || row === 'resolution' || row === 'fullscreen' || row === 'fps') this.change(row, 1, true);
     }
   }
 
@@ -122,8 +126,8 @@ export class OptionsScene implements Scene {
       // not a saved option: browsers only enter full screen right after a key press or touch, never on load
       toggleFullscreen();
       blip();
-    } else if (row === 'crt') {
-      updateSettings({ crt: !settings.crt });
+    } else if (row === 'crt' || row === 'fps') {
+      updateSettings({ [row]: !settings[row] });
       blip();
     } else if (row === 'resolution') {
       const n = RESOLUTIONS.length;
@@ -199,7 +203,7 @@ export class OptionsScene implements Scene {
         return;
       }
       drawText(ctx, LABELS[row], LABEL_X + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
-      if (row === 'crt') this.drawSegments(ctx, y, ['NÃO', 'SIM'], settings.crt ? 1 : 0, selected);
+      if (row === 'crt' || row === 'fps') this.drawSegments(ctx, y, ['NÃO', 'SIM'], settings[row] ? 1 : 0, selected);
       else if (row === 'resolution') this.drawPicker(ctx, y, selected);
       else if (row === 'fullscreen')
         this.drawSegments(ctx, y, ['NÃO', 'SIM'], document.fullscreenElement ? 1 : 0, selected);

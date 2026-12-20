@@ -58,12 +58,18 @@ addEventListener('keydown', e => {
   // F3: FPS counter (the browser's own F3 is "find next": not useful here)
   if (e.code === 'F3') {
     e.preventDefault();
-    if (e.repeat) return;
+    if (!e.repeat) updateSettings({ fps: !settings.fps });
+  }
+});
+// the counter starts fresh each time it's turned on (F3 or the options screen)
+let fpsShown = settings.fps;
+onSettingsChange(() => {
+  if (settings.fps && !fpsShown) {
     fpsMeter.reset();
     refreshMeter.reset();
     for (const a of Object.values(cpu)) a.reset();
-    updateSettings({ fps: !settings.fps });
   }
+  fpsShown = settings.fps;
 });
 
 /**
