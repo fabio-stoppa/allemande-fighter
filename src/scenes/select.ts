@@ -875,6 +875,27 @@ export class SelectScene implements Scene {
 
   /** cover canvases, reused frame to frame */
   private faces: HTMLCanvasElement[] = [];
+  /** the side covers' picture (the stage's still image), per stage, redone when the scale changes */
+  private stills: { dev: number; c: HTMLCanvasElement }[] = [];
+
+  /** null for a stage with only a video (no still image): its cover keeps playing the video */
+  private stillCover(idx: number, dev: number): HTMLCanvasElement | null {
+    const stage = this.game.content.stages[idx];
+    if (stage.backgroundVideo && !stage.background) return null;
+    const hit = this.stills[idx];
+    if (hit && hit.dev === dev) return hit.c;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(FLOW_CW * dev);
+    c.height = Math.ceil(FLOW_CH * dev);
+    const g = c.getContext('2d')!;
+    const k = FLOW_CH / H;
+    g.setTransform(dev, 0, 0, dev, 0, 0);
+    g.translate((FLOW_CW - W * k) / 2, 0);
+    g.scale(k, k);
+    drawStage(g, stage, 0, undefined, true);
+    this.stills[idx] = { dev, c };
+    return c;
+  }
 
   /** Draws cover `i` (stage or random) on a separate canvas. */
   private flowFace(i: number, dev: number, shown: number | null, dim: number, fx: FlowFx | null): HTMLCanvasElement {
@@ -895,7 +916,14 @@ export class SelectScene implements Scene {
     g.save();
     slantPath(g, 0, 0, FLOW_CW, FLOW_CH, FLOW_SKEW);
     g.clip();
+    // only the cover in the middle plays its video; the others show the still image, drawn once
+    const live = fx !== null;
     const thumb = (idx: number): void => {
+      const still = live ? null : this.stillCover(idx, dev);
+      if (still) {
+        g.drawImage(still, 0, 0, FLOW_CW, FLOW_CH);
+        return;
+      }
       const k = FLOW_CH / H;
       g.save();
       g.translate((FLOW_CW - W * k) / 2, 0);

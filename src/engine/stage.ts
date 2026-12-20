@@ -90,10 +90,11 @@ function drawTint(ctx: Ctx, img: CanvasImageSource): void {
  * @param camX how far the camera has moved right (0 to stage.width - 480).
  *             Without it, shows the middle of the stage.
  */
-export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = cameraRange(stage) / 2): void {
+/** `still`: the background image even when there's a video (small previews: a video frame costs far more to draw). */
+export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = cameraRange(stage) / 2, still = false): void {
   const range = cameraRange(stage);
   const along = range > 0 ? Math.min(1, Math.max(0, camX / range)) : 0.5;
-  const video = stage.backgroundVideo;
+  const video = still && stage.background ? null : stage.backgroundVideo;
   if (video) keepPlaying(video);
   // the video, once it has a picture; until then (or with no video), the still image
   const src =
