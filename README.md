@@ -395,6 +395,11 @@ Without `background.png`/`.jpg`, the game draws a rehearsal room (brick wall, am
 3. On every push to `main`, GitHub runs the tests and, if they pass, publishes the game at
    `https://YOUR-USER.github.io/REPO-NAME/`.
 
+The `dev` branch is published alongside it, at `https://YOUR-USER.github.io/REPO-NAME/dev/`, with "DEV" in
+place of "BETA" in the version label. A push to either branch rebuilds both. For this, `dev` must be allowed to
+deploy: **Settings → Environments → github-pages → Deployment branches**, add `dev`. Both sites share one origin,
+so they also share saved options and the DualSense permission.
+
 Pull requests also run the tests, but don't publish.
 After the first `npm install`, commit `package-lock.json` and replace `npm install` with `npm ci` in `.github/workflows/deploy.yml`.
 

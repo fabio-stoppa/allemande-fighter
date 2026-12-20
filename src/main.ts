@@ -234,8 +234,8 @@ function drawWipe(w: Wipe): void {
   }
 }
 
-/** "BETA v0.1.0" at the bottom center. The version comes from package.json. */
-const VERSION_LABEL = `BETA v${pkg.version}`;
+/** "BETA v0.1.0" at the bottom center ("DEV v0.1.0" on the dev site). The version comes from package.json. */
+const VERSION_LABEL = `${import.meta.env.VITE_CHANNEL === 'dev' ? 'DEV' : 'BETA'} v${pkg.version}`;
 function drawVersion(): void {
   drawText(ctx, VERSION_LABEL, W / 2, H - 5, {
     size: 6,

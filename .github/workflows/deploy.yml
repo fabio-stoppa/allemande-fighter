@@ -1,8 +1,9 @@
 name: Testar e publicar
 
+# The site holds both branches: main at the root, dev under /dev/. Any push to either rebuilds both.
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 
@@ -31,10 +32,25 @@ jobs:
       - run: npm run format:check
       - run: npm run test:coverage
       - run: npx vite build
+      - uses: actions/checkout@v4
+        if: github.event_name != 'pull_request'
+        with:
+          ref: main
+          path: site-main
+      - uses: actions/checkout@v4
+        if: github.event_name != 'pull_request'
+        with:
+          ref: dev
+          path: site-dev
+      - name: Build main at the root and dev under /dev/
+        if: github.event_name != 'pull_request'
+        run: |
+          (cd site-main && npm install && npx vite build --outDir ../_site --emptyOutDir)
+          (cd site-dev && npm install && VITE_CHANNEL=dev npx vite build --outDir ../_site/dev --emptyOutDir)
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
-          path: dist
+          path: _site
 
   deploy:
     if: github.event_name != 'pull_request'
