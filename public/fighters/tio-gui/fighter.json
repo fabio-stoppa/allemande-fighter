@@ -37,6 +37,6 @@
   "rising": { "name": "Solo nas Alturas", "color": "#7dffb0" },
   "rush": { "name": "Distorção Giratória", "color": "#34d399" },
   "quotes": { "win": "Isso aqui é rock, meu filho!" },
-  "sounds": {},
+  "sounds": { "select": "sounds/nome.mp3" },
   "hudFace": {"x": 303, "y": 28, "size": 196}
 }

@@ -260,6 +260,47 @@ Grave cada som em `.ogg` ou `.mp3` dentro de `sounds/` e aponte no JSON:
 
 Sem som configurado, o jogo toca um bipe retrô. O teste avisa se um arquivo listado não existir.
 
+O `"select"` é o **nome do professor falado pelo locutor** ao escolhê-lo na seleção: ele toca com o mesmo eco de fliperama das falas da luta (veja abaixo).
+
+### Locutor
+
+As falas gravadas do locutor ficam em `public/announcer/`, e o `announcer.json` diz o arquivo de cada uma:
+
+```json
+{
+  "round-1": "round-1.mp3",
+  "round-2": "round-2.mp3",
+  "round-3": "round-3.mp3",
+  "lutem": "lutem.mp3",
+  "nocaute": "nocaute.mp3"
+}
+```
+
+As falas que o jogo procura:
+
+| Fala | Quando toca |
+|---|---|
+| `round-1`, `round-2`, `round-3`… | Início de cada round |
+| `round-final` | No round decisivo, no lugar do número (opcional) |
+| `lutem` | "LUTEM!" |
+| `nocaute`, `tempo` | Fim do round por K.O. ou por tempo |
+| `venceu-<pasta do professor>` | Quem venceu a luta, no fim (ex.: `venceu-chamy`) |
+| `empate`, `perfeito` | Round empatado; vitória sem levar nenhum golpe |
+| `contagem-3`, `contagem-2`, `contagem-1` | Últimos 3 segundos do relógio |
+| `eita`, `oloko` | "COMBO MONSTRO!" (5 golpes seguidos); sorteia entre as que existirem |
+
+Fala sem gravação fica em silêncio (o letreiro aparece na tela do mesmo jeito); o jogo não usa a voz do navegador.
+
+Grave **seco** (sem eco), perto do microfone, num lugar silencioso, e limpe com:
+
+```sh
+tools/clean-voice.sh gravacao.mp4 public/announcer/lutem.mp3
+```
+
+O script (precisa do `ffmpeg`) tira o chiado e o ronco, corta o silêncio e os estalos de antes e depois da fala, equaliza, comprime e deixa todas as falas com o mesmo volume, em mono. Se o corte automático pegar errado, passe o início e o fim em segundos: `tools/clean-voice.sh entrada.mp4 saida.mp3 0.40 1.75`.
+
+O eco e a reverberação de locutor de fliperama não ficam no arquivo: o jogo coloca na hora (`src/engine/announcer.ts`; o tamanho do eco e da reverberação são as constantes do começo do arquivo). O estilo é de jogo de luta moderno: a voz fica mais grave (o tom abaixa sem mudar a duração), mono, no meio, numa reverberação grande de arena em estéreo, com um eco discreto que pula de um lado para o outro; o "Nocaute!" ganha mais eco e mais arena.
+
 ---
 
 ## 🏟️ Adicionar um cenário

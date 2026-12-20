@@ -38,6 +38,6 @@
   "rising": { "name": "Salto do Menestrel", "color": "#ffb347" },
   "rush": { "name": "Ciranda do Bardo", "color": "#f4d58d" },
   "quotes": { "win": "Afinado como sempre!" },
-  "sounds": {},
+  "sounds": { "select": "sounds/nome.mp3" },
   "hudFace": {"x": 442, "y": -2, "size": 214}
 }

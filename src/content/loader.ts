@@ -2,6 +2,7 @@
 import { BUILD_WIDTH, DEFAULT_SHEET, FIGHTER_SCALE, scaleFighter, fighterDefaults, DEFAULT_STAGE, EXTRA_IMAGES, POSES, SHEET_FILE, sizeFromHeight, withDefaults } from '../core/config.ts';
 import type { FighterData, Pose, SoundKey, StageData } from '../core/types.ts';
 import { validateFighter, validateStage } from './validate.ts';
+import { loadClip, type AnnouncerClips } from '../engine/announcer.ts';
 
 export type ImageName = Pose | (typeof EXTRA_IMAGES)[number];
 
@@ -20,6 +21,8 @@ export interface LoadedFighter extends FighterData {
   sheetImage: HTMLImageElement | null;
   /** sons já carregados (os caminhos ficam em `sounds`) */
   audio: Partial<Record<SoundKey, HTMLAudioElement>>;
+  /** o som "select" (o nome do professor) já decodificado, para o locutor falar com eco */
+  nameVoice: AudioBuffer | null;
 }
 
 export interface LoadedStage extends StageData {
@@ -33,6 +36,8 @@ export interface Content {
   menuMusic: HTMLAudioElement | null;
   fighters: LoadedFighter[];
   stages: LoadedStage[];
+  /** falas gravadas do locutor (public/announcer/announcer.json) */
+  announcer: AnnouncerClips;
 }
 
 async function loadJSON(path: string): Promise<unknown> {
@@ -86,7 +91,8 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
   for (const [key, file] of Object.entries(def.sounds) as [SoundKey, string][]) {
     if (file) audio[key] = loadAudio(base + file);
   }
-  return { ...def, id, images, sheetImage, audio };
+  const nameVoice = def.sounds.select ? await loadClip(base + def.sounds.select) : null;
+  return { ...def, id, images, sheetImage, audio, nameVoice };
 }
 
 /** heightCm e build viram spriteHeight, height e width (o que o JSON informar direto continua valendo). */
@@ -140,6 +146,26 @@ async function loadStage(id: string): Promise<LoadedStage> {
   };
 }
 
+/** Falas do locutor: announcer.json diz o arquivo de cada frase. Sem a pasta, o locutor fica em silêncio. */
+async function loadAnnouncer(): Promise<AnnouncerClips> {
+  const base = 'announcer/';
+  let list: unknown;
+  try {
+    list = await loadJSON(base + 'announcer.json');
+  } catch {
+    return {};
+  }
+  const clips: AnnouncerClips = {};
+  if (!list || typeof list !== 'object') return clips;
+  await Promise.all(Object.entries(list as Record<string, unknown>).map(async ([line, file]) => {
+    if (typeof file !== 'string' || !file) return;
+    const clip = await loadClip(base + file);
+    if (clip) clips[line] = clip;
+    else console.warn(`${base}announcer.json: não consegui abrir ${file} (fala "${line}")`);
+  }));
+  return clips;
+}
+
 export async function loadContent(): Promise<Content> {
   const [game, fighterIds, stageIds] = await Promise.all([
     loadJSON('game.json'),
@@ -148,6 +174,7 @@ export async function loadContent(): Promise<Content> {
   ]);
   const fighters = await Promise.all((fighterIds as string[]).map(loadFighter));
   const stages = await Promise.all((stageIds as string[]).map(loadStage));
+  const announcer = await loadAnnouncer();
   if (!fighters.length) throw new Error('fighters/index.json está vazio');
   if (!stages.length) throw new Error('stages/index.json está vazio');
   const info = withDefaults(game, { title: 'ALLEMANDE FIGHTER', subtitle: '', pixelArt: true, music: '' });
@@ -156,5 +183,6 @@ export async function loadContent(): Promise<Content> {
     menuMusic: info.music ? loadAudio(info.music) : null,
     fighters,
     stages,
+    announcer,
   };
 }

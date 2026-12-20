@@ -72,6 +72,19 @@ describe('conteúdo dos cenários (public/stages)', () => {
   }
 });
 
+describe('locutor (public/announcer)', () => {
+  it('as falas do announcer.json existem', () => {
+    const json = join(PUBLIC, 'announcer', 'announcer.json');
+    if (!existsSync(json)) return; // sem gravações: o locutor usa a voz do navegador
+    const list = readJSON(json) as Record<string, unknown>;
+    assert.equal(typeof list, 'object');
+    for (const [line, file] of Object.entries(list)) {
+      assert.equal(typeof file, 'string', `a fala "${line}" precisa ser o nome de um arquivo`);
+      assert.ok(existsSync(join(PUBLIC, 'announcer', file as string)), `a fala "${line}" aponta para ${file}, que não existe`);
+    }
+  });
+});
+
 describe('validadores', () => {
   it('aponta campos errados em português', () => {
     const errors = validateFighter({ name: '', stats: { hp: -5 }, attacks: { soco: {} }, sounds: { grito: 'a.ogg' } });
