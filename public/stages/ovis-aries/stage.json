@@ -2,7 +2,7 @@
   "name": "Ovis Aries",
   "floor": 240,
   "width": 640,
-  "music": "../sala-de-ensaio/music.mp3",
+  "music": "music.mp3",
   "lore": "Luzes neon, som alto e a pista lotada até o amanhecer. No Ovis Aries, quem dança melhor manda na noite.",
   "colors": { "top": "#0d0820", "bottom": "#2a0f3d", "floor": "#120a1e", "floorLine": "#ff2d6f" }
 }
