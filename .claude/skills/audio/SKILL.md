@@ -34,7 +34,7 @@ reverb length, pre-delay, EQ, exciter, extra send for "big" lines). Don't bake e
 | Stage music                     | `public/stages/<id>/music.mp3`                 | `"music"` in stage.json                                       |
 
 Line keys the game looks for: `round-1..N`, `round-final` (optional), `lutem`, `nocaute`, `tempo`,
-`empate`, `perfeito`, `venceu-<id>`, `contagem-3/2/1`, `eita`, `oloko` (picked at random for "COMBO MONSTRO!").
+`empate`, `perfeito`, `venceu-<id>`, `contagem-3/2/1`, `eita`, `oloko` (one picked at random every 5 combo hits, "COMBO MONSTRO!").
 A missing line stays silent. `npm test` fails if announcer.json points at a missing file.
 
 ## Code facts

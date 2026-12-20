@@ -123,7 +123,7 @@ const METER_COLORS = [
   ['#c084fc', '#7c3aed'],
 ];
 const COMBO_LIFE = 70;
-/** combo count from which "COMBO MONSTRO!" shows up (and the announcer shouts) */
+/** combo count from which "COMBO MONSTRO!" shows up; the announcer shouts at every multiple of it */
 const MONSTER_COMBO = 5;
 /** announcer recordings for the monster combo (public/announcer/announcer.json) */
 const MONSTER_SHOUTS = ['eita', 'oloko'];
@@ -499,8 +499,8 @@ export class FightScene implements Scene {
         const n = this.combo[attacker];
         // combo counter on the attacker's corner, like in modern games
         if (n >= 2) this.comboShow[attacker] = { hits: n, life: COMBO_LIFE };
-        // COMBO MONSTRO!: the announcer is amazed (once per combo)
-        if (n === MONSTER_COMBO) this.monsterShout();
+        // COMBO MONSTRO!: the announcer is amazed, again every MONSTER_COMBO hits (5, 10, 15...)
+        if (n % MONSTER_COMBO === 0) this.monsterShout();
         break;
       }
       case 'block':
