@@ -11,6 +11,7 @@ import {
   boom,
   cancelHit,
   clang,
+  comboImpact,
   confirmHit,
   cue,
   energy,
@@ -60,6 +61,8 @@ interface Ghost {
 interface ComboShow {
   hits: number;
   life: number;
+  /** shake strength (px), kicked by each hit and dying out */
+  shake: number;
 }
 type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
 
@@ -169,8 +172,8 @@ export class FightScene implements Scene {
   /** impact frames left: the screen shows inverted, like in anime (K.O.) */
   private invert = 0;
   private comboShow: [ComboShow, ComboShow] = [
-    { hits: 0, life: 0 },
-    { hits: 0, life: 0 },
+    { hits: 0, life: 0, shake: 0 },
+    { hits: 0, life: 0, shake: 0 },
   ];
   /** full-screen white flash (LUTEM!, K.O.) */
   private flash = 0;
@@ -317,7 +320,10 @@ export class FightScene implements Scene {
       if (f.state !== 'hit' && f.state !== 'knockdown') this.combo[1 - i] = 0;
     });
     this.hudShake = this.hudShake.map(v => (v > 0.3 ? v * 0.85 : 0)) as [number, number];
-    for (const c of this.comboShow) if (c.life > 0) c.life--;
+    for (const c of this.comboShow) {
+      if (c.life > 0) c.life--;
+      c.shake = c.shake > 0.3 ? c.shake * 0.85 : 0;
+    }
 
     if (m.phase === 'end' && m.phaseT > 40 && this.game.input.anyInput()) {
       stopMusic();
@@ -459,8 +465,8 @@ export class FightScene implements Scene {
         this.shownHp = [this.defs[0].stats.hp, this.defs[1].stats.hp];
         this.combo = [0, 0];
         this.comboShow = [
-          { hits: 0, life: 0 },
-          { hits: 0, life: 0 },
+          { hits: 0, life: 0, shake: 0 },
+          { hits: 0, life: 0, shake: 0 },
         ];
         this.camX = this.cameraTarget();
         break;
@@ -495,9 +501,15 @@ export class FightScene implements Scene {
         this.hitEffects(e.x, y, heavy, n, this.awayFromAttacker(e.target));
         playSfx(this.loaded(e.target).audio, 'hit', () => punch(power(e.damage)));
         // combo counter on the attacker's corner, like in modern games
-        if (n >= 2) this.comboShow[attacker] = { hits: n, life: COMBO_LIFE };
+        // it shakes with each hit, harder on the heavy ones and on a COMBO MONSTRO
+        const shake = n % MONSTER_COMBO === 0 ? 7 : heavy ? 4.5 : 3;
+        if (n >= 2) this.comboShow[attacker] = { hits: n, life: COMBO_LIFE, shake };
         // COMBO MONSTRO!: the announcer is amazed, again every MONSTER_COMBO hits (5, 10, 15...)
-        if (n % MONSTER_COMBO === 0) this.monsterShout();
+        if (n % MONSTER_COMBO === 0) {
+          this.monsterShout();
+          // a short cinematic impact under the hit
+          comboImpact();
+        }
         break;
       }
       case 'block':
@@ -1294,6 +1306,8 @@ export class FightScene implements Scene {
       ctx.save();
       ctx.globalAlpha = fade;
       ctx.translate(off, 0);
+      if (c.shake > 0 && !this.paused)
+        ctx.translate(Math.round((Math.random() - 0.5) * 2 * c.shake), Math.round((Math.random() - 0.5) * c.shake));
       const bw = 96;
       const bx = left ? -10 : W - bw + 10;
       const g = ctx.createLinearGradient(left ? bx : bx + bw, 0, left ? bx + bw : bx, 0);

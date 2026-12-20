@@ -243,6 +243,17 @@ export function cue(kind: SampleKind, vol = 0.8, delay = 0, len?: number): void 
   sample(kind, vol, { delay, len });
 }
 
+/** how much of the combo impact plays (s): the hit of it, without the long tail */
+const COMBO_IMPACT_LEN = 0.9;
+
+/**
+ * Cinematic impact layered under the hit on every 5th hit of a combo: always the same, the shortest
+ * recording, kept low and cut short so it adds weight without taking over (recording only).
+ */
+export function comboImpact(vol = 0.45): void {
+  cue('impact-big', vol * IMPACT_GAIN, 0, COMBO_IMPACT_LEN);
+}
+
 /** Tension rising until `dur` s from now, when the recorded riser cuts off. */
 export function riserTo(dur: number, vol = 0.5, delay = 0): void {
   sample('riser', vol, { delay, endIn: dur });
