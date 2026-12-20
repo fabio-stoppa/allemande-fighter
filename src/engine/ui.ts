@@ -4,6 +4,7 @@ import { H, W } from '../core/config.ts';
 import type { LoadedFighter } from '../content/loader.ts';
 import { drawFighterSprite, drawText, textWidth, type TextFont } from './render.ts';
 import { keepPlaying, videoReady } from './video.ts';
+import { view } from './view.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -528,6 +529,78 @@ export function drawShakenScene(ctx: Ctx, t: number, seed: number, draw: (g: Can
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   drawShaken(ctx, g.canvas, cw, ch, 0, 0, k, t, seed + 2);
+  ctx.restore();
+}
+
+/** most canvas pixels per game pixel for drawBlurredShadow: a blur has no detail to lose */
+const BLUR_RES = 2;
+let blurScratch: CanvasRenderingContext2D | null = null;
+
+/**
+ * The blurred shadow of a shape alone (like shadowBlur), drawn at no more than BLUR_RES canvas
+ * pixels per game pixel and scaled up. shadowBlur at full resolution costs more the bigger the
+ * screen (at 4K, the blur radius and the area both grow 8×); a blur looks the same either way.
+ * `rect` bounds the shape in the current coordinates of `ctx`; `blur` is the shadowBlur value (canvas
+ * pixels of `ctx`); `draw` paints the shape on `g`, in those same coordinates.
+ * The current globalAlpha of `ctx` applies; the shape itself is not drawn.
+ */
+export function drawBlurredShadow(
+  ctx: Ctx,
+  rect: { x: number; y: number; w: number; h: number },
+  color: string,
+  blur: number,
+  draw: (g: CanvasRenderingContext2D) => void,
+): void {
+  if (blur <= 0) return;
+  const m = ctx.getTransform();
+  // the rectangle's box in canvas pixels, grown by how far the blur reaches
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const [px, py] of [
+    [rect.x, rect.y],
+    [rect.x + rect.w, rect.y],
+    [rect.x, rect.y + rect.h],
+    [rect.x + rect.w, rect.y + rect.h],
+  ]) {
+    xs.push(m.a * px + m.c * py + m.e);
+    ys.push(m.b * px + m.d * py + m.f);
+  }
+  const reach = blur * 1.5 + 2;
+  const bx = Math.floor(Math.min(...xs) - reach);
+  const by = Math.floor(Math.min(...ys) - reach);
+  const bw = Math.ceil(Math.max(...xs) + reach) - bx;
+  const bh = Math.ceil(Math.max(...ys) + reach) - by;
+  // the screen and the shaken layers have view.scale canvas pixels per game pixel
+  const q = Math.min(1, BLUR_RES / view.scale);
+  const cw = Math.max(1, Math.ceil(bw * q));
+  const ch = Math.max(1, Math.ceil(bh * q));
+  if (!blurScratch) blurScratch = document.createElement('canvas').getContext('2d')!;
+  const g = blurScratch;
+  if (g.canvas.width < cw || g.canvas.height < ch) {
+    g.canvas.width = Math.max(g.canvas.width, cw);
+    g.canvas.height = Math.max(g.canvas.height, ch);
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  g.clearRect(0, 0, cw, ch);
+  // the shape lands OFF to the left of the canvas; only its shadow (shifted back by OFF) shows
+  const OFF = cw + 50;
+  g.setTransform(q, 0, 0, q, -bx * q - OFF, -by * q);
+  g.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+  g.shadowColor = color;
+  g.shadowBlur = blur * q;
+  g.shadowOffsetX = OFF;
+  g.shadowOffsetY = 0;
+  g.save();
+  draw(g);
+  g.restore();
+  g.shadowColor = 'transparent';
+  g.shadowBlur = 0;
+  g.shadowOffsetX = 0;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(g.canvas, 0, 0, cw, ch, bx, by, bw, bh);
   ctx.restore();
 }
 

@@ -8,6 +8,7 @@ import { drawFighterSprite, drawText, textWidth } from '../engine/render.ts';
 import { cameraRange, drawStage } from '../engine/stage.ts';
 import {
   drawArt,
+  drawBlurredShadow,
   drawBand,
   drawMenuTitle,
   drawShakenScene,
@@ -536,9 +537,16 @@ export class SelectScene implements Scene {
       const glow = this.locked[p] ? 0.6 + Math.max(0, 1 - this.lockT[p] / 20) * 0.4 : 0.25 + pulse * 0.25;
       const back = ((p === 0 ? -1 : 1) * (5 + (1 - settle) * 22)) / k;
       ctx.save();
-      ctx.shadowColor = flat;
-      ctx.shadowBlur = 14 * glow * dev;
       ctx.globalAlpha *= 0.6;
+      // the glow is blurred at low resolution: a full-resolution shadowBlur this size is slow at 4K
+      drawBlurredShadow(ctx, { x: back + x0, y: -2 / k - 18, w, h: 36 }, flat, 14 * glow * dev, g => {
+        g.font = ctx.font;
+        g.textAlign = align;
+        g.textBaseline = 'middle';
+        if ('letterSpacing' in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '1px';
+        g.fillStyle = flat;
+        g.fillText(text, back, -2 / k);
+      });
       ctx.fillStyle = flat;
       ctx.fillText(text, back, -2 / k);
       ctx.restore();
@@ -1004,10 +1012,15 @@ export class SelectScene implements Scene {
       // black shadow behind and a bit below, offset toward the side the cover came from
       ctx.save();
       ctx.globalAlpha *= 0.8 * fx.hi;
-      ctx.shadowColor = '#000';
-      ctx.shadowBlur = 14 * fx.glow * ctx.getTransform().a;
+      const skew = FLOW_SKEW * s;
+      const bounds = { x: x + fx.echo - skew, y: y + 4, w: cw + skew * 2, h: ch };
+      drawBlurredShadow(ctx, bounds, '#000', 14 * fx.glow * ctx.getTransform().a, g => {
+        g.fillStyle = '#000';
+        slantPath(g, x + fx.echo, y + 4, cw, ch, skew);
+        g.fill();
+      });
       ctx.fillStyle = '#000';
-      slantPath(ctx, x + fx.echo, y + 4, cw, ch, FLOW_SKEW * s);
+      slantPath(ctx, x + fx.echo, y + 4, cw, ch, skew);
       ctx.fill();
       ctx.restore();
     }
