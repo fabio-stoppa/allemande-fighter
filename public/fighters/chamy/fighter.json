@@ -34,12 +34,12 @@
   "special": {
     "name": "Onda Sonora",
     "maxName": "Tsunami Sonoro",
-    "startup": 12, "recovery": 20, "cooldown": 90,
+    "startup": 12, "recovery": 14, "cooldown": 50,
     "damage": 12, "speed": 4.2, "size": 56,
     "symbol": "♪", "color": "#ffd43b"
   },
   "rising": { "name": "Salto do Menestrel", "maxName": "Voo do Menestrel", "color": "#ffb347" },
-  "rush": { "name": "Ciranda do Bardo", "maxName": "Ciranda Sem Fim", "color": "#f4d58d" },
+  "rush": { "name": "Ciranda do Bardo", "maxName": "Ciranda Sem Fim", "color": "#f4d58d", "cooldown": 30, "speed": 3.6 },
   "quotes": { "win": "Afinado como sempre!" },
   "sounds": { "select": "sounds/nome.mp3" },
   "hudFace": {"x": 442, "y": -2, "size": 214},
