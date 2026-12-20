@@ -1,7 +1,7 @@
 // Intro: "Escola de Música Allemande apresenta", then the emblem assembles piece by piece —
 // staff, treble clef drawn like a pen, circle, laurels, banner — and FIGHTER drops
 // with a jolt. Once done, the emblem rises a bit and the JOGAR / OPÇÕES menu appears
-// (← → picks, punch/START confirms). During assembly, any button skips straight to the game.
+// (← → picks, punch/START confirms). During assembly, any button skips to that finished title menu.
 import { H, W } from '../core/config.ts';
 import { PUNCHES } from '../core/types.ts';
 import { audioReady, playMusic } from '../engine/audio.ts';
@@ -35,10 +35,26 @@ const SLAM = at(244, 256); // FIGHTER drops
 /** From here on the emblem is done: it rises a bit, the menu appears and the intro waits for START. */
 const READY = SLAM[1] + 40;
 const GLIDE = 30;
+/**
+ * The school's video: it cuts in close up on its sky when FIGHTER slams (hidden by the flash), holds there,
+ * and once the emblem has shrunk it zooms out to the whole frame.
+ */
+const DROP = [READY + GLIDE, READY + GLIDE + 110] as const;
+const SKY_ZOOM = 3.5;
+/** rising light particles over the video (the other menus use 36) */
+const INTRO_PARTICLES = 160;
 
 /** Emblem position and scale: big in the middle while assembling, smaller at the top while waiting for START. */
 const BIG = { x: W / 2, y: 112, scale: 0.78 };
 const REST = { x: W / 2, y: 94, scale: 0.68 };
+
+/** how far (in pixels) each staff line runs behind the one above it */
+const STAFF_STAGGER = 18;
+/** a repeatable 0..1 pseudo-random number for `n` (same n, same value every frame) */
+const hash = (n: number): number => {
+  const v = Math.sin(n * 12.9898) * 43758.5453;
+  return v - Math.floor(v);
+};
 
 /** Notes (MIDI) of the five lines of the treble-clef staff, an octave down: E, G, B, D, F. */
 const STAFF_CHORDS = [52, 55, 59, 62, 65];
@@ -63,7 +79,7 @@ export class IntroScene implements Scene {
       MENU.findIndex(m => m.item === o.focus),
     );
     if (o.ready) {
-      this.t = READY + GLIDE;
+      this.t = DROP[1];
       this.soundRetry = false;
     }
     // the menu music comes in with "Allemande apresenta" and continues on the title screen
@@ -97,8 +113,16 @@ export class IntroScene implements Scene {
         blip();
       }
     }
-    // during assembly the button skips straight to the game; at the end, it confirms the menu item.
+    // during assembly the button skips to the finished title menu; once the menu is up, it confirms the item.
     // JOGAR goes to fighter select (1 player; the 2nd joins there by pressing their START)
+    if (pressed && t < READY) {
+      // the screen transition covers the jump (this screen is frozen while the blades close)
+      this.game.transition(() => {
+        this.t = DROP[1];
+        this.shake = 0;
+      });
+      return;
+    }
     if (pressed) {
       this.done = true;
       if (t >= READY && MENU[this.menu].item === 'options') this.game.goOptions();
@@ -140,6 +164,8 @@ export class IntroScene implements Scene {
     // the glint sweeping across the letters: blade leaving its sheath
     if (t === SLAM[1] + 20) slash(0.2);
     if (t === READY) whoosh(0.5, 1800, 400, 0.06);
+    // the camera pulling back from the sky
+    if (t === DROP[0]) whoosh(sec(DROP[1] - DROP[0]), 2400, 300, 0.07);
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
@@ -150,11 +176,21 @@ export class IntroScene implements Scene {
       ctx.translate((Math.random() - 0.5) * 8 * k, (Math.random() - 0.5) * 6 * k);
     }
 
-    // background: black; the school's video appears along with the emblem, with a wine glow on top
+    // background: black with a wine glow from the moment the circle opens; the school's video
+    // appears close up on its sky when FIGHTER slams and zooms out once the emblem has shrunk
     ctx.fillStyle = '#07040a';
     ctx.fillRect(-10, -10, W + 20, H + 20);
     const warm = phase(t, BADGE);
-    drawMenuVideo(ctx, this.game.content.menuVideo, { alpha: warm, veil: 0.55, t });
+    const pull = phase(t, DROP);
+    if (t >= SLAM[1]) {
+      const ease = pull * pull * (3 - 2 * pull); // smoothstep: slow start, slow landing
+      drawMenuVideo(ctx, this.game.content.menuVideo, {
+        veil: 0.55,
+        t,
+        zoom: SKY_ZOOM + (1 - SKY_ZOOM) * ease,
+        particles: INTRO_PARTICLES,
+      });
+    }
     if (warm > 0) {
       const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 260);
       g.addColorStop(0, `rgba(196,30,46,${0.38 * warm})`);
@@ -239,23 +275,85 @@ export class IntroScene implements Scene {
     if (p <= 0) return;
     const fade = 1 - phase(t, [BADGE[0], BADGE[0] + 14]);
     if (fade <= 0) return;
-    const reach = easeOut(p) * (W + 40);
+    // each line comes out STAFF_STAGGER after the previous one, and every one goes all the way to the right edge
+    const reach = easeOut(p) * (W + 40 + 4 * STAFF_STAGGER);
     ctx.save();
-    ctx.globalAlpha = fade;
     const gap = 7 * BIG.scale * 1.3;
     const cy = BIG.y + 4;
     for (let i = -2; i <= 2; i++) {
-      // each line comes out a little after the previous one
-      const r = Math.max(0, reach - (i + 2) * 18);
+      const y = cy + i * gap;
+      const r = Math.max(0, reach - (i + 2) * STAFF_STAGGER);
+      // the line, from off the left edge to x = r - 20
+      const end = r - 20;
+      ctx.globalCompositeOperation = 'source-over';
       ctx.fillStyle = PALETTE.cream;
       ctx.globalAlpha = fade * 0.75;
-      ctx.fillRect(-20, cy + i * gap - 0.5, r, 1);
-      // glowing tip
-      if (r > 0 && r < W + 20) {
+      ctx.fillRect(-20, y - 0.5, r, 1);
+      // glowing tip while it's still running
+      if (r > 0 && end < W) {
         ctx.globalAlpha = fade;
         ctx.fillStyle = '#fff';
-        ctx.fillRect(r - 26, cy + i * gap - 1, 6, 2);
+        ctx.fillRect(end - 6, y - 1, 6, 2);
       }
+      this.drawCurrent(ctx, t, i, y, end, fade);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Electric current running along a staff line (up to x = `end`): bright pulses with a fading trail,
+   * a soft glow around the line and sparkles twinkling on it. Additive, so it reads as light.
+   */
+  private drawCurrent(
+    ctx: CanvasRenderingContext2D,
+    t: number,
+    line: number,
+    y: number,
+    end: number,
+    fade: number,
+  ): void {
+    if (end <= 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.beginPath();
+    ctx.rect(-20, y - 4, end + 20, 8);
+    ctx.clip();
+    // pulses: two per line, each at its own speed, wrapping around with room to fully leave the screen
+    const loop = W + 140;
+    for (let j = 0; j < 2; j++) {
+      const speed = 5 + hash(line * 7 + j * 3) * 3;
+      const head = ((t * speed + hash(line * 13 + j * 5) * loop) % loop) - 40;
+      const trail = 70;
+      const g = ctx.createLinearGradient(head - trail, 0, head, 0);
+      g.addColorStop(0, 'rgba(250,204,21,0)');
+      g.addColorStop(0.7, `rgba(253,224,71,${0.45 * fade})`);
+      g.addColorStop(1, `rgba(255,255,255,${0.95 * fade})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(head - trail, y - 0.5, trail, 1);
+      // soft glow around the trail and a bright head
+      ctx.globalAlpha = 0.35;
+      ctx.fillRect(head - trail * 0.6, y - 1.5, trail * 0.6, 3);
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(head - 2, y - 1, 3, 2);
+      ctx.globalAlpha = 0.5 * fade;
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(head - 1, y - 3, 1, 6);
+      ctx.globalAlpha = 1;
+    }
+    // sparkles: little four-point stars that blink in and out along the line
+    // (each one on its own 20-frame cycle, and it only moves while it's dark)
+    for (let n = 0; n < 4; n++) {
+      const st = t + n * 7;
+      const sx = hash(line * 31 + n * 17 + Math.floor(st / 20) * 3) * W;
+      if (sx > end) continue;
+      const blink = Math.sin(((st % 20) / 20) * Math.PI);
+      if (blink < 0.15) continue;
+      const len = 1 + blink * 2.5;
+      ctx.globalAlpha = blink * fade;
+      ctx.fillStyle = n % 3 === 0 ? '#fde047' : '#fff';
+      ctx.fillRect(sx - len, y - 0.5, len * 2 + 1, 1);
+      ctx.fillRect(sx, y - 0.5 - len, 1, len * 2 + 1);
     }
     ctx.restore();
   }

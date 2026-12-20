@@ -669,19 +669,23 @@ export function drawBand(
 export function drawMenuVideo(
   ctx: Ctx,
   video: HTMLVideoElement | null,
-  o: { alpha?: number; veil?: number; t?: number } = {},
+  o: { alpha?: number; veil?: number; t?: number; zoom?: number; particles?: number } = {},
 ): void {
   if (!video) return;
-  const { alpha = 1, veil = 0.5, t = 0 } = o;
+  // zoom > 1 magnifies the image around the top center (the sky); the veil and tint still cover the whole screen
+  const { alpha = 1, veil = 0.5, t = 0, zoom = 1, particles = 36 } = o;
   keepPlaying(video);
   if (!videoReady(video) || alpha <= 0) return;
-  const s = Math.max(W / video.videoWidth, H / video.videoHeight);
+  const cover = Math.max(W / video.videoWidth, H / video.videoHeight);
+  const s = cover * zoom;
   const w = video.videoWidth * s;
   const h = video.videoHeight * s;
+  // the unzoomed top edge, scaled about y = 0 so the top of the image stays pinned
+  const top = ((H - video.videoHeight * cover) / 2) * zoom;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(video, (W - w) / 2, (H - h) / 2, w, h);
+  ctx.drawImage(video, (W - w) / 2, top, w, h);
   ctx.fillStyle = `rgba(7,4,10,${veil})`;
   ctx.fillRect(0, 0, W, H);
 
@@ -695,7 +699,7 @@ export function drawMenuVideo(
 
   // additive light: slowly rising particles and a band crossing the screen every ~7 s
   ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < particles; i++) {
     const speed = 0.12 + hash(i * 3.1) * 0.25;
     const y = H + 10 - ((t * speed + hash(i * 7.7) * (H + 20)) % (H + 20));
     const x = hash(i * 1.3) * W + Math.sin(t * 0.01 + i) * 8;

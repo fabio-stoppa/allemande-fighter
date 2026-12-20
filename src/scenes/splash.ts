@@ -1,6 +1,6 @@
 // "FABCOM" intro, before the opening: the blue lettering with a gold outline appears on black,
 // a glint passes over it, a chime plays and everything fades. It's a nod to the intros
-// of 90s arcade manufacturers. Any button skips straight to the title —
+// of 90s arcade manufacturers. Any button skips to the opening (not past it) —
 // except the first press while sound is still blocked: it turns sound on and restarts the intro.
 import { H, W } from '../core/config.ts';
 import { PUNCHES } from '../core/types.ts';
@@ -43,10 +43,7 @@ export class SplashScene implements Scene {
     if (this.t === IN[1]) chime();
     if (this.t === SHINE[0]) sparkle([91, 95, 98, 103], 0.06, 0.035);
     if (this.t === OUT[0]) whoosh(0.4, 2500, 300, 0.05);
-    if (pressed) {
-      this.done = true;
-      this.game.goTitle();
-    } else if (this.t >= END) {
+    if (pressed || this.t >= END) {
       this.done = true;
       this.game.goIntro();
     }
