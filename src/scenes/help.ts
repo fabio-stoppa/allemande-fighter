@@ -91,16 +91,17 @@ function controlsRow(ctx: Ctx, x: number, y: number, player: string, color: stri
   }
 }
 
-/** Corner notice while the browser blocks sound. */
-export function drawSoundHint(ctx: Ctx, t: number, touch: boolean): void {
-  if (Math.floor(t / 30) % 2 !== 0) return;
+/**
+ * Notice in the bottom right corner, on every screen, while the browser blocks sound (main.ts draws it).
+ * It stays up and only pulses, so it can't be missed between blinks. `y`: the text's baseline row.
+ */
+export function drawSoundHint(ctx: Ctx, t: number, touch: boolean, y: number): void {
   // the browser doesn't count a gamepad button as interaction: sound only unlocks with a key, click or touch
-  const text = touch ? 'toque na tela para ligar o som' : 'aperte uma tecla ou clique para ligar o som';
-  drawText(ctx, text, W - 8, 262, {
-    size: 6,
-    font: 'body',
-    align: 'right',
-    color: 'rgba(255,255,255,0.45)',
-    shadow: false,
-  });
+  const text = touch ? 'SEM SOM: toque na tela para ligar' : 'SEM SOM: aperte uma tecla ou clique para ligar';
+  const w = textWidth(ctx, text, 6, 'body') + 12;
+  ctx.save();
+  ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t / 15);
+  drawSlant(ctx, W - 6 - w, y - 5, w, 11, { skew: 3, fill: 'rgba(0,0,0,0.7)', stroke: '#facc15' });
+  drawText(ctx, text, W - 6 - w / 2, y, { size: 6, font: 'body', color: '#fde68a', shadow: false });
+  ctx.restore();
 }

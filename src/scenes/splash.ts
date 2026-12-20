@@ -9,7 +9,6 @@ import { cue, whoosh } from '../engine/sfx.ts';
 import { IMPACT } from '../engine/fonts.ts';
 import { easeBack } from '../engine/logo.ts';
 import { drawText } from '../engine/render.ts';
-import { drawSoundHint } from './help.ts';
 import type { Game, Scene } from './scene.ts';
 
 const IN = [16, 46] as const; // the lettering arrives
@@ -52,7 +51,6 @@ export class SplashScene implements Scene {
     const t = this.t;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
-    if (this.soundRetry) drawSoundHint(ctx, t, this.game.touch);
 
     const arrive = phase(t, IN);
     const fade = 1 - phase(t, OUT);

@@ -27,6 +27,11 @@ export function audioReady(): boolean {
   return ac?.state === 'running';
 }
 
+/** Is the browser holding sound back until a key, click or touch? (false without Web Audio: nothing to unlock) */
+export function audioBlocked(): boolean {
+  return !!ac && ac.state !== 'running';
+}
+
 /**
  * Creates the AudioContext as soon as the page opens. If the browser allows it (e.g. on a site the
  * person has interacted with before), sound plays from the intro; otherwise it stays suspended until the first touch.

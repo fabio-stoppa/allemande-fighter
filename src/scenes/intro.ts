@@ -4,12 +4,11 @@
 // (← → picks, punch/START confirms). During assembly, any button skips to that finished title menu.
 import { H, W } from '../core/config.ts';
 import { PUNCHES } from '../core/types.ts';
-import { audioReady, playMusic } from '../engine/audio.ts';
+import { audioBlocked, audioReady, playMusic } from '../engine/audio.ts';
 import { blip, confirmHit, cue, riserTo, stab, whoosh } from '../engine/sfx.ts';
 import { drawText } from '../engine/render.ts';
 import { drawEmblem, easeOut, PALETTE, type EmblemState } from '../engine/logo.ts';
 import { drawMenuCard, drawMenuVideo } from '../engine/ui.ts';
-import { drawSoundHint } from './help.ts';
 import type { Game, Scene, TitleItem } from './scene.ts';
 
 const MENU: { item: TitleItem; label: string }[] = [
@@ -208,9 +207,8 @@ export class IntroScene implements Scene {
         drawMenuCard(ctx, m.label, W / 2 + (i - (MENU.length - 1) / 2) * 110, 222, i === this.menu, t),
       );
       ctx.restore();
-    } else if (this.soundRetry) {
-      drawSoundHint(ctx, t, this.game.touch);
-    } else if (t > 40 && t < SLAM[0]) {
+    } else if (t > 40 && t < SLAM[0] && !audioBlocked()) {
+      // while sound is blocked, that corner holds the sound notice (main.ts) instead
       const blink = Math.floor(t / 30) % 2 === 0;
       if (blink)
         drawText(
