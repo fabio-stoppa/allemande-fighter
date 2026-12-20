@@ -1,4 +1,5 @@
-// Frame-rate meter for the FPS counter (F3): fed one timestamp per drawn frame.
+// Frame-rate meter for the FPS counter (F3): fed one timestamp per counted frame (a new game
+// frame, or any browser draw for the refresh rate).
 
 /** how often the shown numbers refresh, in ms */
 export const FPS_WINDOW = 500;
@@ -13,7 +14,7 @@ export class FpsMeter {
   private frames = 0;
   private worst = 0;
 
-  /** Call once per drawn frame with its timestamp (requestAnimationFrame's `now`). */
+  /** Call once per counted frame with its timestamp (requestAnimationFrame's `now`). */
   tick(now: number): void {
     if (this.last !== null) this.worst = Math.max(this.worst, now - this.last);
     this.last = now;

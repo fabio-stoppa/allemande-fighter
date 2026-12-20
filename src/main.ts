@@ -41,7 +41,10 @@ function shown(): HTMLCanvasElement {
   return crtFilter && settings.crt ? screen : canvas;
 }
 
+/** new game frames shown per second (the game steps at 60) */
 const fpsMeter = new FpsMeter();
+/** how often the browser draws: the monitor's refresh rate, or less when drawing can't keep up */
+const refreshMeter = new FpsMeter();
 
 // C toggles the filter (shortcut; also available on the options screen)
 addEventListener('keydown', e => {
@@ -51,15 +54,21 @@ addEventListener('keydown', e => {
     e.preventDefault();
     if (e.repeat) return;
     fpsMeter.reset();
+    refreshMeter.reset();
     updateSettings({ fps: !settings.fps });
   }
 });
 
-/** "60 FPS · 17 ms" in the top-right corner; the worst frame gap shows stutters. Green, yellow, red. */
+/**
+ * "60 FPS · 17 ms · 144 Hz" in the top-right corner. FPS counts frames that show a new game state
+ * (a 144 Hz monitor still only gets 60 of those); ms is the longest wait between two of them, so
+ * stutters show; Hz is how often the browser draws. Green, yellow, red, by the FPS.
+ */
 function drawFps(): void {
   const { fps, worstMs } = fpsMeter;
   const color = fps >= 58 ? '#86efac' : fps >= 45 ? '#fde047' : '#fca5a5';
-  const label = fps ? `${Math.round(fps)} FPS · ${Math.round(worstMs)} ms` : '-- FPS';
+  const hz = refreshMeter.fps ? ` · ${Math.round(refreshMeter.fps)} Hz` : '';
+  const label = fps ? `${Math.round(fps)} FPS · ${Math.round(worstMs)} ms${hz}` : '-- FPS';
   const w = textWidth(ctx, label, 6, 'body') + 8;
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
   ctx.fillRect(W - w - 3, 3, w, 11);
@@ -348,16 +357,19 @@ async function start(): Promise<void> {
   const frame = (now: number) => {
     acc += Math.min(now - last, 250);
     last = now;
+    let stepped = false;
     while (acc >= STEP) {
       input.menu = app.inMenu;
       input.update();
       app.update();
       acc -= STEP;
+      stepped = true;
     }
     begin();
     app.draw();
     if (settings.fps) {
-      fpsMeter.tick(now);
+      refreshMeter.tick(now);
+      if (stepped) fpsMeter.tick(now);
       drawFps();
     }
     present(now);
