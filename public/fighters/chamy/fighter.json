@@ -42,6 +42,6 @@
   "rush": { "name": "Ciranda do Bardo", "maxName": "Ciranda Sem Fim", "color": "#f4d58d", "cooldown": 30, "speed": 3.6 },
   "quotes": { "win": "Afinado como sempre!" },
   "sounds": { "select": "sounds/nome.mp3" },
-  "hudFace": {"x": 442, "y": -2, "size": 214},
+  "hudFace": {"x": 425, "y": -5, "size": 165},
   "eyes": {"x": 470, "y": 28, "w": 184, "h": 42}
 }
