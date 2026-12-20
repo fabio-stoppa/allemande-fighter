@@ -926,10 +926,15 @@ export function drawRichText(ctx: Ctx, text: string, x: number, y: number, o: Te
   return total;
 }
 
+/** Width drawKey takes for the label. */
+export function keyWidth(ctx: Ctx, label: string, font: TextFont = 'body'): number {
+  return Math.max(9, richTextWidth(ctx, label, font === 'body' ? 7 : 5, font) + 6);
+}
+
 /** Key (e.g. [WASD]). Returns the width, to place the text beside it. */
 export function drawKey(ctx: Ctx, label: string, x: number, y: number, font: TextFont = 'body'): number {
   const size = font === 'body' ? 7 : 5;
-  const w = Math.max(9, richTextWidth(ctx, label, size, font) + 6);
+  const w = keyWidth(ctx, label, font);
   ctx.save();
   ctx.fillStyle = '#0a0a0a';
   ctx.beginPath();

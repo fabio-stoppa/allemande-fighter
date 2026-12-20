@@ -8,7 +8,7 @@ import { drawText } from '../engine/render.ts';
 import { RESOLUTIONS, settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
 import { announce, silenceAnnouncer } from '../engine/announcer.ts';
 import { blip, cancelHit, confirmHit, punch } from '../engine/sfx.ts';
-import { CONTROLS_PANEL_H, controlsKind, drawControlsPanel } from './help.ts';
+import { controlsKind, controlsLayout, controlsPanelSize, drawControlsPanel } from './help.ts';
 import {
   drawFrameBack,
   drawFrameEdges,
@@ -233,12 +233,16 @@ export class OptionsScene implements Scene {
 
   /** The controls panel (the same one that used to be on the title screen), in place of the list. */
   private drawControls(ctx: CanvasRenderingContext2D): void {
-    const top = (H - CONTROLS_PANEL_H) / 2 + 4;
+    // the frame fits what's in it (the button names change with the kind of gamepad)
+    const layout = controlsLayout(controlsKind(this.game), this.game.input.padFamily(0) ?? 'xbox');
+    const { w, h } = controlsPanelSize(ctx, layout);
+    const top = (H - h) / 2;
     drawMenuTitle(ctx, 'CONTROLES', top - 32);
-    const box = { x: 32, y: top - 4, w: W - 64, h: CONTROLS_PANEL_H + 4 };
+    // the frame's edges are a few pixels thick: 4 more above and below keeps the rows clear of them
+    const box = { x: Math.round((W - w) / 2) - 20, y: top - 4, w: w + 40, h: h + 8 };
     drawFrameBack(ctx, box);
     drawFrameEdges(ctx, box);
-    drawControlsPanel(ctx, top, controlsKind(this.game), false);
+    drawControlsPanel(ctx, box.x + 20, top, layout);
     drawRichText(ctx, '{P} ou {K} volta', W / 2, H - 22, { size: 6, color: '#71717a', shadow: false });
   }
 
