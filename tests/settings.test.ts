@@ -1,0 +1,85 @@
+// Player options: defaults, loading what was saved (and ignoring garbage), saving and notifying.
+import assert from 'node:assert/strict';
+import { afterEach, describe, it } from 'node:test';
+import type * as SettingsModuleNS from '../src/engine/settings.ts';
+
+type SettingsModule = typeof SettingsModuleNS;
+
+/** In-memory localStorage; `broken` makes every call throw, like a browser that blocks storage. */
+function fakeStorage(initial: Record<string, string> = {}, broken = false) {
+  const data = new Map(Object.entries(initial));
+  const guard = () => {
+    if (broken) throw new Error('blocked');
+  };
+  return {
+    data,
+    getItem: (k: string) => (guard(), data.get(k) ?? null),
+    setItem: (k: string, v: string) => (guard(), void data.set(k, v)),
+    removeItem: (k: string) => (guard(), void data.delete(k)),
+  };
+}
+
+let n = 0;
+/** A fresh copy of the module (it reads localStorage once, at import time). */
+async function load(storage: ReturnType<typeof fakeStorage>): Promise<SettingsModule> {
+  Object.assign(globalThis, { localStorage: storage });
+  return (await import(`../src/engine/settings.ts?case=${++n}`)) as SettingsModule;
+}
+
+afterEach(() => {
+  delete (globalThis as { localStorage?: unknown }).localStorage;
+});
+
+describe('settings', () => {
+  it('starts with the defaults when nothing was saved', async () => {
+    const s = await load(fakeStorage());
+    assert.deepEqual({ ...s.settings }, { crt: true, pixels: true, music: 8, sfx: 8 });
+    assert.equal(s.musicLevel(), 0.8);
+    assert.equal(s.sfxLevel(), 0.8);
+  });
+
+  it('loads saved values, clamping and rounding the volumes', async () => {
+    const saved = JSON.stringify({ crt: false, pixels: false, music: 42, sfx: 3.4 });
+    const s = await load(fakeStorage({ options: saved }));
+    assert.deepEqual({ ...s.settings }, { crt: false, pixels: false, music: s.VOLUME_STEPS, sfx: 3 });
+  });
+
+  it('ignores saved values of the wrong type', async () => {
+    const saved = JSON.stringify({ crt: 'no', pixels: 1, music: 'loud', sfx: null });
+    const s = await load(fakeStorage({ options: saved }));
+    assert.deepEqual({ ...s.settings }, { crt: true, pixels: true, music: 8, sfx: 8 });
+  });
+
+  it('honors the old "crt" key from before the options screen', async () => {
+    const s = await load(fakeStorage({ crt: 'off' }));
+    assert.equal(s.settings.crt, false);
+  });
+
+  it('keeps the defaults when storage holds garbage or is blocked', async () => {
+    assert.equal((await load(fakeStorage({ options: '{not json' }))).settings.music, 8);
+    assert.equal((await load(fakeStorage({}, true))).settings.crt, true);
+  });
+
+  it('saves changes, drops the old key and notifies listeners', async () => {
+    const storage = fakeStorage({ crt: 'off' });
+    const s = await load(storage);
+    let calls = 0;
+    s.onSettingsChange(() => calls++);
+    s.updateSettings({ music: 2 });
+    assert.equal(s.settings.music, 2);
+    assert.equal(s.musicLevel(), 0.2);
+    const saved = JSON.parse(storage.data.get('options') ?? '{}') as { music?: number };
+    assert.equal(saved.music, 2);
+    assert.equal(storage.data.has('crt'), false);
+    assert.equal(calls, 1);
+  });
+
+  it('still applies and notifies when storage is blocked', async () => {
+    const s = await load(fakeStorage({}, true));
+    let calls = 0;
+    s.onSettingsChange(() => calls++);
+    s.updateSettings({ sfx: 0 });
+    assert.equal(s.sfxLevel(), 0);
+    assert.equal(calls, 1);
+  });
+});

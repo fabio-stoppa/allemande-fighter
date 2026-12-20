@@ -1,7 +1,7 @@
 {
-  "name": "escola-fighter",
+  "name": "allemande-fighter",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Jogo de luta retrô com os professores da escola de música",
   "engines": {
@@ -16,7 +16,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test \"tests/**/*.test.ts\"",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include='src/core/**' --test-coverage-include='src/content/validate.ts' --test-coverage-include='src/engine/pitch.ts' --test-coverage-include='src/engine/settings.ts' --test-coverage-lines=80 --test-coverage-branches=80 --test-coverage-functions=80 \"tests/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:coverage"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

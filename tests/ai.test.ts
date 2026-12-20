@@ -61,3 +61,49 @@ describe('CPU', () => {
     assert.deepEqual(cpu.held, {});
   });
 });
+
+describe('CPU reactions', () => {
+  /** A CPU whose dice always roll 0 (it always takes the reaction). */
+  function alwaysMatch() {
+    const human = new Controls();
+    const cpu = new CpuControls({ level: 1, random: () => 0 });
+    const match = new Match([fighter(), fighter()], [human, cpu]);
+    for (let i = 0; i < INTRO_FRAMES; i++) match.step();
+    const [p, c] = match.fighters;
+    p.x = 220;
+    c.x = 270;
+    p.facing = 1;
+    c.facing = -1;
+    return { match, cpu, p, c, human };
+  }
+
+  it('blocks standing against a nearby attack', () => {
+    const { match, cpu, p, c, human } = alwaysMatch();
+    human.set({ mp: true });
+    match.step();
+    assert.equal(p.state, 'attack');
+    cpu.think(c, p, match);
+    assert.equal(cpu.plan, 'block');
+    assert.deepEqual(cpu.held, { right: true });
+  });
+
+  it('blocks low against a low attack', () => {
+    const { match, cpu, p, c, human } = alwaysMatch();
+    human.set({ down: true, lk: true });
+    match.step();
+    assert.equal(p.attack?.level, 'low');
+    cpu.think(c, p, match);
+    assert.equal(cpu.plan, 'lowBlock');
+    assert.deepEqual(cpu.held, { right: true, down: true });
+  });
+
+  it('anti-airs an incoming jump', () => {
+    const { match, cpu, p, c } = alwaysMatch();
+    p.y = 40; // airborne
+    p.vy = -2; // falling toward the CPU
+    cpu.think(c, p, match);
+    // rising uppercut (ESP + ↓) or crouching heavy punch (↓ + hp); the plan itself already went back to idle
+    const h = cpu.held;
+    assert.ok(h.down && (h.special || h.hp), `buttons were ${JSON.stringify(h)}`);
+  });
+});

@@ -86,8 +86,9 @@ export class CpuControls extends Controls {
     if (incoming && !this.antiAired) {
       this.antiAired = true;
       // sometimes the rising uppercut (if not on cooldown), otherwise the crouching heavy punch
+      // 2 frames: the countdown below takes one this same frame, and the tap must still go out
       if (this.random() < this.level * 0.7)
-        this.setPlan(me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 1);
+        this.setPlan(me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 2);
     }
     if (!opponent.airborne) this.antiAired = false;
 

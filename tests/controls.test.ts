@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stickDirections } from '../src/core/controls.ts';
+import { Controls, stickDirections } from '../src/core/controls.ts';
 
 const dirs = (x: number, y: number) =>
   Object.entries(stickDirections(x, y))
@@ -27,4 +27,14 @@ test('stick gives the diagonals (for ↓ ↘ → and ↙ blocking)', () => {
   assert.deepEqual(dirs(-0.7, 0.7), ['down', 'left']);
   assert.deepEqual(dirs(-0.7, -0.7), ['left', 'up']);
   assert.deepEqual(dirs(0.7, -0.7), ['right', 'up']);
+});
+
+test('Controls: pressed is true only on the first frame, pressedAny checks a list', () => {
+  const c = new Controls();
+  c.set({ lp: true });
+  assert.equal(c.pressed('lp'), true);
+  assert.equal(c.pressedAny(['hp', 'lp']), true);
+  c.set({ lp: true });
+  assert.equal(c.pressed('lp'), false, 'held, not pressed again');
+  assert.equal(c.pressedAny(['lp', 'hp']), false);
 });

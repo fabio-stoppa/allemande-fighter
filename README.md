@@ -14,15 +14,18 @@ npm install      # first time only
 npm run dev      # opens the game at http://localhost:5173
 ```
 
-| Command             | What it does                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `npm run dev`       | Runs the game locally and reloads when you save a file                                     |
-| `npm test`          | Runs the tests (fight rules + checks of the JSON files and images)                         |
-| `npm run typecheck` | Checks the TypeScript types                                                                |
-| `npm run lint`      | ESLint (`eslint.config.js`)                                                                |
-| `npm run format`    | Formats everything with Prettier (`.prettierrc.json`); `format:check` only checks          |
-| `npm run check`     | Typecheck + lint + format check + tests. **Run it before every commit** (CI runs the same) |
-| `npm run build`     | Builds the final version into `dist/`                                                      |
+| Command                 | What it does                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| `npm run dev`           | Runs the game locally and reloads when you save a file                                                   |
+| `npm test`              | Runs the tests (fight rules + checks of the JSON files and images)                                       |
+| `npm run test:coverage` | The tests with coverage; fails below 80% (lines, branches, functions) on the game logic                  |
+| `npm run typecheck`     | Checks the TypeScript types                                                                              |
+| `npm run lint`          | ESLint (`eslint.config.js`)                                                                              |
+| `npm run format`        | Formats everything with Prettier (`.prettierrc.json`); `format:check` only checks                        |
+| `npm run check`         | Typecheck + lint + format check + tests with coverage. **Run it before every commit** (CI runs the same) |
+| `npm run build`         | Builds the final version into `dist/`                                                                    |
+
+Coverage counts the code that can run without a browser: `src/core/`, `src/content/validate.ts`, `src/engine/pitch.ts` and `src/engine/settings.ts`. Screens, canvas drawing and audio are tried by playing the game.
 
 > Opening `index.html` directly (double-clicking it) doesn't work, because the browser blocks loading the JSON files. Always use `npm run dev`.
 
