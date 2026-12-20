@@ -81,6 +81,10 @@ export interface SpriteOptions {
   brightness?: number;
   /** soft colored halo around the figure (color), e.g. the special-move ghosts */
   halo?: string;
+  /** light from the stage over the figure (CSS rgba, alpha = strength), so it blends with the room */
+  ambient?: string;
+  /** rim light: a thin glowing edge on each side of the outline, in that side's color (CSS), seen on screen */
+  rim?: { left: string; right: string };
 }
 
 /** brightness of the hit flash and of the block pose */
@@ -150,6 +154,143 @@ function tintedCell(
 /** sizes of a shrunk sheet kept per image (fight, select screen, a resize) */
 const SCALED_SHEETS_MAX = 3;
 const scaledSheets = new WeakMap<object, Map<number, HTMLCanvasElement>>();
+
+let litCanvas: HTMLCanvasElement | null = null;
+let rimCanvas: HTMLCanvasElement | null = null;
+/** rim light: its width in game pixels, how strong it is (overlay: tints the edge, keeps its shading), and how much it also climbs the top edge */
+const RIM_PX = 1.5;
+const RIM_ALPHA = 1;
+const RIM_RISE = 0.6;
+
+/** A canvas at least w×h (kept between calls, only ever grows). */
+function scratch(c: HTMLCanvasElement | null, w: number, h: number): HTMLCanvasElement {
+  c ??= document.createElement('canvas');
+  if (c.width < w || c.height < h) {
+    c.width = Math.max(c.width, w);
+    c.height = Math.max(c.height, h);
+  }
+  return c;
+}
+
+/**
+ * Adds a rim light to `g`: the figure's edge facing one side (and a little the top), `off` pixels
+ * wide, in that side's color. Made by cutting the figure, shifted inward, out of a color-filled
+ * copy of itself, then overlaying what's left (tints toward the light, never blows out to white).
+ */
+function addRim(
+  g: CanvasRenderingContext2D,
+  img: CanvasImageSource,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  dx: number,
+  dy: number,
+): void {
+  const cw = Math.ceil(w);
+  const ch = Math.ceil(h);
+  rimCanvas = scratch(rimCanvas, cw, ch);
+  const r = rimCanvas.getContext('2d')!;
+  r.globalCompositeOperation = 'source-over';
+  r.clearRect(0, 0, cw, ch);
+  r.fillStyle = color;
+  r.fillRect(0, 0, cw, ch);
+  r.globalCompositeOperation = 'destination-in';
+  r.drawImage(img, x, y, w, h, 0, 0, w, h);
+  r.globalCompositeOperation = 'destination-out';
+  r.drawImage(img, x, y, w, h, dx, dy, w, h);
+  g.globalCompositeOperation = 'overlay';
+  g.globalAlpha = RIM_ALPHA;
+  g.drawImage(rimCanvas, 0, 0, cw, ch, 0, 0, cw, ch);
+  g.globalAlpha = 1;
+}
+
+/** lit HUD images kept (each the size shown on screen); rebuilt only when their light changes */
+const LIT_IMAGES_MAX = 6;
+const litImages = new Map<string, HTMLCanvasElement>();
+/** images shrunk to the size shown, unlit (the base the lit copies are made from) */
+const shrunkImages = new Map<string, HTMLCanvasElement>();
+
+/**
+ * A still image (a HUD portrait) at w×h canvas pixels, lit like the fighters: `light` multiplied in
+ * and, with `rim`, a rim light on each side. `pxPerGame` is how many canvas pixels one game pixel
+ * covers (for the rim width). Kept and reused: it's only rebuilt when the light changes.
+ */
+export function litImage(
+  img: CanvasImageSource,
+  w: number,
+  h: number,
+  light: string,
+  rim: { left: string; right: string } | undefined,
+  pxPerGame: number,
+): HTMLCanvasElement {
+  let id = imageIds.get(img);
+  if (id === undefined) imageIds.set(img, (id = nextImageId++));
+  const key = `${id}|${w}|${h}|${light}|${rim?.left ?? ''}|${rim?.right ?? ''}`;
+  let out = litImages.get(key);
+  if (out) {
+    litImages.delete(key); // move to the end: most recently used
+  } else {
+    const sizeKey = `${id}|${w}|${h}`;
+    let small = shrunkImages.get(sizeKey);
+    if (!small) {
+      small = document.createElement('canvas');
+      small.width = w;
+      small.height = h;
+      const g = small.getContext('2d')!;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, 0, w, h);
+      if (shrunkImages.size >= LIT_IMAGES_MAX) shrunkImages.delete(shrunkImages.keys().next().value!);
+      shrunkImages.set(sizeKey, small);
+    }
+    const c = lit(small, 0, 0, w, h, light, rim && { ...rim, off: RIM_PX * pxPerGame });
+    out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    out.getContext('2d')!.drawImage(c, 0, 0, w, h, 0, 0, w, h);
+    if (litImages.size >= LIT_IMAGES_MAX) litImages.delete(litImages.keys().next().value!);
+  }
+  litImages.set(key, out);
+  return out;
+}
+
+/**
+ * One cell copied into a scratch canvas at (0, 0), lit by `light` (CSS rgba; the alpha is how strong):
+ * the colors are multiplied by it, like a colored lamp (an orange light keeps the reds, dims the blues).
+ * With `rim`, adds a rim light on each side (`off`: its width in cell pixels).
+ * The light changes as the fighter walks, so this is redone every frame: three cell-sized draws,
+ * no canvas filter, cheap. The canvas is reused: draw it before the next call.
+ */
+function lit(
+  img: CanvasImageSource,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  light: string,
+  rim?: { left: string; right: string; off: number },
+): HTMLCanvasElement {
+  const cw = Math.ceil(w);
+  const ch = Math.ceil(h);
+  const c = (litCanvas = scratch(litCanvas, cw, ch));
+  const g = c.getContext('2d')!;
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, cw, ch);
+  g.drawImage(img, x, y, w, h, 0, 0, w, h);
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = light;
+  g.fillRect(0, 0, cw, ch);
+  // multiply also paints the transparent parts: cut back to the figure's outline
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(img, x, y, w, h, 0, 0, w, h);
+  if (rim) {
+    addRim(g, img, x, y, w, h, rim.left, rim.off, rim.off * RIM_RISE);
+    addRim(g, img, x, y, w, h, rim.right, -rim.off, rim.off * RIM_RISE);
+  }
+  g.globalCompositeOperation = 'source-over';
+  return c;
+}
 
 /**
  * Where to read a sheet cell from. The sheets are drawn big (cells of ~350×450) but shown at a
@@ -271,6 +412,10 @@ export function drawFighterSprite(
   ctx.imageSmoothingEnabled = !(o.pixelArt ?? true);
   const brightness = o.brightness ?? (o.flash ? FLASH_BRIGHTNESS : pose === 'block' ? BLOCK_BRIGHTNESS : 1);
   const tinted = brightness !== 1 || !!o.halo;
+  // the cell is drawn mirrored when facing left: its left edge is on the screen's right
+  const rimSides = o.rim && (facing === 1 ? o.rim : { left: o.rim.right, right: o.rim.left });
+  /** rim colors and width, for a cell copy with `perSheet` pixels per sheet pixel */
+  const rimFor = (perSheet: number, k: number) => rimSides && { ...rimSides, off: (RIM_PX / k) * perSheet };
 
   const picked = pickPose(pose, p => !!f.images[p]);
   const imagePick = { ...picked, img: f.images[picked.used] };
@@ -293,11 +438,17 @@ export function drawFighterSprite(
       const m = ctx.getTransform();
       const cell = tintedCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, brightness, o.halo);
       pickSmoothing(ctx, k / cell.r, o.pixelArt ?? true);
-      const { c, pad } = cell;
-      ctx.drawImage(c, left - pad * k, top - pad * k, c.width * (k / cell.r), c.height * (k / cell.r));
+      const { pad } = cell;
+      const c = o.ambient ? lit(cell.c, 0, 0, cell.c.width, cell.c.height, o.ambient, rimFor(cell.r, k)) : cell.c;
+      const { width: w, height: h } = cell.c;
+      ctx.drawImage(c, 0, 0, w, h, left - pad * k, top - pad * k, w * (k / cell.r), h * (k / cell.r));
     } else {
       const m = ctx.getTransform();
-      const src = sheetSource(sheetImg, sheet.cols, sheet.rows, frame, Math.hypot(m.a, m.b) * k);
+      let src = sheetSource(sheetImg, sheet.cols, sheet.rows, frame, Math.hypot(m.a, m.b) * k);
+      if (o.ambient) {
+        const img = lit(src.img, src.x, src.y, cw * src.rx, ch * src.ry, o.ambient, rimFor(src.rx, k));
+        src = { ...src, img, x: 0, y: 0 };
+      }
       pickSmoothing(ctx, k / src.rx, o.pixelArt ?? true);
       if (still && general === 'idle') {
         // breathing: the torso rises 1 pixel and back, slowly; legs still and nothing stretched

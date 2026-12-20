@@ -2,7 +2,7 @@
 import { sheetFrame } from '../core/animation.ts';
 import { H, W } from '../core/config.ts';
 import type { LoadedFighter } from '../content/loader.ts';
-import { drawFighterSprite, drawText, textWidth, type TextFont } from './render.ts';
+import { drawFighterSprite, drawText, litImage, textWidth, type TextFont } from './render.ts';
 import { keepPlaying, videoReady } from './video.ts';
 import { view } from './view.ts';
 
@@ -90,6 +90,8 @@ export interface PortraitOptions {
   borderColor?: string;
   /** only the image, without the colored background (for the part that pokes out of the frame) */
   imageOnly?: boolean;
+  /** stage light over the art, like the fighters get (CSS rgba), and rim colors for each side of the screen */
+  light?: { ambient: string; rim?: { left: string; right: string } };
 }
 
 /** Portrait: the full-body art (art.png) cropped at hudFace; without it, the face cropped from the idle pose; without images, the placeholder figure. */
@@ -129,7 +131,19 @@ export function drawPortrait(
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
     }
-    ctx.drawImage(art, x - fx * s, y + (h - w) * 0.2 - fy * s, art.width * s, art.height * s);
+    const dw = art.width * s;
+    const dh = art.height * s;
+    let src: CanvasImageSource = art;
+    if (o.light) {
+      // a lit copy at the size shown on screen (rebuilt only when the light changes)
+      const m = ctx.getTransform();
+      const px = Math.hypot(m.a, m.b);
+      // mirrored: the image's left edge is on the screen's right
+      const rim = o.light.rim && (mirror ? { left: o.light.rim.right, right: o.light.rim.left } : o.light.rim);
+      src = litImage(art, Math.max(1, Math.round(dw * px)), Math.max(1, Math.round(dh * px)), o.light.ambient, rim, px);
+      ctx.imageSmoothingEnabled = true;
+    }
+    ctx.drawImage(src, x - fx * s, y + (h - w) * 0.2 - fy * s, dw, dh);
   } else if (face) {
     // crops the square to the box's aspect ratio, without stretching
     const sw = w >= h ? face.sw : face.sw * (w / h);

@@ -33,57 +33,114 @@ function lightsX(stage: LoadedStage): number[] {
   return Array.from({ length: n }, (_, i) => Math.round(((i + 0.5) * w) / n));
 }
 
-/** how much the background's dominant color covers the image (0 = none, 1 = flat color) */
-const BG_TINT = 0.35;
+/** how strongly the background's light colors the fighters (0 = none, 1 = fully lit by that color) */
+const LIGHT_STRENGTH = 0.5;
+/** the background is measured in this many vertical strips (and rows, shrunk to 32×18) */
+const LIGHT_COLS = 32;
+const LIGHT_ROWS = 18;
+/** each strip's light is the average of its brightest pixels: this many */
+const LIGHT_BRIGHTEST = 4;
+/** each strip's color is averaged with this many neighbors on each side, so the light changes smoothly */
+const LIGHT_BLUR = 2;
 
 type RGB = [number, number, number];
-const tints = new WeakMap<object, RGB>();
+/** a stage's strip light colors, and where the picture was last drawn on screen (left edge and width) */
+interface StageLight {
+  cols: RGB[];
+  x: number;
+  w: number;
+}
+const lights = new WeakMap<LoadedStage, StageLight>();
 let probe: CanvasRenderingContext2D | null = null;
 
+const luma = (c: RGB) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+
 /**
- * The color that appears most in the image: shrinks to 32×18, groups similar colors and averages
- * the heaviest group (vivid colors weigh more than grays, to avoid a dull brown).
+ * The light color of each vertical strip of the image: shrinks it to 32×18, averages each column's
+ * brightest pixels (lamps and neon, not the wall), smooths across neighbors and raises the result to
+ * full brightness, so only its hue and saturation are left (a gray strip becomes white: no change).
  */
-function dominantColor(img: CanvasImageSource): RGB {
+function stripLights(img: CanvasImageSource): RGB[] {
   if (!probe) {
     const c = document.createElement('canvas');
-    c.width = 32;
-    c.height = 18;
+    c.width = LIGHT_COLS;
+    c.height = LIGHT_ROWS;
     probe = c.getContext('2d', { willReadFrequently: true })!;
   }
-  probe.drawImage(img, 0, 0, 32, 18);
-  const d = probe.getImageData(0, 0, 32, 18).data;
-  const groups = new Map<number, { w: number; r: number; g: number; b: number }>();
-  let best = { w: 0, r: 0, g: 0, b: 0 };
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i],
-      g = d[i + 1],
-      b = d[i + 2];
-    const max = Math.max(r, g, b);
-    const sat = max ? (max - Math.min(r, g, b)) / max : 0;
-    const w = 0.2 + sat * (max / 255);
-    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
-    const grp = groups.get(key) ?? { w: 0, r: 0, g: 0, b: 0 };
-    grp.w += w;
-    grp.r += r * w;
-    grp.g += g * w;
-    grp.b += b * w;
-    groups.set(key, grp);
-    if (grp.w > best.w) best = grp;
+  probe.drawImage(img, 0, 0, LIGHT_COLS, LIGHT_ROWS);
+  const d = probe.getImageData(0, 0, LIGHT_COLS, LIGHT_ROWS).data;
+  const raw: RGB[] = [];
+  for (let i = 0; i < LIGHT_COLS; i++) {
+    const column: RGB[] = [];
+    for (let j = 0; j < LIGHT_ROWS; j++) {
+      const n = (j * LIGHT_COLS + i) * 4;
+      column.push([d[n], d[n + 1], d[n + 2]]);
+    }
+    const top = column.sort((a, b) => luma(b) - luma(a)).slice(0, LIGHT_BRIGHTEST);
+    raw.push([0, 1, 2].map(c => top.reduce((sum, p) => sum + p[c], 0) / top.length) as RGB);
   }
-  return best.w ? [best.r / best.w, best.g / best.w, best.b / best.w] : [0, 0, 0];
+  return raw.map((_, i) => {
+    const acc: RGB = [0, 0, 0];
+    const from = Math.max(0, i - LIGHT_BLUR);
+    const to = Math.min(LIGHT_COLS - 1, i + LIGHT_BLUR);
+    for (let k = from; k <= to; k++) for (let c = 0; c < 3; c++) acc[c] += raw[k][c] / (to - from + 1);
+    const max = Math.max(...acc, 1);
+    return acc.map(v => (v * 255) / max) as RGB;
+  });
 }
 
-/** Covers the background with its own dominant color, measured only once (for a video, on the first frame). */
-function drawTint(ctx: Ctx, img: CanvasImageSource): void {
-  let t = tints.get(img);
-  if (!t) {
-    t = dominantColor(img);
-    tints.set(img, t);
-  }
-  const [r, g, b] = t.map(Math.round);
-  ctx.fillStyle = `rgba(${r},${g},${b},${BG_TINT})`;
-  ctx.fillRect(0, 0, W, H);
+/**
+ * Keeps where the background picture sits on screen this frame; its strip colors are measured
+ * only once, from the first picture drawn (for a video, its first frame).
+ */
+function noteLight(stage: LoadedStage, img: CanvasImageSource, x: number, w: number): void {
+  let l = lights.get(stage);
+  if (!l) lights.set(stage, (l = { cols: stripLights(img), x, w }));
+  l.x = x;
+  l.w = w;
+}
+
+/**
+ * The background's light right behind screen position x (CSS rgba; the alpha is how strong), to light
+ * a fighter standing there so it blends with the room; follows the camera. Undefined until the stage is drawn.
+ */
+export function stageLightAt(stage: LoadedStage, x: number, step = 1): string | undefined {
+  const c = lightColor(stage, x, step);
+  return c && `rgba(${c.join(',')},${LIGHT_STRENGTH})`;
+}
+
+/** how far to each side of the fighter the rim light's colors are read, in game pixels */
+const RIM_REACH = 60;
+
+/**
+ * Colors for the rim light on each side of a fighter at screen position x (opaque CSS rgb): the
+ * background's light a little to their left and right. Undefined until the stage is drawn.
+ */
+export function stageRimAt(stage: LoadedStage, x: number, step = 1): { left: string; right: string } | undefined {
+  const l = lightColor(stage, x - RIM_REACH, step);
+  const r = lightColor(stage, x + RIM_REACH, step);
+  return l && r ? { left: `rgb(${l.join(',')})`, right: `rgb(${r.join(',')})` } : undefined;
+}
+
+/** The background's light color at screen position x (opaque CSS rgb), e.g. for HUD edges. */
+export function stageGlowAt(stage: LoadedStage, x: number, step = 1): string | undefined {
+  const c = lightColor(stage, x, step);
+  return c && `rgb(${c.join(',')})`;
+}
+
+/**
+ * The light color at screen position x, blended between the two nearest strips. `step` rounds each
+ * channel to a multiple of it, so cached things lit by it (HUD portraits) aren't rebuilt for tiny changes.
+ */
+function lightColor(stage: LoadedStage, x: number, step = 1): RGB | undefined {
+  const l = lights.get(stage);
+  if (!l) return undefined;
+  const u = Math.min(LIGHT_COLS - 1, Math.max(0, ((x - l.x) / l.w) * LIGHT_COLS - 0.5));
+  const i = Math.min(LIGHT_COLS - 2, Math.floor(u));
+  const k = u - i;
+  return [0, 1, 2].map(c =>
+    Math.min(255, Math.round((l.cols[i][c] * (1 - k) + l.cols[i + 1][c] * k) / step) * step),
+  ) as RGB;
 }
 
 /**
@@ -114,13 +171,12 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
     ctx.imageSmoothingQuality = 'high';
     const x = -(w - W) * along;
     ctx.drawImage(src.img, x, H - h, w, h);
-    // background tinted with its own dominant color: more uniform and the fighters stand out
-    drawTint(ctx, src.img);
+    noteLight(stage, src.img, x, w);
     ctx.imageSmoothingEnabled = false;
   } else {
     const wallX = -(wallWidth(stage) - W) * along;
     ctx.drawImage(wallLayer(stage), wallX, 0, wallWidth(stage), H);
-    drawTint(ctx, wallLayer(stage));
+    noteLight(stage, wallLayer(stage), wallX, wallWidth(stage));
     ctx.drawImage(floorLayer(stage), -camX, 0, stage.width, H);
     ctx.save();
     ctx.translate(wallX, 0);
@@ -129,11 +185,11 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
     ctx.restore();
   }
   // darkens the top of the screen so the life bar shows up well
-  const g = ctx.createLinearGradient(0, 0, 0, 48);
+  const g = ctx.createLinearGradient(0, 0, 0, 54);
   g.addColorStop(0, 'rgba(0,0,0,0.5)');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, 48);
+  ctx.fillRect(0, 0, W, 54);
 }
 
 // ---------- static parts (drawn once per stage) ----------

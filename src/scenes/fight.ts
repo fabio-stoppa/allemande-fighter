@@ -17,7 +17,7 @@ import {
   textWidth,
   type SpecialFx,
 } from '../engine/render.ts';
-import { cameraFor, drawStage } from '../engine/stage.ts';
+import { cameraFor, drawStage, stageGlowAt, stageLightAt, stageRimAt } from '../engine/stage.ts';
 import { SLAB } from '../engine/fonts.ts';
 import { PALETTE } from '../engine/logo.ts';
 import {
@@ -107,6 +107,16 @@ const BAR_SKEW = 5;
 /** slant of the bars (sideways shift per pixel upward); the portrait uses the same */
 const SLOPE = BAR_SKEW / BAR_H;
 const PORTRAIT = 34;
+/** how far the top HUD (portraits, life bars, names, rounds, clock) sits below the screen edge */
+const HUD_DROP = 6;
+/**
+ * HUD lighting: the stage's light colors are rounded to multiples of this, so the lit portraits are
+ * rebuilt only when the light really changes (the camera pans). The edge light is overlaid like the
+ * sprites' rim light: its strength and line width (game px).
+ */
+const HUD_LIGHT_STEP = 16;
+const HUD_GLOW_ALPHA = 0.8;
+const HUD_GLOW_WIDTH = 1.5;
 const PORTRAIT_W = 46;
 const PORTRAIT_SKEW = PORTRAIT * SLOPE;
 /** how far the portrait frame drops so the head pokes out over the top */
@@ -936,6 +946,10 @@ export class FightScene implements Scene {
       flash: f.flash > 0 && f.flash % 4 < 2,
       // the glow behind the body is only for the projectile; the uppercut and spin have their own effects
       glow: f.state === 'special' && f.specialKind === 'projectile' ? specialColor(f) : undefined,
+      // the background's color right behind the fighter (on screen), so the light changes as they walk
+      ambient: stageLightAt(this.stage, f.x - Math.round(this.camX)),
+      // and the light from each side catching the edges of the body
+      rim: stageRimAt(this.stage, f.x - Math.round(this.camX)),
       pixelArt,
     });
     if (fx?.kind === 'rush') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt);
@@ -977,6 +991,7 @@ export class FightScene implements Scene {
       // shake of whoever got hit: portrait, bar, name and rounds (the special meter stays still)
       const shake = this.hudShake[i];
       ctx.save();
+      ctx.translate(0, HUD_DROP);
       if (shake > 0)
         ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * shake));
 
@@ -997,6 +1012,7 @@ export class FightScene implements Scene {
         popOut: PORTRAIT_POP,
         // same size as the frame, shifted PORTRAIT_SHIFT toward the screen center
         image: { x: X(6 + PORTRAIT_SHIFT, PORTRAIT_W), y: 6, w: PORTRAIT_W, h: PORTRAIT },
+        light: this.hudLight(X(6, PORTRAIT_W) + PORTRAIT_W / 2),
       });
 
       // life
@@ -1038,6 +1054,8 @@ export class FightScene implements Scene {
     const low = secs <= 10;
     const blink = low && this.t % 20 < 10;
     const cx = W / 2;
+    ctx.save();
+    ctx.translate(0, HUD_DROP);
     const shield = (inset: number) => {
       ctx.beginPath();
       ctx.moveTo(cx - 20 + inset, 4 + inset);
@@ -1083,6 +1101,8 @@ export class FightScene implements Scene {
     ctx.fillText(text, cx + 1.2, 19.5 + 1.6);
     ctx.fillStyle = low ? PALETTE.gold : PALETTE.cream;
     ctx.fillText(text, cx, 19.5);
+    ctx.restore();
+    this.edgeGlow(ctx, cx, () => shield(1.5));
     ctx.restore();
   }
 
@@ -1148,6 +1168,31 @@ export class FightScene implements Scene {
     ctx.strokeStyle = '#e5e5e5';
     ctx.lineWidth = 1;
     ctx.stroke();
+    // the stage's light catching the plate's edge
+    this.edgeGlow(ctx, x + BAR_W / 2, () => slantPath(ctx, x, y, BAR_W, BAR_H, skew));
+  }
+
+  /** Stage light for a HUD portrait centered at screen x (colors rounded, so the lit copy is reused). */
+  private hudLight(x: number): { ambient: string; rim?: { left: string; right: string } } | undefined {
+    const ambient = stageLightAt(this.stage, x, HUD_LIGHT_STEP);
+    return ambient ? { ambient, rim: stageRimAt(this.stage, x, HUD_LIGHT_STEP) } : undefined;
+  }
+
+  /**
+   * The stage's light (color at screen x) overlaid along the edge of the shape `path` traces, like the
+   * sprites' rim light: tints the bright parts under it and keeps their shading (does little on dark plates).
+   */
+  private edgeGlow(ctx: CanvasRenderingContext2D, x: number, path: () => void): void {
+    const color = stageGlowAt(this.stage, x, HUD_LIGHT_STEP);
+    if (!color) return;
+    ctx.save();
+    path();
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.globalAlpha = HUD_GLOW_ALPHA;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = HUD_GLOW_WIDTH;
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Special meter: fills slowly; when full, blinks "MAX" and glows. */
