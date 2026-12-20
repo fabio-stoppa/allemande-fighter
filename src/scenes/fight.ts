@@ -919,7 +919,8 @@ export class FightScene implements Scene {
         progress: g.progress,
         pixelArt,
         alpha: 0.42 * (1 - (k - 1) / GHOSTS),
-        filter: `brightness(1.4) drop-shadow(0 0 3px ${color})`,
+        brightness: 1.4,
+        halo: color,
       });
     }
   }

@@ -77,8 +77,74 @@ export interface SpriteOptions {
   flash?: boolean;
   /** glow behind the fighter (color), e.g. during the special */
   glow?: string;
-  /** canvas filter (e.g. the special-move ghosts) */
-  filter?: string;
+  /** brightens the colors (1 = unchanged), e.g. the special-move ghosts */
+  brightness?: number;
+  /** soft colored halo around the figure (color), e.g. the special-move ghosts */
+  halo?: string;
+}
+
+/** brightness of the hit flash and of the block pose */
+const FLASH_BRIGHTNESS = 1.8;
+const BLOCK_BRIGHTNESS = 1.25;
+/** halo blur, in screen-canvas pixels */
+const HALO_PX = 3;
+/** most tinted cells kept (each up to one sheet cell, ~0.6 MB); the least recently used go first */
+const CELL_CACHE_MAX = 64;
+const cellCache = new Map<string, TintedCell>();
+const imageIds = new WeakMap<object, number>();
+let nextImageId = 0;
+
+interface TintedCell {
+  c: HTMLCanvasElement;
+  /** cell pixels per sheet pixel (1 or less: shrunk to what the screen shows) */
+  r: number;
+  /** transparent border kept for the halo, in sheet pixels */
+  pad: number;
+}
+
+/**
+ * One sheet cell with brightness and/or halo already applied. A canvas filter on the screen canvas is
+ * slow (the browser filters a layer as big as the canvas, every frame), so each tinted frame
+ * is filtered once into a canvas of its own and reused.
+ * `s` is how many screen-canvas pixels one sheet pixel covers.
+ */
+function tintedCell(
+  img: CanvasImageSource & { width: number; height: number },
+  sx: number,
+  sy: number,
+  cw: number,
+  ch: number,
+  s: number,
+  brightness: number,
+  halo: string | undefined,
+): TintedCell {
+  const r = Math.min(1, Math.ceil(s * 8) / 8);
+  let id = imageIds.get(img);
+  if (id === undefined) imageIds.set(img, (id = nextImageId++));
+  const key = `${id}|${sx}|${sy}|${r}|${brightness}|${halo ?? ''}`;
+  let cell = cellCache.get(key);
+  if (cell) {
+    cellCache.delete(key); // move to the end: most recently used
+  } else {
+    // the halo radius is HALO_PX on screen; in cell pixels that's HALO_PX * r / s
+    const radius = halo ? (HALO_PX * r) / s : 0;
+    const padPx = Math.ceil(radius * 3);
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(cw * r) + padPx * 2;
+    c.height = Math.ceil(ch * r) + padPx * 2;
+    const g = c.getContext('2d')!;
+    const parts = [];
+    if (brightness !== 1) parts.push(`brightness(${brightness})`);
+    if (halo) parts.push(`drop-shadow(0 0 ${radius}px ${halo})`);
+    g.filter = parts.join(' ') || 'none';
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, sx, sy, cw, ch, padPx, padPx, cw * r, ch * r);
+    cell = { c, r, pad: padPx / r };
+    if (cellCache.size >= CELL_CACHE_MAX) cellCache.delete(cellCache.keys().next().value!);
+  }
+  cellCache.set(key, cell);
+  return cell;
 }
 
 /** Crouching pose without its own drawing: the standing pose at this fraction of the height. */
@@ -124,9 +190,8 @@ export function drawFighterSprite(
   if (o.glow) drawGlow(ctx, o.glow, f.height, t);
   ctx.scale(facing, 1);
   ctx.imageSmoothingEnabled = !(o.pixelArt ?? true);
-  if (o.filter) ctx.filter = o.filter;
-  else if (o.flash) ctx.filter = 'brightness(1.8)';
-  else if (pose === 'block') ctx.filter = 'brightness(1.25)';
+  const brightness = o.brightness ?? (o.flash ? FLASH_BRIGHTNESS : pose === 'block' ? BLOCK_BRIGHTNESS : 1);
+  const tinted = brightness !== 1 || !!o.halo;
 
   const picked = pickPose(pose, p => !!f.images[p]);
   const imagePick = { ...picked, img: f.images[picked.used] };
@@ -143,7 +208,15 @@ export function drawFighterSprite(
     const sy = Math.floor(frame / sheet.cols) * ch;
     const left = (-cw * k) / 2;
     const top = -(ch - sheet.feet) * k;
-    if (still && general === 'idle') {
+    if (tinted) {
+      // pre-filtered copy of this cell (no breathing: flash, block and ghosts are brief)
+      poseMotion(ctx, general, t, still, missing);
+      const m = ctx.getTransform();
+      const cell = tintedCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, brightness, o.halo);
+      pickSmoothing(ctx, k / cell.r, o.pixelArt ?? true);
+      const { c, pad } = cell;
+      ctx.drawImage(c, left - pad * k, top - pad * k, c.width * (k / cell.r), c.height * (k / cell.r));
+    } else if (still && general === 'idle') {
       // breathing: the torso rises 1 pixel and back, slowly; legs still and nothing stretched
       pickSmoothing(ctx, k, o.pixelArt ?? true);
       const lift = breathLift(t);
@@ -167,6 +240,8 @@ export function drawFighterSprite(
       ctx.drawImage(sheetImg, sx, sy, cw, ch, left, top, cw * k, ch * k);
     }
   } else if (imagePick.img) {
+    // loose images (no sheet): rare, so the plain canvas filter is fine here
+    if (tinted) ctx.filter = canvasFilter(brightness, o.halo);
     const { used, missing, squash, img } = imagePick;
     const ref = f.images.idle ?? img;
     const k = f.spriteHeight / ref.height;
@@ -175,11 +250,16 @@ export function drawFighterSprite(
     pickSmoothing(ctx, k, o.pixelArt ?? true);
     ctx.drawImage(img, (-img.width * k) / 2, -img.height * k, img.width * k, img.height * k);
   } else {
+    if (tinted) ctx.filter = canvasFilter(brightness, o.halo);
     const { used, squash } = pickPose(pose, p => PLACEHOLDER_POSES.includes(p));
     if (squash) ctx.scale(1, CROUCH_SQUASH);
     drawPlaceholder(ctx, f, used, t, progress);
   }
   ctx.restore();
+}
+
+function canvasFilter(brightness: number, halo: string | undefined): string {
+  return `brightness(${brightness})${halo ? ` drop-shadow(0 0 ${HALO_PX}px ${halo})` : ''}`;
 }
 
 export interface ShadowOptions {
