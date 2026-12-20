@@ -204,6 +204,8 @@ export class FightScene implements Scene {
   private victory = 0;
   /** side of the screen where the winner sits at the end of the fight (-1 left, 1 right); the banner goes to the other */
   private victorySide = 0;
+  /** screen half the end banner goes to (-1 left, 1 right): opposite to where the winner lands after the zoom */
+  private bannerSide = 0;
   /** copy of the screen for the wobble, and the static */
   private wobbleBuf: HTMLCanvasElement | null = null;
   private staticBuf: HTMLCanvasElement | null = null;
@@ -770,9 +772,11 @@ export class FightScene implements Scene {
    * End-of-fight zoom, centered on the winner: `f` is the winner's point on the unzoomed screen,
    * `a` where it ends up (near the middle, but without showing past the stage edges).
    */
-  private victoryZoom(cam: number): { k: number; z: number; fx: number; fy: number; ax: number; ay: number } | null {
+  private victoryZoom(
+    cam: number,
+    k = this.victory,
+  ): { k: number; z: number; fx: number; fy: number; ax: number; ay: number } | null {
     const w = this.match.matchWinner;
-    const k = this.victory;
     if (!w || k < 0.001) return null;
     const z = 1 + (VICTORY_ZOOM - 1) * k;
     const fx = w.x - cam;
@@ -1394,8 +1398,14 @@ export class FightScene implements Scene {
     const at = this.announcedT;
     const reveal = Math.min(1, at / 6);
     const cy = kind === 'end' ? H / 2 - 16 : H / 2 - 12;
-    // end of the fight: the banner goes to the half of the screen opposite the winner, so it isn't behind them
-    const cx = kind === 'end' ? W / 2 - this.victorySide * W * 0.24 : W / 2;
+    // end of the fight: the banner goes to the half of the screen opposite the winner, so it isn't behind them.
+    // Decided from where the zoom will leave the winner: next to a wall the zoom can't push them across
+    // the middle, so the side they were on relative to the loser isn't enough
+    if (kind === 'end' && !this.bannerSide) {
+      const end = this.victoryZoom(Math.round(this.camX), 1);
+      this.bannerSide = end && end.ax < W / 2 ? 1 : -1;
+    }
+    const cx = kind === 'end' ? W / 2 + this.bannerSide * W * 0.24 : W / 2;
     const room = kind === 'end' ? W / 2 - 24 : W - 40;
 
     const lineColor = kind === 'ko' ? '#ef4444' : '#facc15';
