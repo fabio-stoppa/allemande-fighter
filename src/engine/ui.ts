@@ -3,6 +3,7 @@ import { sheetFrame } from '../core/animation.ts';
 import { H, W } from '../core/config.ts';
 import type { LoadedFighter } from '../content/loader.ts';
 import { drawFighterSprite, drawText, textWidth, type TextFont } from './render.ts';
+import { keepPlaying, videoReady } from './video.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -487,6 +488,78 @@ export function drawBand(ctx: Ctx, y: number, h: number, o: { color?: string; al
   ctx.restore();
 }
 
+/**
+ * Vídeo de fundo dos menus, cobrindo a tela inteira, com um véu escuro por cima para o texto ler bem,
+ * e os efeitos: cor neon, partículas subindo, uma faixa de luz de tempos em tempos e as bordas escuras.
+ * Toca enquanto alguma tela o desenha; quando ninguém desenha por um instante (a luta), pausa sozinho.
+ * t: relógio em quadros, para os efeitos andarem.
+ */
+export function drawMenuVideo(ctx: Ctx, video: HTMLVideoElement | null, o: { alpha?: number; veil?: number; t?: number } = {}): void {
+  if (!video) return;
+  const { alpha = 1, veil = 0.5, t = 0 } = o;
+  keepPlaying(video);
+  if (!videoReady(video) || alpha <= 0) return;
+  const s = Math.max(W / video.videoWidth, H / video.videoHeight);
+  const w = video.videoWidth * s;
+  const h = video.videoHeight * s;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(video, (W - w) / 2, (H - h) / 2, w, h);
+  ctx.fillStyle = `rgba(7,4,10,${veil})`;
+  ctx.fillRect(0, 0, W, H);
+
+  // cor: rosa em cima, azul embaixo, misturados por cima da imagem
+  ctx.globalCompositeOperation = 'soft-light';
+  const tint = ctx.createLinearGradient(0, 0, 0, H);
+  tint.addColorStop(0, 'rgba(236,72,153,0.55)');
+  tint.addColorStop(1, 'rgba(56,189,248,0.45)');
+  ctx.fillStyle = tint;
+  ctx.fillRect(0, 0, W, H);
+
+  // luz somada: partículas que sobem devagar e uma faixa que atravessa a tela a cada ~7 s
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 36; i++) {
+    const speed = 0.12 + hash(i * 3.1) * 0.25;
+    const y = H + 10 - ((t * speed + hash(i * 7.7) * (H + 20)) % (H + 20));
+    const x = hash(i * 1.3) * W + Math.sin(t * 0.01 + i) * 8;
+    const r = 0.6 + hash(i * 5.9) * 1.2;
+    const twinkle = 0.5 + 0.5 * Math.sin(t * 0.05 + i * 2);
+    ctx.fillStyle = i % 3 === 0 ? `rgba(56,189,248,${0.5 * twinkle})` : `rgba(244,114,182,${0.5 * twinkle})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const sweep = (t % 420) / 140; // 0..1 passando; depois descansa
+  if (sweep < 1) {
+    const sx = -120 + sweep * (W + 240);
+    const band = ctx.createLinearGradient(sx - 60, 0, sx + 60, 0);
+    band.addColorStop(0, 'rgba(255,255,255,0)');
+    band.addColorStop(0.5, 'rgba(255,240,250,0.07)');
+    band.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = band;
+    ctx.setTransform(ctx.getTransform().skewXSelf(-20));
+    ctx.fillRect(sx - 60 + H * 0.18, 0, 120, H);
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // bordas escuras
+  const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.65)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+  // mais escuro embaixo, onde ficam as dicas de controle
+  const g = ctx.createLinearGradient(0, H - 80, 0, H);
+  g.addColorStop(0, 'rgba(7,4,10,0)');
+  g.addColorStop(1, 'rgba(7,4,10,0.7)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, H - 80, W, 80);
+  ctx.restore();
+}
+
 /** Listras diagonais finas que correm devagar (fundo dos menus). */
 export function drawSpeedLines(ctx: Ctx, t: number, color = 'rgba(255,255,255,0.035)', gap = 14): void {
   ctx.save();
@@ -503,25 +576,6 @@ export function drawSpeedLines(ctx: Ctx, t: number, color = 'rgba(255,255,255,0.
 }
 
 // ---------- caixas, botões e teclas ----------
-
-/** Botão de menu inclinado: amarelo com setinhas quando escolhido, escuro quando não. */
-export function drawButton(ctx: Ctx, label: string, x: number, y: number, w: number, h: number, selected: boolean, t = 0): void {
-  const left = x - w / 2;
-  const top = y - h / 2;
-  if (selected) {
-    const g = ctx.createLinearGradient(0, top, 0, top + h);
-    g.addColorStop(0, '#fde047');
-    g.addColorStop(1, '#f59e0b');
-    drawSlant(ctx, left, top, w, h, { skew: 6, fill: g, stroke: '#fff7d6', lineWidth: 1, drop: 3 });
-    // setinhas piscando dos dois lados
-    const nudge = Math.sin(t * 0.2) * 2;
-    drawText(ctx, '▶', left - 6 - nudge, y, { size: 7, color: '#facc15', font: 'body' });
-    drawText(ctx, '◀', left + w + 6 + nudge, y, { size: 7, color: '#facc15', font: 'body' });
-  } else {
-    drawSlant(ctx, left, top, w, h, { skew: 6, fill: 'rgba(15,15,20,0.9)', stroke: 'rgba(255,255,255,0.25)', drop: 3 });
-  }
-  drawText(ctx, label, x, y + 0.5, { size: 7, color: selected ? '#1c0a00' : '#d4d4d8', shadow: false });
-}
 
 /** Painel escuro, com a quina de cima à esquerda cortada e um título opcional numa aba. */
 export function drawPanel(ctx: Ctx, x: number, y: number, w: number, h: number, alpha = 0.85, title?: string): void {
@@ -566,4 +620,92 @@ export function drawKey(ctx: Ctx, label: string, x: number, y: number, font: Tex
   ctx.restore();
   drawText(ctx, label, x + w / 2, y - 0.5, { size, color: '#fafafa', shadow: false, font });
   return w;
+}
+
+// ---------- identidade dos menus (título, opções, pausa) ----------
+
+/** Título de menu: amarelo, com um filete curto embaixo. */
+export function drawMenuTitle(ctx: Ctx, text: string, y: number, size = 14): void {
+  drawText(ctx, text, W / 2, y, { size, color: '#facc15' });
+  const k = size / 14;
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(W / 2 - 16 * k, y + 13 * k, 32 * k, 1.5);
+}
+
+export interface MenuCardOptions {
+  w?: number;
+  h?: number;
+  /** etiqueta do jogador na carta escolhida (padrão 1P) */
+  tag?: string;
+  /** cor da moldura e da etiqueta (padrão vermelho do 1P) */
+  color?: string;
+  /** onde fica a etiqueta: em cima da carta (padrão) ou à esquerda (listas verticais) */
+  tagSide?: 'top' | 'left';
+}
+
+/**
+ * Item de menu no estilo das cartas da escolha de professores: carta inclinada escura; a escolhida
+ * fica acesa, com a moldura pulsando e a etiqueta do jogador flutuando.
+ */
+export function drawMenuCard(ctx: Ctx, label: string, cx: number, cy: number, selected: boolean, t: number, o: MenuCardOptions = {}): void {
+  const { w = 92, h = 20, tag = '1P', color = '#ef4444', tagSide = 'top' } = o;
+  const skew = 8;
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+  slantPath(ctx, x, y, w, h, skew);
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, selected ? 'rgba(70,24,34,0.95)' : 'rgba(40,40,58,0.9)');
+  g.addColorStop(1, 'rgba(10,10,18,0.95)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = selected ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  drawText(ctx, label, cx, cy + 0.5, { size: 7, color: selected ? '#fff' : '#a1a1aa', shadow: selected });
+  if (!selected) return;
+  const pulse = (Math.sin(t * 0.25) + 1) * 0.8;
+  ctx.save();
+  slantPath(ctx, x - 2 - pulse, y - 2 - pulse, w + 4 + pulse * 2, h + 4 + pulse * 2, skew);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+  const bob = Math.sin(t * 0.15);
+  const tx = tagSide === 'top' ? cx : x - 14 + bob;
+  const ty = tagSide === 'top' ? y - 8 + bob : cy;
+  drawSlant(ctx, tx - 12, ty - 5, 24, 10, { skew: 3, fill: color, drop: 1 });
+  drawText(ctx, tag, tx, ty, { size: 5, color: '#fff', shadow: false });
+}
+
+/** Inclinação dos quadros de menu, como o da tela de seleção. */
+export const FRAME_SKEW = 12;
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Quadro inclinado: sombra dura preta e fundo (os contornos vêm por cima, com drawFrameEdges). */
+export function drawFrameBack(ctx: Ctx, b: Box): void {
+  drawSlant(ctx, b.x + 5, b.y + 5, b.w, b.h, { skew: FRAME_SKEW, fill: '#000' });
+  drawSlant(ctx, b.x, b.y, b.w, b.h, { skew: FRAME_SKEW, fill: 'rgba(10,10,14,0.96)' });
+}
+
+/** Contornos do quadro: borda preta grossa por fora, filete claro por dentro e o topo amarelo. */
+export function drawFrameEdges(ctx: Ctx, b: Box): void {
+  ctx.save();
+  ctx.lineJoin = 'miter';
+  slantPath(ctx, b.x, b.y, b.w, b.h, FRAME_SKEW);
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  const k = FRAME_SKEW / b.h;
+  slantPath(ctx, b.x + 2.5 + 2.5 * k, b.y + 2.5, b.w - 5 - 5 * k, b.h - 5, FRAME_SKEW - 5 * k);
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+  drawSlant(ctx, b.x + FRAME_SKEW - 2 * k, b.y - 1, b.w - FRAME_SKEW, 2, { skew: 2 * k, fill: '#facc15' });
 }

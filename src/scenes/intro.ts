@@ -1,6 +1,6 @@
 // Abertura: "Escola de Música Allemande apresenta", depois o emblema se monta peça por peça —
 // pauta, clave de sol desenhada como uma caneta, círculo, louros, faixa — e o FIGHTER cai
-// com um tranco. Pronto, o emblema sobe um pouco, aparecem os controles e o menu JOGAR / OPÇÕES
+// com um tranco. Pronto, o emblema sobe um pouco e aparece o menu JOGAR / OPÇÕES
 // (← → escolhe, soco/START confirma). Durante a montagem, qualquer botão pula direto para o jogo.
 import { H, W } from '../core/config.ts';
 import { PUNCHES } from '../core/types.ts';
@@ -8,8 +8,8 @@ import { audioReady, playMusic } from '../engine/audio.ts';
 import { blip, crash, hit, riser, slash, stab, whoosh } from '../engine/sfx.ts';
 import { drawText } from '../engine/render.ts';
 import { drawEmblem, easeOut, PALETTE, type EmblemState } from '../engine/logo.ts';
-import { drawButton, drawSpeedLines } from '../engine/ui.ts';
-import { drawControlsPanel, drawSoundHint } from './help.ts';
+import { drawMenuCard, drawMenuVideo } from '../engine/ui.ts';
+import { drawSoundHint } from './help.ts';
 import type { Game, Scene, TitleItem } from './scene.ts';
 
 const MENU: { item: TitleItem; label: string }[] = [
@@ -32,13 +32,13 @@ const BADGE = at(170, 192); // o círculo abre (com clarão)
 const LAUREL = at(182, 236);
 const BANNER = at(206, 232);
 const SLAM = at(244, 256); // o FIGHTER cai
-/** A partir daqui o emblema está pronto: sobe um pouco, os controles aparecem e a abertura espera o START. */
+/** A partir daqui o emblema está pronto: sobe um pouco, o menu aparece e a abertura espera o START. */
 const READY = SLAM[1] + 40;
 const GLIDE = 30;
 
 /** Posição e escala do emblema: grande no meio enquanto se monta, e menor no alto quando espera o START. */
 const BIG = { x: W / 2, y: 112, scale: 0.78 };
-const REST = { x: W / 2, y: 76, scale: 0.6 };
+const REST = { x: W / 2, y: 94, scale: 0.68 };
 
 /** Notas (MIDI) das cinco linhas da pauta de clave de sol, uma oitava abaixo: mi, sol, si, ré, fá. */
 const STAFF_CHORDS = [52, 55, 59, 62, 65];
@@ -147,10 +147,11 @@ export class IntroScene implements Scene {
       ctx.translate((Math.random() - 0.5) * 8 * k, (Math.random() - 0.5) * 6 * k);
     }
 
-    // fundo: preto com um brilho vinho que cresce junto com o emblema
+    // fundo: preto; o vídeo da escola aparece junto com o emblema, com um brilho vinho por cima
     ctx.fillStyle = '#07040a';
     ctx.fillRect(-10, -10, W + 20, H + 20);
     const warm = phase(t, BADGE);
+    drawMenuVideo(ctx, this.game.content.menuVideo, { alpha: warm, veil: 0.55, t });
     if (warm > 0) {
       const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 260);
       g.addColorStop(0, `rgba(196,30,46,${0.38 * warm})`);
@@ -158,7 +159,6 @@ export class IntroScene implements Scene {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
     }
-    if (t >= SLAM[1]) drawSpeedLines(ctx, t, 'rgba(255,220,200,0.05)', 12);
 
     this.drawPresents(ctx, t);
     this.drawStaff(ctx, t);
@@ -191,15 +191,14 @@ export class IntroScene implements Scene {
       ctx.save();
       ctx.globalAlpha = shown;
       const sub = this.game.content.game.subtitle;
-      if (sub) drawText(ctx, sub.toUpperCase(), W / 2, 152, { size: 7, font: 'body', color: PALETTE.cream, shadow: false });
-      MENU.forEach((m, i) => drawButton(ctx, m.label, W / 2 + (i - (MENU.length - 1) / 2) * 110, 172, 84, 14, i === this.menu, t));
-      drawControlsPanel(ctx, 192, this.game.touch);
+      if (sub) drawText(ctx, sub.toUpperCase(), W / 2, 172, { size: 7, font: 'body', color: PALETTE.cream, shadow: false });
+      MENU.forEach((m, i) => drawMenuCard(ctx, m.label, W / 2 + (i - (MENU.length - 1) / 2) * 110, 222, i === this.menu, t));
       ctx.restore();
     } else if (this.soundRetry) {
       drawSoundHint(ctx, t, this.game.touch);
     } else if (t > 40 && t < SLAM[0]) {
       const blink = Math.floor(t / 30) % 2 === 0;
-      if (blink) drawText(ctx, this.game.touch ? 'toque para pular' : 'aperte start para pular', W - 8, H - 8, { size: 6, font: 'body', align: 'right', color: 'rgba(255,255,255,0.35)', shadow: false });
+      if (blink) drawText(ctx, this.game.touch ? 'toque para pular' : this.game.input.padCount ? 'aperte A ou START para pular' : 'aperte start para pular', W - 8, H - 8, { size: 6, font: 'body', align: 'right', color: 'rgba(255,255,255,0.35)', shadow: false });
     }
   }
 

@@ -2,10 +2,11 @@ import { FIGHTER_SCALE, H, W } from '../core/config.ts';
 import { IMPACT } from '../engine/fonts.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { playSfx } from '../engine/audio.ts';
-import { blip, confirmHit, crash, hit, slash, stab } from '../engine/sfx.ts';
+import { announce } from '../engine/announcer.ts';
+import { blip, confirmHit, crash, hit, menuFeedback, slash, stab } from '../engine/sfx.ts';
 import { drawFighterSprite, drawText, textWidth } from '../engine/render.ts';
 import { cameraRange, drawStage } from '../engine/stage.ts';
-import { drawArt, drawBand, drawShakenScene, drawSlant, drawSlantPortrait, slantPath } from '../engine/ui.ts';
+import { drawArt, drawBand, drawMenuTitle, drawShakenScene, drawSlant, drawSlantPortrait, slantPath } from '../engine/ui.ts';
 import type { LoadedStage } from '../content/loader.ts';
 import type { Game, Scene } from './scene.ts';
 
@@ -15,15 +16,37 @@ const GAP = 4;
 const COLS = 6;
 /** centro vertical da grade */
 const GRID_CY = 205;
-/** faixa de cenários: miniaturas 16:9, a escolhida cresce; centro vertical da faixa (no meio da tela) */
-const STAGE_CW = 64;
-const STAGE_CH = 36;
-const STAGE_GROW = 1.35;
-const STAGE_GAP = 8;
-const STAGE_STRIP_CY = 138;
-/** etiqueta CENÁRIO e nome do cenário, no rodapé */
-const STAGE_LABEL_Y = 214;
-const STAGE_TITLE_Y = 242;
+/** cover flow de cenários: capas 16:9; centro vertical das capas (no meio da tela) */
+const FLOW_CW = 160;
+const FLOW_CH = 90;
+const FLOW_CY = 124;
+/** distância da capa do centro até a primeira do lado, e entre as seguintes */
+const FLOW_SIDE = 128;
+const FLOW_STEP = 52;
+/** quanto as capas laterais vão para o fundo (ficam menores) e a distância da "câmera" */
+const FLOW_DEPTH = 90;
+const FLOW_EYE = 320;
+/** quanto cada fileira depois da primeira vai mais para o fundo (fração de FLOW_DEPTH) */
+const FLOW_FARTHER = 0.8;
+/** inclinação das capas, como as placas e retratos do resto da interface */
+const FLOW_SKEW = 14;
+/** espessura do contorno branco das capas */
+const FLOW_BORDER = 3;
+/** quantas capas aparecem de cada lado (a faixa é infinita: depois da última vem a primeira) */
+const FLOW_REACH = 3;
+/** nome do cenário, no rodapé */
+const STAGE_TITLE_Y = 212;
+const STAGE_TITLE_SIZE = 28;
+/** parágrafo com a história do cenário (lore do stage.json), embaixo do nome */
+const LORE_Y = 232;
+const LORE_W = 320;
+const LORE_SIZE = 7;
+const LORE_LEAD = 10;
+const LORE_LINES = 3;
+const RANDOM_LORE = 'Não sabe onde lutar? Deixe a roleta escolher o palco.';
+/** título da tela, no alto */
+const STAGE_HEAD_Y = 22;
+const STAGE_HEAD_SIZE = 10;
 /** roleta do aleatório: em que quadro para no sorteado e em que quadro começa a luta */
 const ROLL_LAND = 48;
 const ROLL_END = 80;
@@ -47,6 +70,10 @@ export class SelectScene implements Scene {
   private stageT = 99;
   /** posição suavizada do cursor na faixa de cenários (desliza entre as casas) */
   private stageCur = 0;
+  /** posição sem volta da faixa infinita (stageIndex é ela no módulo do número de casas) */
+  private stageGoal = 0;
+  /** lado da última troca de cenário (-1 esquerda, 1 direita): de onde chega a sombra da capa */
+  private stageDir = 1;
   /** cenário que o fundo está mostrando e há quantos quadros (para o "soco" de zoom ao trocar) */
   private lastShown = -1;
   private shownT = 99;
@@ -151,7 +178,15 @@ export class SelectScene implements Scene {
     this.locked[player] = true;
     this.lockT[player] = 0;
     const f = this.game.content.fighters[this.cursor[player]];
-    playSfx(f.audio, 'select', confirmHit);
+    if (f.nameVoice) {
+      // o locutor fala o nome do professor, com o eco de fliperama
+      confirmHit();
+      announce({ clip: f.nameVoice });
+    } else {
+      // o som pode ser o do professor (arquivo próprio): a vibração vem de qualquer jeito
+      menuFeedback('confirm');
+      playSfx(f.audio, 'select', confirmHit);
+    }
   }
 
   private updateStage(): void {
@@ -173,11 +208,15 @@ export class SelectScene implements Scene {
     }
 
     if (input.anyPressed('left')) {
+      this.stageGoal--;
+      this.stageDir = -1;
       this.stageIndex = (this.stageIndex - 1 + slots) % slots;
       this.stageT = 0;
       blip();
     }
     if (input.anyPressed('right')) {
+      this.stageGoal++;
+      this.stageDir = 1;
       this.stageIndex = (this.stageIndex + 1) % slots;
       this.stageT = 0;
       blip();
@@ -342,7 +381,8 @@ export class SelectScene implements Scene {
 
     if (this.game.mode === 'cpu' && !this.game.touch && !both && Math.floor(this.t / 24) % 2 === 0) {
       drawText(ctx, '2P: APERTE START', W / 2, 14, { size: 7, color: '#facc15' });
-      drawText(ctx, '(Backspace ou Enter do teclado numérico)', W / 2, 24, { size: 6, font: 'body', color: '#a1a1aa' });
+      const how = this.game.input.hasPad(1) ? '(START no 2º controle)' : '(Backspace ou Enter do teclado numérico)';
+      drawText(ctx, how, W / 2, 24, { size: 6, font: 'body', color: '#a1a1aa' });
     }
 
     this.drawGrid(ctx);
@@ -600,18 +640,23 @@ export class SelectScene implements Scene {
       ctx.fillRect(0, 0, W, H);
     }
 
-    this.drawMatchup(ctx);
+    drawMenuTitle(ctx, 'ESCOLHA O CENÁRIO', STAGE_HEAD_Y, STAGE_HEAD_SIZE);
 
-    // etiqueta + nome do cenário, entrando de lado a cada troca
+    // nome do cenário e um parágrafo com a história dele, entrando de lado a cada troca
     const enter = 1 - (1 - Math.min(1, this.stageT / 10)) ** 3;
-    const label = random && !landed ? 'SORTEIO' : 'CENÁRIO'; // a fonte de fliperama não tem Ó maiúsculo
-    const lw = textWidth(ctx, label, 6) + 14;
-    drawSlant(ctx, W / 2 - lw / 2, STAGE_LABEL_Y - 4.5, lw, 9, { skew: 3, fill: '#facc15' });
-    drawText(ctx, label, W / 2, STAGE_LABEL_Y + 0.5, { size: 6, color: '#111', shadow: false });
     const title = random && this.stageRoll < 0 ? '???' : stage.name.toUpperCase();
     ctx.save();
     ctx.globalAlpha = enter;
-    this.drawName(ctx, title, W / 2 + (1 - enter) * 14, STAGE_TITLE_Y, 'center', 0, 26);
+    this.drawName(ctx, title, W / 2 + (1 - enter) * 14, STAGE_TITLE_Y, 'center', 0, STAGE_TITLE_SIZE);
+    const lore = random && !landed ? RANDOM_LORE : stage.lore;
+    if (lore && !(random && this.stageRoll >= 0 && !landed)) {
+      // o texto chega um pouco depois do nome
+      const late = 1 - (1 - Math.max(0, Math.min(1, (this.stageT - 4) / 10))) ** 3;
+      ctx.globalAlpha = late;
+      wrapText(ctx, lore, LORE_W, LORE_SIZE).slice(0, LORE_LINES).forEach((line, n) => {
+        drawText(ctx, line, W / 2 - (1 - late) * 10, LORE_Y + n * LORE_LEAD, { size: LORE_SIZE, font: 'body', color: '#d6d3e0' });
+      });
+    }
     ctx.restore();
 
     this.drawStageStrip(ctx, shown);
@@ -669,40 +714,6 @@ export class SelectScene implements Scene {
     g.restore();
   }
 
-  /** No alto: quem vai lutar. Duas placas inclinadas que se encontram no meio, com retrato e o VS. */
-  private drawMatchup(ctx: CanvasRenderingContext2D): void {
-    const { fighters, game: info } = this.game.content;
-    const y = 8;
-    const h = 34;
-    const pw = 186;
-    const skew = 12;
-    const gap = 26; // espaço do VS no meio
-    for (const p of [0, 1] as const) {
-      const f = fighters[this.cursor[p]];
-      const left = p === 0;
-      const x = left ? W / 2 - gap - pw : W / 2 + gap;
-      const g = ctx.createLinearGradient(left ? x : x + pw, 0, left ? x + pw : x, 0);
-      g.addColorStop(0, 'rgba(0,0,0,0)');
-      g.addColorStop(0.35, 'rgba(8,6,14,0.85)');
-      g.addColorStop(1, p === 0 ? 'rgba(185,28,28,0.9)' : 'rgba(29,78,216,0.9)');
-      drawSlant(ctx, x, y, pw, h, { skew: left ? skew : -skew, fill: g });
-      // filete claro em cima, só na parte de dentro
-      const line = ctx.createLinearGradient(left ? x : x + pw, 0, left ? x + pw : x, 0);
-      line.addColorStop(0, 'rgba(0,0,0,0)');
-      line.addColorStop(1, COLORS[p]);
-      drawSlant(ctx, x, y, pw, 1.5, { skew: left ? skew * 1.5 / h : -skew * 1.5 / h, fill: line });
-      // retrato encostado no VS, olhando para o meio
-      const rw = 38;
-      const rx = left ? x + pw - rw - 4 : x + 4;
-      drawSlantPortrait(ctx, f, rx, y + 2, rw, h - 4, left ? 10 : -10, {
-        pixelArt: info.pixelArt, mirror: !left, border: 1, stroke: 'rgba(255,255,255,0.5)',
-      });
-      this.drawName(ctx, f.name.toUpperCase(), left ? rx - 8 : rx + rw + 12, y + h / 2 + 1, left ? 'right' : 'left', p, 20);
-    }
-    // VS no letreiro do logotipo (o mesmo do FIGHTER)
-    this.drawName(ctx, 'VS', W / 2, y + h / 2 + 1, 'center', 0, 30);
-  }
-
   /** Chiado de TV: riscos horizontais claros espalhados pela tela. */
   private drawStatic(ctx: CanvasRenderingContext2D, alpha: number): void {
     ctx.save();
@@ -719,119 +730,229 @@ export class SelectScene implements Scene {
   }
 
   /**
-   * Faixa de cenários no rodapé: só as casas que existem (cenários + aleatório), em linha.
-   * A escolhida cresce e acende; as outras ficam menores e apagadas. Uma barra dourada
-   * desliza por baixo até a escolhida.
+   * Cover flow de cenários: a capa escolhida fica de frente, no meio; as outras ficam de frente, menores, dos
+   * lados e mais ao fundo, umas sobre as outras.
+   * O cursor suavizado faz as capas deslizarem ao trocar.
    */
   private drawStageStrip(ctx: CanvasRenderingContext2D, shown: number | null): void {
     const { stages } = this.game.content;
     const n = stages.length;
     const count = n + 1;
-    this.stageCur += (this.stageIndex - this.stageCur) * 0.3;
-    if (Math.abs(this.stageIndex - this.stageCur) > count / 2) this.stageCur = this.stageIndex; // deu a volta
-    const skew = 6;
+    // a faixa não tem fim: o cursor anda sem dar a volta e cada posição mostra a casa do módulo
+    const goal = this.stageGoal;
+    this.stageCur += (goal - this.stageCur) * 0.22;
+    if (Math.abs(goal - this.stageCur) < 0.001) this.stageCur = goal;
+    const dev = ctx.getTransform().a;
 
-    // tamanho de cada casa conforme a distância até o cursor suavizado
-    const grow = (i: number): number => {
-      const d = Math.max(0, 1 - Math.abs(i - this.stageCur));
-      return d * d * (3 - 2 * d);
+    // efeitos da capa escolhida, como os do retrato na escolha de professores:
+    // ao trocar, ela dá um pulinho e a sombra dourada chega do lado de onde veio e assenta atrás;
+    // a sombra brilha pulsando, uma faixa de luz passa de tempos em tempos e a moldura pulsa.
+    // Confirmada (a roleta), tudo fica firme e aceso, com um clarão quando para no sorteado.
+    const locked = this.stageRoll >= 0;
+    const landed = this.stageRoll >= ROLL_LAND;
+    const settle = 1 - (1 - Math.min(1, this.stageT / 14)) ** 3;
+    const pulse = (Math.sin(this.t * 0.06) + 1) / 2;
+    const fx: FlowFx = {
+      hi: 1,
+      pop: 0.07 * (1 - Math.min(1, this.stageT / 10)) ** 3,
+      echo: this.stageDir * (5 + (1 - settle) * 22),
+      glow: locked ? 0.6 + (landed ? Math.max(0, 1 - this.stageT / 20) * 0.4 : 0) : 0.25 + pulse * 0.25,
+      frame: locked ? 0 : (Math.sin(this.t * 0.25) + 1) * 0.8,
+      sweep: landed ? Math.min(1, this.stageT / 18) : locked ? -1 : (this.t % 160) / 50,
+      flash: landed ? Math.max(0, 1 - this.stageT / 10) : 0,
     };
-    const sizes = Array.from({ length: count }, (_, i) => {
-      const k = 1 + (STAGE_GROW - 1) * grow(i);
-      return [STAGE_CW * k, STAGE_CH * k] as const;
-    });
-    const total = sizes.reduce((a, [w]) => a + w, 0) + STAGE_GAP * (count - 1);
-    let x = (W - total) / 2;
-    const rects = sizes.map(([w, h]) => {
-      const r = [x, STAGE_STRIP_CY - h / 2, w, h] as const;
-      x += w + STAGE_GAP;
-      return r;
-    });
 
-    // setas nas pontas
+    // de trás para a frente: as mais longe do cursor primeiro
+    const base = Math.round(this.stageCur);
+    const slots: number[] = [];
+    for (let j = base - FLOW_REACH; j <= base + FLOW_REACH; j++) slots.push(j);
+    slots.sort((a, b) => Math.abs(b - this.stageCur) - Math.abs(a - this.stageCur));
+    for (const j of slots) {
+      const d = j - this.stageCur;
+      if (Math.abs(d) > FLOW_REACH) continue;
+      const near = Math.min(1, Math.abs(d));
+      const ease = near * near * (3 - 2 * near);
+      // a do meio ganha os mesmos efeitos do retrato na escolha de professores
+      const hi = j === base ? 1 - ease : 0;
+      const face = this.flowFace(((j % count) + count) % count, dev, shown, ease, hi > 0 ? fx : null);
+      ctx.save();
+      // as da ponta aparecem e somem aos poucos
+      ctx.globalAlpha = Math.min(1, FLOW_REACH - Math.abs(d));
+      this.drawFlowCard(ctx, face, d, ease, hi > 0 ? { ...fx, hi } : null);
+      ctx.restore();
+    }
+
+    // setas nas laterais, por cima das capas
     const bob = Math.sin(this.t * 0.15) * 1.5;
-    const left = rects[0][0] - 12 - bob;
-    const right = rects[count - 1][0] + rects[count - 1][2] + 12 + bob;
     ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    for (const [ax, dir] of [[left, -1], [right, 1]] as const) {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur = 4 * dev;
+    for (const [ax, dir] of [[12 - bob, -1], [W - 12 + bob, 1]] as const) {
       ctx.beginPath();
-      ctx.moveTo(ax + dir * 4, STAGE_STRIP_CY);
-      ctx.lineTo(ax - dir * 2, STAGE_STRIP_CY - 5);
-      ctx.lineTo(ax - dir * 2, STAGE_STRIP_CY + 5);
+      ctx.moveTo(ax + dir * 4, FLOW_CY);
+      ctx.lineTo(ax - dir * 2, FLOW_CY - 6);
+      ctx.lineTo(ax - dir * 2, FLOW_CY + 6);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
 
-    for (let i = 0; i < count; i++) {
-      const [cx, cy, cw, ch] = rects[i];
-      const here = i === this.stageIndex;
-      const lit = grow(i);
-      // sombra
-      slantPath(ctx, cx + 2, cy + 2, cw, ch, skew);
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fill();
-
-      ctx.save();
-      slantPath(ctx, cx, cy, cw, ch, skew);
-      ctx.clip();
-      const thumb = (idx: number): void => {
-        const k = ch / H;
-        ctx.save();
-        ctx.translate(cx + (cw - W * k) / 2, cy);
-        ctx.scale(k, k);
-        drawStage(ctx, stages[idx], this.t);
-        ctx.restore();
-      };
-      if (i < n) {
-        thumb(i);
-      } else {
-        // aleatório: fundo escuro e, quando escolhido, o cenário da vez passando por trás
-        if (here && shown !== null) {
-          thumb(shown);
-          ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        } else {
-          const g = ctx.createLinearGradient(0, cy, 0, cy + ch);
-          g.addColorStop(0, '#2a1f3d');
-          g.addColorStop(1, '#0c0a14');
-          ctx.fillStyle = g;
-        }
-        ctx.fillRect(cx, cy, cw, ch);
-      }
-      // brilho de vidro em cima e véu nas apagadas
-      const gloss = ctx.createLinearGradient(0, cy, 0, cy + ch);
-      gloss.addColorStop(0, 'rgba(255,255,255,0.14)');
-      gloss.addColorStop(0.45, 'rgba(255,255,255,0)');
-      ctx.fillStyle = gloss;
-      ctx.fillRect(cx, cy, cw, ch);
-      if (lit < 1) {
-        ctx.fillStyle = `rgba(6,6,12,${0.55 * (1 - lit)})`;
-        ctx.fillRect(cx, cy, cw, ch);
-      }
-      ctx.restore();
-
-      if (i === n) this.drawName(ctx, '?', cx + cw / 2, cy + ch / 2 + 1, 'center', 0, ch * 0.62);
-      slantPath(ctx, cx + 0.5, cy + 0.5, cw - 1, ch - 1, skew);
-      ctx.strokeStyle = `rgba(255,255,255,${0.15 + 0.6 * lit})`;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-
-    // barra dourada que desliza por baixo da escolhida (com brilho)
-    const a = Math.floor(this.stageCur);
-    const b = Math.min(count - 1, a + 1);
-    const f = this.stageCur - a;
-    const lerp = (u: number, v: number): number => u + (v - u) * f;
-    const bx = lerp(rects[a][0], rects[b][0]);
-    const bw = lerp(rects[a][2], rects[b][2]);
-    const by = STAGE_STRIP_CY + (STAGE_CH * STAGE_GROW) / 2 + 4;
-    const settled = this.stageRoll >= 0 ? 1 : 0.75 + (Math.sin(this.t * 0.2) + 1) * 0.125;
-    ctx.save();
-    ctx.shadowColor = '#facc15';
-    ctx.shadowBlur = 8 * ctx.getTransform().a;
-    ctx.globalAlpha = settled;
-    drawSlant(ctx, bx - 2, by, bw, 2.5, { skew: 2, fill: '#facc15' });
-    ctx.restore();
   }
+
+  /** telas das capas, reaproveitadas de quadro em quadro */
+  private faces: HTMLCanvasElement[] = [];
+
+  /** Desenha a capa `i` (cenário ou aleatório) numa tela à parte. */
+  private flowFace(i: number, dev: number, shown: number | null, dim: number, fx: FlowFx | null): HTMLCanvasElement {
+    const { stages } = this.game.content;
+    const n = stages.length;
+    const pw = Math.ceil(FLOW_CW * dev);
+    const ph = Math.ceil(FLOW_CH * dev);
+    const face = (this.faces[i] ??= document.createElement('canvas'));
+    if (face.width !== pw || face.height !== ph) {
+      face.width = pw;
+      face.height = ph;
+    }
+    const g = face.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, pw, ph);
+    g.setTransform(dev, 0, 0, dev, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.save();
+    slantPath(g, 0, 0, FLOW_CW, FLOW_CH, FLOW_SKEW);
+    g.clip();
+    const thumb = (idx: number): void => {
+      const k = FLOW_CH / H;
+      g.save();
+      g.translate((FLOW_CW - W * k) / 2, 0);
+      g.scale(k, k);
+      drawStage(g, stages[idx], this.t);
+      g.restore();
+    };
+    if (i < n) {
+      thumb(i);
+    } else {
+      // aleatório: fundo escuro e, quando escolhido, o cenário da vez passando por trás
+      if (i === this.stageIndex && shown !== null) {
+        thumb(shown);
+        g.fillStyle = 'rgba(0,0,0,0.6)';
+      } else {
+        const bg = g.createLinearGradient(0, 0, 0, FLOW_CH);
+        bg.addColorStop(0, '#2a1f3d');
+        bg.addColorStop(1, '#0c0a14');
+        g.fillStyle = bg;
+      }
+      g.fillRect(0, 0, FLOW_CW, FLOW_CH);
+      this.drawName(g, '?', FLOW_CW / 2, FLOW_CH / 2 + 1, 'center', 0, FLOW_CH * 0.62);
+    }
+    // brilho de vidro em cima e véu nas que estão de lado
+    const gloss = g.createLinearGradient(0, 0, 0, FLOW_CH);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.16)');
+    gloss.addColorStop(0.45, 'rgba(255,255,255,0)');
+    g.fillStyle = gloss;
+    g.fillRect(0, 0, FLOW_CW, FLOW_CH);
+    if (fx && fx.sweep >= 0 && fx.sweep <= 1) {
+      // faixa de luz na diagonal, atravessando a capa
+      const sx = -FLOW_CW * 0.4 + fx.sweep * FLOW_CW * 1.8;
+      const band = g.createLinearGradient(sx - 26, 0, sx + 26, FLOW_CH);
+      band.addColorStop(0, 'rgba(255,255,255,0)');
+      band.addColorStop(0.5, 'rgba(255,255,255,0.4)');
+      band.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = band;
+      g.fillRect(0, 0, FLOW_CW, FLOW_CH);
+    }
+    if (fx && fx.flash > 0) {
+      g.fillStyle = `rgba(255,255,255,${fx.flash * 0.8})`;
+      g.fillRect(0, 0, FLOW_CW, FLOW_CH);
+    }
+    if (dim > 0) {
+      g.fillStyle = `rgba(6,6,12,${0.55 * dim})`;
+      g.fillRect(0, 0, FLOW_CW, FLOW_CH);
+    }
+    g.restore();
+    g.strokeStyle = `rgba(255,255,255,${0.75 - 0.55 * dim})`;
+    g.lineWidth = FLOW_BORDER;
+    const inset = FLOW_BORDER / 2;
+    slantPath(g, inset, inset, FLOW_CW - FLOW_BORDER, FLOW_CH - FLOW_BORDER, FLOW_SKEW - inset);
+    g.stroke();
+    return face;
+  }
+
+  /**
+   * Uma capa a `d` posições do cursor: desliza para o lado e vai para o fundo (fica menor),
+   * sempre de frente, sem girar.
+   */
+  private drawFlowCard(ctx: CanvasRenderingContext2D, face: HTMLCanvasElement, d: number, ease: number, fx: FlowFx | null): void {
+    const side = Math.sign(d);
+    const off = Math.abs(d) <= 1 ? d * FLOW_SIDE : side * (FLOW_SIDE + (Math.abs(d) - 1) * FLOW_STEP);
+    // cada fileira para fora vai mais para o fundo, então fica menor que a de dentro
+    const depth = FLOW_DEPTH * (ease + Math.max(0, Math.abs(d) - 1) * FLOW_FARTHER);
+    const s = (FLOW_EYE / (FLOW_EYE + depth)) * (1 + (fx ? fx.pop * fx.hi : 0));
+    const cw = FLOW_CW * s;
+    const ch = FLOW_CH * s;
+    const x = W / 2 + off - cw / 2;
+    const y = FLOW_CY - ch / 2;
+    if (fx) {
+      // sombra preta atrás e um pouco abaixo, deslocada para o lado de onde a capa veio
+      ctx.save();
+      ctx.globalAlpha *= 0.8 * fx.hi;
+      ctx.shadowColor = '#000';
+      ctx.shadowBlur = 14 * fx.glow * ctx.getTransform().a;
+      ctx.fillStyle = '#000';
+      slantPath(ctx, x + fx.echo, y + 4, cw, ch, FLOW_SKEW * s);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(face, x, y, cw, ch);
+    ctx.restore();
+    if (fx) {
+      // moldura que pulsa em volta (firme quando confirmada)
+      const pad = 2 + fx.frame;
+      ctx.save();
+      ctx.globalAlpha *= fx.hi;
+      slantPath(ctx, x - pad, y - pad, cw + pad * 2, ch + pad * 2, FLOW_SKEW * s);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+/** Efeitos da capa escolhida no cover flow de cenários. */
+interface FlowFx {
+  /** 0..1, quanto a capa está no meio (os efeitos somem enquanto ela sai) */
+  hi: number;
+  /** quanto a capa cresce no pulinho da troca */
+  pop: number;
+  /** deslocamento da sombra preta (com sinal: o lado de onde a capa veio) */
+  echo: number;
+  /** 0..1, brilho da sombra */
+  glow: number;
+  /** quanto a moldura se abre no pulso */
+  frame: number;
+  /** 0..1, posição da faixa de luz; fora disso, sem faixa */
+  sweep: number;
+  /** 0..1, clarão branco por cima */
+  flash: number;
+}
+
+/** Quebra o texto em linhas de até `maxW` pixels de jogo, na fonte de texto miúdo. */
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxW: number, size: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && textWidth(ctx, next, size, 'body') > maxW) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
 }

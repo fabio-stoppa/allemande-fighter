@@ -1,19 +1,26 @@
-// Tela de OPÇÕES (aberta pela tela de título): filtro de TV, gráficos 16 bits ou HD e volumes.
+// Tela de OPÇÕES (aberta pela tela de título): filtro de TV, gráficos 16 bits ou HD, volumes e os controles.
 // ↑ ↓ escolhe a linha, ← → muda o valor, soco/START confirma, chute volta.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { drawText } from '../engine/render.ts';
 import { settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
 import { blip, confirmHit, punch } from '../engine/sfx.ts';
-import { drawButton, drawPanel, drawSlant, drawSpeedLines } from '../engine/ui.ts';
+import { CONTROLS_PANEL_H, controlsKind, drawControlsPanel } from './help.ts';
+import { drawFrameBack, drawFrameEdges, drawMenuTitle, drawMenuVideo, drawShakenScene, drawSlant, FRAME_SKEW as SKEW, slantPath } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-type Row = 'crt' | 'pixels' | 'music' | 'sfx' | 'back';
-const ROWS: Row[] = ['crt', 'pixels', 'music', 'sfx', 'back'];
-const LABELS: Record<Row, string> = { crt: 'FILTRO DE TV', pixels: 'GRÁFICOS', music: 'MÚSICA', sfx: 'EFEITOS', back: 'VOLTAR' };
+type Row = 'crt' | 'pixels' | 'music' | 'sfx' | 'controls' | 'back';
+const ROWS: Row[] = ['crt', 'pixels', 'music', 'sfx', 'controls', 'back'];
+const LABELS: Record<Row, string> = { crt: 'FILTRO DE TV', pixels: 'GRÁFICOS', music: 'MÚSICA', sfx: 'EFEITOS', controls: 'CONTROLES', back: 'VOLTAR' };
 
-const PANEL = { x: 90, y: 64, w: W - 180, h: 166 };
-const ROW_Y = (i: number) => PANEL.y + 22 + i * 28;
+const PANEL = { x: W / 2 - 150, y: 72, w: 300, h: 150 };
+const PITCH = 22;
+/** VOLTAR fica separado das opções por um filete */
+const ROW_Y = (i: number) => PANEL.y + 17 + i * PITCH + (ROWS[i] === 'back' ? 8 : 0);
+/** coluna dos valores: mesma largura e borda direita para todas as linhas */
+const VALUE_W = 104;
+const VALUE_RIGHT = PANEL.x + PANEL.w - 22;
+const LABEL_X = PANEL.x + 24;
 /** segura ← → para o volume andar sozinho: espera REPEAT_DELAY quadros, depois um passo a cada REPEAT_EVERY */
 const REPEAT_DELAY = 18;
 const REPEAT_EVERY = 5;
@@ -31,6 +38,10 @@ export class OptionsScene implements Scene {
   private t = 0;
   private row = 0;
   private held = 0;
+  /** posição da faixa de destaque, que desliza até a linha escolhida */
+  private hy = ROW_Y(0);
+  /** aberto o quadro dos controles (a linha CONTROLES); qualquer botão fecha */
+  private showControls = false;
 
   constructor(game: Game, o: OptionsOptions = {}) {
     this.game = game;
@@ -40,6 +51,13 @@ export class OptionsScene implements Scene {
   update(): void {
     this.t++;
     const input = this.game.input;
+    if (this.showControls) {
+      if (input.anyPressed(...KICKS, ...PUNCHES, 'start')) {
+        this.showControls = false;
+        blip();
+      }
+      return;
+    }
     if (input.anyPressed(...KICKS)) return this.leave();
     if (input.anyPressed('up')) this.move(-1);
     if (input.anyPressed('down')) this.move(1);
@@ -53,6 +71,7 @@ export class OptionsScene implements Scene {
 
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
+      if (row === 'controls') return this.openControls();
       if (row === 'crt' || row === 'pixels') this.change(row, 1);
     }
   }
@@ -62,8 +81,15 @@ export class OptionsScene implements Scene {
     blip();
   }
 
+  private openControls(): void {
+    this.showControls = true;
+    confirmHit(0.3);
+  }
+
   private change(row: Row, d: number): void {
-    if (row === 'crt' || row === 'pixels') {
+    if (row === 'controls') {
+      if (d > 0) this.openControls();
+    } else if (row === 'crt' || row === 'pixels') {
       updateSettings({ [row]: !settings[row] });
       blip();
     } else if (row === 'music' || row === 'sfx') {
@@ -84,75 +110,140 @@ export class OptionsScene implements Scene {
 
   draw(ctx: CanvasRenderingContext2D): void {
     if (!this.o.overlay) this.drawBackground(ctx);
+    // o quadro treme como imagem de TV de tubo, igual às artes dos professores (o fundo fica firme)
+    drawShakenScene(ctx, this.t, 0, g => this.drawUI(g));
+  }
 
-    drawText(ctx, 'OPÇÕES', W / 2, 40, { size: 16, color: '#facc15' });
-    drawPanel(ctx, PANEL.x, PANEL.y, PANEL.w, PANEL.h, 0.85);
+  private drawUI(ctx: CanvasRenderingContext2D): void {
+    if (this.showControls) return this.drawControls(ctx);
+
+    // título com um filete amarelo curto embaixo
+    drawMenuTitle(ctx, 'OPÇÕES', PANEL.y - 30);
+
+    drawFrameBack(ctx, PANEL);
+    // destaque e filetes ficam dentro do quadro
+    ctx.save();
+    slantPath(ctx, PANEL.x + 1, PANEL.y + 1, PANEL.w - 2, PANEL.h - 2, SKEW);
+    ctx.clip();
+
+    // faixa de destaque: desliza até a linha escolhida, com um filete amarelo na frente
+    const target = ROW_Y(this.row);
+    this.hy += (target - this.hy) * 0.35;
+    if (Math.abs(target - this.hy) < 0.2) this.hy = target;
+    const hx = PANEL.x;
+    const hw = PANEL.w;
+    const g = ctx.createLinearGradient(hx, 0, hx + hw, 0);
+    g.addColorStop(0, 'rgba(250,204,21,0.18)');
+    g.addColorStop(1, 'rgba(250,204,21,0.02)');
+    ctx.fillStyle = g;
+    ctx.fillRect(hx, this.hy - 9, hw, 18);
+    // filete amarelo na frente, acompanhando a borda inclinada
+    const edge = PANEL.x + 1 + ((PANEL.y + PANEL.h - this.hy) * SKEW) / PANEL.h;
+    drawSlant(ctx, edge - (9 * SKEW) / PANEL.h, this.hy - 9, 2.5, 18, { skew: (18 * SKEW) / PANEL.h, fill: '#facc15' });
+
+    // filetes entre as linhas
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let i = 1; i < ROWS.length - 1; i++) ctx.fillRect(PANEL.x, ROW_Y(i) - PITCH / 2, PANEL.w, 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(PANEL.x, ROW_Y(ROWS.length - 1) - 13, PANEL.w, 1);
+    ctx.restore();
+
+    drawFrameEdges(ctx, PANEL);
 
     ROWS.forEach((row, i) => {
       const y = ROW_Y(i);
       const selected = i === this.row;
+      const color = selected ? '#facc15' : '#a1a1aa';
       if (row === 'back') {
-        drawButton(ctx, LABELS[row], W / 2, y + 4, 90, 14, selected, this.t);
+        drawText(ctx, LABELS[row], W / 2, y, { size: 7, color, shadow: false });
         return;
       }
-      const left = PANEL.x + 22;
-      if (selected) {
-        ctx.fillStyle = 'rgba(250,204,21,0.1)';
-        ctx.fillRect(PANEL.x + 8, y - 10, PANEL.w - 16, 20);
-        drawText(ctx, '▶', left - 8 + Math.sin(this.t * 0.2) * 1.5, y, { size: 7, color: '#facc15', font: 'body' });
-      }
-      drawText(ctx, LABELS[row], left, y, { size: 7, align: 'left', color: selected ? '#facc15' : '#d4d4d8', shadow: false });
-      const right = PANEL.x + PANEL.w - 22;
-      if (row === 'crt') this.drawToggle(ctx, right, y, settings.crt, selected);
-      else if (row === 'pixels') this.drawToggle(ctx, right, y, settings.pixels, selected, '16-BIT', 'HD');
-      else this.drawVolume(ctx, right, y, settings[row], selected);
+      drawText(ctx, LABELS[row], LABEL_X + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
+      if (row === 'crt') this.drawSegments(ctx, y, ['NÃO', 'SIM'], settings.crt ? 1 : 0, selected);
+      else if (row === 'pixels') this.drawSegments(ctx, y, ['16-BIT', 'HD'], settings.pixels ? 0 : 1, selected);
+      else if (row === 'controls') this.drawOpen(ctx, y, selected);
+      else this.drawVolume(ctx, y, settings[row], selected);
     });
 
-    const help = this.game.touch
-      ? '▲ ▼ escolhe · ◀ ▶ muda · chute volta'
-      : '↑ ↓ escolhe · ← → muda · soco confirma · chute volta';
+    const help = {
+      touch: '▲ ▼ escolhe · ◀ ▶ muda · chute volta',
+      pad: '↑ ↓ escolhe · ← → muda · A confirma · B volta',
+      keys: '↑ ↓ escolhe · ← → muda · soco confirma · chute volta',
+    }[controlsKind(this.game)];
     drawText(ctx, help, W / 2, H - 22, { size: 6, font: 'body', color: '#71717a', shadow: false });
   }
 
+  /** O quadro dos controles (o mesmo que ficava na tela de título), no lugar da lista. */
+  private drawControls(ctx: CanvasRenderingContext2D): void {
+    const top = (H - CONTROLS_PANEL_H) / 2 + 4;
+    drawMenuTitle(ctx, 'CONTROLES', top - 32);
+    const box = { x: 32, y: top - 4, w: W - 64, h: CONTROLS_PANEL_H + 4 };
+    drawFrameBack(ctx, box);
+    drawFrameEdges(ctx, box);
+    drawControlsPanel(ctx, top, controlsKind(this.game), false);
+    drawText(ctx, this.game.input.padCount ? 'A ou B volta' : 'soco ou chute volta', W / 2, H - 22, { size: 6, font: 'body', color: '#71717a', shadow: false });
+  }
+
+  /** Botão "VER" na coluna dos valores (abre uma tela por cima). */
+  private drawOpen(ctx: CanvasRenderingContext2D, y: number, selected: boolean): void {
+    const h = 12;
+    const x0 = VALUE_RIGHT - VALUE_W;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x0 + 2, y - h / 2 + 2, VALUE_W, h);
+    ctx.fillStyle = selected ? '#facc15' : '#18181b';
+    ctx.fillRect(x0, y - h / 2, VALUE_W, h);
+    ctx.strokeStyle = selected ? '#facc15' : 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x0 + 0.5, y - h / 2 + 0.5, VALUE_W - 1, h - 1);
+    drawText(ctx, 'VER', x0 + VALUE_W / 2, y + 0.5, { size: 6, color: selected ? '#111' : '#a1a1aa', shadow: false });
+  }
+
+  /** Fundo: o vídeo da escola em loop, escurecido (sem vídeo, só o preto). */
   private drawBackground(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#07040a';
     ctx.fillRect(0, 0, W, H);
-    const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 260);
-    g.addColorStop(0, 'rgba(196,30,46,0.22)');
-    g.addColorStop(1, 'rgba(196,30,46,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-    drawSpeedLines(ctx, this.t, 'rgba(255,220,200,0.04)', 12);
+    drawMenuVideo(ctx, this.game.content.menuVideo, { veil: 0.6, t: this.t });
   }
 
-  /** LIGADO / DESLIGADO (ou outros dois nomes), alinhado pela direita em `right`. */
-  private drawToggle(ctx: CanvasRenderingContext2D, right: number, y: number, on: boolean, selected: boolean, yes = 'LIGADO', no = 'DESLIGADO'): void {
-    const w = 64;
-    drawSlant(ctx, right - w, y - 6, w, 12, { skew: 4, fill: on ? '#16a34a' : '#3f3f46', stroke: selected ? '#fff7d6' : undefined, lineWidth: 1 });
-    drawText(ctx, on ? yes : no, right - w / 2, y + 0.5, { size: 6, color: '#fff', shadow: false });
-    if (selected) this.drawArrows(ctx, right - w, right, y);
+  /** Seletor de duas (ou mais) opções lado a lado na coluna dos valores; a ativa fica acesa. */
+  private drawSegments(ctx: CanvasRenderingContext2D, y: number, labels: string[], active: number, selected: boolean): void {
+    const h = 12;
+    const x0 = VALUE_RIGHT - VALUE_W;
+    const sw = VALUE_W / labels.length;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x0 + 2, y - h / 2 + 2, VALUE_W, h);
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(x0, y - h / 2, VALUE_W, h);
+    ctx.strokeStyle = selected ? 'rgba(250,204,21,0.6)' : 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x0 + 0.5, y - h / 2 + 0.5, VALUE_W - 1, h - 1);
+    labels.forEach((label, i) => {
+      const on = i === active;
+      const sx = x0 + i * sw;
+      if (on) {
+        ctx.fillStyle = selected ? '#facc15' : '#e4e4e7';
+        ctx.fillRect(sx + 1, y - h / 2 + 1, sw - 2, h - 2);
+      }
+      drawText(ctx, label, sx + sw / 2, y + 0.5, { size: 6, color: on ? '#111' : '#71717a', shadow: false });
+    });
   }
 
-  /** Barra de volume com VOLUME_STEPS blocos, alinhada pela direita em `right`. */
-  private drawVolume(ctx: CanvasRenderingContext2D, right: number, y: number, value: number, selected: boolean): void {
-    const bw = 5;
-    const gap = 2;
-    const total = VOLUME_STEPS * (bw + gap) - gap;
-    const numW = 30;
-    const x0 = right - numW - total;
+  /** Medidor de volume com VOLUME_STEPS blocos e o número à direita, na coluna dos valores. */
+  private drawVolume(ctx: CanvasRenderingContext2D, y: number, value: number, selected: boolean): void {
+    const numW = 26;
+    const gap = 1.5;
+    const total = VALUE_W - numW;
+    const bw = (total - gap * (VOLUME_STEPS - 1)) / VOLUME_STEPS;
+    const x0 = VALUE_RIGHT - VALUE_W;
+    const h = 8;
+    ctx.fillStyle = '#000';
+    for (let i = 0; i < VOLUME_STEPS; i++) ctx.fillRect(x0 + i * (bw + gap) + 1.5, y - h / 2 + 1.5, bw, h);
     for (let i = 0; i < VOLUME_STEPS; i++) {
-      const on = i < value;
-      const h = 4 + i * 0.6; // cresce para a direita, como um medidor
-      ctx.fillStyle = on ? (selected ? '#facc15' : '#e5e5e5') : 'rgba(255,255,255,0.12)';
-      ctx.fillRect(x0 + i * (bw + gap), y + 5 - h, bw, h);
+      ctx.fillStyle = i < value ? (selected ? '#facc15' : '#e4e4e7') : 'rgba(255,255,255,0.08)';
+      ctx.fillRect(x0 + i * (bw + gap), y - h / 2, bw, h);
     }
-    drawText(ctx, value === 0 ? 'MUDO' : String(value), right, y + 0.5, { size: 6, align: 'right', color: value === 0 ? '#f87171' : '#fff', shadow: false });
-    if (selected) this.drawArrows(ctx, x0, right, y);
-  }
-
-  private drawArrows(ctx: CanvasRenderingContext2D, from: number, to: number, y: number): void {
-    const nudge = Math.sin(this.t * 0.2) * 1.5;
-    drawText(ctx, '◀', from - 8 - nudge, y, { size: 6, color: '#facc15', font: 'body' });
-    drawText(ctx, '▶', to + 8 + nudge, y, { size: 6, color: '#facc15', font: 'body' });
+    drawText(ctx, value === 0 ? 'MUDO' : String(value), VALUE_RIGHT, y + 0.5, {
+      size: 6, align: 'right', color: value === 0 ? '#f87171' : selected ? '#facc15' : '#e4e4e7', shadow: false,
+    });
   }
 }
