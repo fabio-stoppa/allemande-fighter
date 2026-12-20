@@ -267,6 +267,17 @@ export const MAX = {
   rush: { hits: 2, damage: 1.3, length: 1.4 },
 } as const;
 
+/** Without "eyes" in fighter.json, the eye band is this slice of the hudFace square (top, height). */
+export const EYES_BAND = { top: 0.12, h: 0.3 } as const;
+
+/** Where the eyes are in art.png, for the MAX special's cut-in (null: no way to know). */
+export function eyesRect(def: FighterData): { x: number; y: number; w: number; h: number } | null {
+  if (def.eyes) return def.eyes;
+  const f = def.hudFace;
+  if (!f) return null;
+  return { x: f.x, y: Math.round(f.y + f.size * EYES_BAND.top), w: f.size, h: Math.round(f.size * EYES_BAND.h) };
+}
+
 /** Light (-1) or heavy (+1) version of a medium attack. */
 export function deriveAttack(m: AttackData, dir: -1 | 1): AttackData {
   if (dir < 0) {

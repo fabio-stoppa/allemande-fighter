@@ -1,6 +1,6 @@
 import { CpuControls } from '../core/ai.ts';
 import { KICKS, PUNCHES, type Pose } from '../core/types.ts';
-import { H, MAX, METER, W } from '../core/config.ts';
+import { eyesRect, H, MAX, METER, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
 import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/match.ts';
 import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
@@ -156,6 +156,10 @@ const DIM_ALPHA = 0.5;
 const SUPER_DIM_ALPHA = 0.72;
 /** Frames the MAX special's name stays on screen (the freeze, and a bit more). */
 const SUPER_BANNER = MAX.freeze + 36;
+/** Eye cut-in of a MAX special: the band across the screen (top, height) and how long it stays. */
+const CUT_IN_Y = 58;
+const CUT_IN_H = 60;
+const CUT_IN_LIFE = MAX.freeze + 6;
 
 /** The camera rises at most this much (game pixels) following a jump. */
 const CAM_Y_MAX = 32;
@@ -777,6 +781,7 @@ export class FightScene implements Scene {
     ctx.restore();
 
     this.drawCombos(ctx);
+    this.drawSuperCutIn(ctx);
     this.drawSuperBanner(ctx);
     if (this.invert > 0 && !this.paused) {
       // impact frame: one full-screen 'difference' fill inverts everything
@@ -1322,6 +1327,66 @@ export class FightScene implements Scene {
     else drawText(ctx, 'ESPECIAL', lx, y + h / 2, { size: 6, color: '#a1a1aa', align, font: 'body', shadow: false });
   }
 
+  /**
+   * The eyes of whoever fired the MAX special, in a band across the screen during the freeze
+   * (as in the arcades): slides in from their side, drifts slowly and snaps shut at the end.
+   */
+  private drawSuperCutIn(ctx: CanvasRenderingContext2D): void {
+    const b = this.superBanner;
+    const age = SUPER_BANNER - b.life;
+    if (b.life <= 0 || age >= CUT_IN_LIFE) return;
+    const def = this.defs[b.side];
+    const art = def.images.art;
+    const eyes = eyesRect(def);
+    if (!art || !eyes) return;
+    const from = b.side === 0 ? -1 : 1;
+    // opens from the middle line, stays, and closes in the last frames
+    const open = Math.min(1, age / 4, (CUT_IN_LIFE - age) / 4);
+    const h = CUT_IN_H * open;
+    const top = CUT_IN_Y + (CUT_IN_H - h) / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, W, h);
+    ctx.clip();
+    // background: the special's color, dark, with streaks running away from the fighter's side
+    ctx.fillStyle = '#0b0712';
+    ctx.fillRect(0, top, W, h);
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = b.color;
+    for (let k = 0; k < 14; k++) {
+      const ly = CUT_IN_Y + ((k * 37) % CUT_IN_H);
+      const len = 40 + ((k * 53) % 90);
+      const lx = ((((k * 97 - from * age * 14) % (W + len)) + W + len) % (W + len)) - len;
+      ctx.fillRect(lx, ly, len, 1);
+    }
+    ctx.globalAlpha = 1;
+    // the eyes: fill the band's height, slide in from the fighter's side and drift a bit
+    const scale = CUT_IN_H / eyes.h;
+    const dw = eyes.w * scale;
+    const slide = 1 - Math.min(1, age / 6);
+    const cx = W / 2 + from * (slide * W * 0.7 - age * 0.6);
+    ctx.save();
+    ctx.translate(cx, CUT_IN_Y);
+    // player 2's art is mirrored, as on the portrait
+    if (b.side === 1) ctx.scale(-1, 1);
+    ctx.drawImage(art, eyes.x, eyes.y, eyes.w, eyes.h, -dw / 2, 0, dw, CUT_IN_H);
+    ctx.restore();
+    // the ends of the picture melt into the band
+    for (const dir of [-1, 1]) {
+      const edge = cx + (dir * dw) / 2;
+      const g = ctx.createLinearGradient(edge - dir * 40, 0, edge, 0);
+      g.addColorStop(0, 'rgba(11,7,18,0)');
+      g.addColorStop(1, 'rgba(11,7,18,1)');
+      ctx.fillStyle = g;
+      ctx.fillRect(Math.min(edge, edge - dir * 40), top, 40, h);
+    }
+    ctx.restore();
+    // trims in the special's color
+    ctx.fillStyle = b.color;
+    ctx.fillRect(0, top - 1, W, 2);
+    ctx.fillRect(0, top + h - 1, W, 2);
+  }
+
   /** The MAX special's name on a dark band across the screen, sliding in from the attacker's side. */
   private drawSuperBanner(ctx: CanvasRenderingContext2D): void {
     const b = this.superBanner;
@@ -1330,7 +1395,7 @@ export class FightScene implements Scene {
     const from = b.side === 0 ? -1 : 1;
     const slide = Math.min(1, age / 7);
     const fade = Math.min(1, b.life / 10);
-    const y = 112;
+    const y = CUT_IN_Y + CUT_IN_H + 18;
     ctx.save();
     ctx.globalAlpha = fade;
     const g = ctx.createLinearGradient(0, 0, W, 0);

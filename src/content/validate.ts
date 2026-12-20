@@ -102,6 +102,14 @@ export function validateFighter(data: unknown): string[] {
       );
     }
   }
+  if (data.eyes !== undefined) {
+    const e = data.eyes;
+    if (!isObj(e) || !isNum(e.x) || !isNum(e.y) || !isNum(e.w) || !isNum(e.h) || e.w <= 0 || e.h <= 0) {
+      errors.push(
+        '"eyes" precisa ser { "x": número, "y": número, "w": número maior que zero, "h": número maior que zero } (o retângulo dos olhos no art.png, em pixels)',
+      );
+    }
+  }
   if (data.sounds !== undefined) {
     if (!isObj(data.sounds)) errors.push('"sounds" precisa ser um objeto');
     else {

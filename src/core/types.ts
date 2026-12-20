@@ -218,6 +218,11 @@ export interface FighterData {
    * the frame uncut); without it, they use the face cropped from the idle pose.
    */
   hudFace?: { x: number; y: number; size: number };
+  /**
+   * optional: the eyes in art.png (a wide rectangle, in art.png pixels), shown in a band across
+   * the screen when a MAX special comes out; without it, a band of the hudFace square is used.
+   */
+  eyes?: { x: number; y: number; w: number; h: number };
 }
 
 export interface StageData {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { CpuControls } from '../src/core/ai.ts';
-import { MAX, METER } from '../src/core/config.ts';
+import { eyesRect, MAX, METER } from '../src/core/config.ts';
 import { Controls } from '../src/core/controls.ts';
 import { INTRO_FRAMES, Match } from '../src/core/match.ts';
 import type { ButtonState } from '../src/core/types.ts';
@@ -240,5 +240,14 @@ describe('MAX in the CPU and in fighter.json', () => {
     assert.equal(a.specialName, 'Furacão Final');
     assert.deepEqual(validateFighter({ name: 'X', special: { maxName: 'Grande' } }), []);
     assert.equal(validateFighter({ name: 'X', rising: { maxName: 3 } }).length, 1);
+  });
+
+  it('the cut-in eyes come from "eyes", or else from a band of hudFace', () => {
+    const eyes = { x: 1, y: 2, w: 30, h: 10 };
+    assert.deepEqual(eyesRect(fighter({ eyes })), eyes);
+    assert.deepEqual(eyesRect(fighter({ hudFace: { x: 10, y: 20, size: 100 } })), { x: 10, y: 32, w: 100, h: 30 });
+    assert.equal(eyesRect(fighter()), null);
+    assert.deepEqual(validateFighter({ name: 'X', eyes }), []);
+    assert.equal(validateFighter({ name: 'X', eyes: { x: 0, y: 0, w: 0, h: 5 } }).length, 1);
   });
 });

@@ -40,5 +40,6 @@
   "rush": { "name": "Distorção Giratória", "maxName": "Distorção no Talo", "color": "#34d399" },
   "quotes": { "win": "Isso aqui é rock, meu filho!" },
   "sounds": { "select": "sounds/nome.mp3" },
-  "hudFace": {"x": 303, "y": 28, "size": 196}
+  "hudFace": {"x": 303, "y": 28, "size": 196},
+  "eyes": {"x": 322, "y": 50, "w": 170, "h": 38}
 }
