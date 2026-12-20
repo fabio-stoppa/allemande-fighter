@@ -33,21 +33,37 @@ afterEach(() => {
 describe('settings', () => {
   it('starts with the defaults when nothing was saved', async () => {
     const s = await load(fakeStorage());
-    assert.deepEqual({ ...s.settings }, { crt: true, pixels: true, music: 8, sfx: 8, fps: false });
+    assert.deepEqual({ ...s.settings }, { crt: true, resolution: '16bit', music: 8, sfx: 8, fps: false });
     assert.equal(s.musicLevel(), 0.8);
     assert.equal(s.sfxLevel(), 0.8);
   });
 
   it('loads saved values, clamping and rounding the volumes', async () => {
-    const saved = JSON.stringify({ crt: false, pixels: false, music: 42, sfx: 3.4, fps: true });
+    const saved = JSON.stringify({ crt: false, resolution: '1440p', music: 42, sfx: 3.4, fps: true });
     const s = await load(fakeStorage({ options: saved }));
-    assert.deepEqual({ ...s.settings }, { crt: false, pixels: false, music: s.VOLUME_STEPS, sfx: 3, fps: true });
+    assert.deepEqual({ ...s.settings }, { crt: false, resolution: '1440p', music: s.VOLUME_STEPS, sfx: 3, fps: true });
   });
 
   it('ignores saved values of the wrong type', async () => {
-    const saved = JSON.stringify({ crt: 'no', pixels: 1, music: 'loud', sfx: null, fps: 'yes' });
+    const saved = JSON.stringify({ crt: 'no', pixels: 1, resolution: '999p', music: 'loud', sfx: null, fps: 'yes' });
     const s = await load(fakeStorage({ options: saved }));
-    assert.deepEqual({ ...s.settings }, { crt: true, pixels: true, music: 8, sfx: 8, fps: false });
+    assert.deepEqual({ ...s.settings }, { crt: true, resolution: '16bit', music: 8, sfx: 8, fps: false });
+  });
+
+  it('turns the old 16-BIT / HD choice into a resolution', async () => {
+    const old = (pixels: boolean) => fakeStorage({ options: JSON.stringify({ pixels }) });
+    assert.equal((await load(old(true))).settings.resolution, '16bit');
+    assert.equal((await load(old(false))).settings.resolution, '1080p');
+  });
+
+  it('draws at the chosen resolution, never above the screen', async () => {
+    const s = await load(fakeStorage());
+    assert.equal(s.renderScale('16bit', 8), 1);
+    assert.equal(s.renderScale('1080p', 8), 4); // 1080p on a 4K screen
+    assert.equal(s.renderScale('720p', 8), 720 / 270);
+    assert.equal(s.renderScale('2160p', 4), 4); // a 1080p screen caps it
+    assert.equal(s.renderScale('max', 6), 6);
+    assert.equal(s.renderScale('480p', 0.5), 1); // never below the game's own size
   });
 
   it('honors the old "crt" key from before the options screen', async () => {

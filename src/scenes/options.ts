@@ -1,9 +1,9 @@
-// OPÇÕES screen (opened from the title screen): TV filter, 16-bit or HD graphics, full screen, volumes and the controls.
+// OPÇÕES screen (opened from the title screen): TV filter, resolution, full screen, volumes and the controls.
 // ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { drawText } from '../engine/render.ts';
-import { settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
+import { RESOLUTIONS, settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
 import { blip, confirmHit, punch } from '../engine/sfx.ts';
 import { CONTROLS_PANEL_H, controlsKind, drawControlsPanel } from './help.ts';
 import {
@@ -18,12 +18,12 @@ import {
 } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-type Row = 'crt' | 'pixels' | 'fullscreen' | 'music' | 'sfx' | 'controls' | 'back';
+type Row = 'crt' | 'resolution' | 'fullscreen' | 'music' | 'sfx' | 'controls' | 'back';
 /** the full-screen row only shows where the browser allows it (not on iPhone Safari, nor inside some iframes) */
 const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
 const ROWS: Row[] = [
   'crt',
-  'pixels',
+  'resolution',
   ...(canFullscreen ? ['fullscreen' as const] : []),
   'music',
   'sfx',
@@ -32,7 +32,7 @@ const ROWS: Row[] = [
 ];
 const LABELS: Record<Row, string> = {
   crt: 'FILTRO DE TV',
-  pixels: 'GRÁFICOS',
+  resolution: 'RESOLUÇÃO',
   fullscreen: 'TELA CHEIA',
   music: 'MÚSICA',
   sfx: 'EFEITOS',
@@ -100,7 +100,7 @@ export class OptionsScene implements Scene {
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
       if (row === 'controls') return this.openControls();
-      if (row === 'crt' || row === 'pixels' || row === 'fullscreen') this.change(row, 1);
+      if (row === 'crt' || row === 'resolution' || row === 'fullscreen') this.change(row, 1, true);
     }
   }
 
@@ -114,15 +114,23 @@ export class OptionsScene implements Scene {
     confirmHit(0.3);
   }
 
-  private change(row: Row, d: number): void {
+  /** `wrap`: pressing confirm on the last resolution goes back to the first (holding ← → stops at the ends) */
+  private change(row: Row, d: number, wrap = false): void {
     if (row === 'controls') {
       if (d > 0) this.openControls();
     } else if (row === 'fullscreen') {
       // not a saved option: browsers only enter full screen right after a key press or touch, never on load
       toggleFullscreen();
       blip();
-    } else if (row === 'crt' || row === 'pixels') {
-      updateSettings({ [row]: !settings[row] });
+    } else if (row === 'crt') {
+      updateSettings({ crt: !settings.crt });
+      blip();
+    } else if (row === 'resolution') {
+      const n = RESOLUTIONS.length;
+      const i = RESOLUTIONS.findIndex(r => r.id === settings.resolution) + d;
+      const next = wrap ? (i + n) % n : Math.max(0, Math.min(n - 1, i));
+      if (RESOLUTIONS[next].id === settings.resolution) return;
+      updateSettings({ resolution: RESOLUTIONS[next].id });
       blip();
     } else if (row === 'music' || row === 'sfx') {
       const v = Math.max(0, Math.min(VOLUME_STEPS, settings[row] + d));
@@ -192,7 +200,7 @@ export class OptionsScene implements Scene {
       }
       drawText(ctx, LABELS[row], LABEL_X + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
       if (row === 'crt') this.drawSegments(ctx, y, ['NÃO', 'SIM'], settings.crt ? 1 : 0, selected);
-      else if (row === 'pixels') this.drawSegments(ctx, y, ['16-BIT', 'HD'], settings.pixels ? 0 : 1, selected);
+      else if (row === 'resolution') this.drawPicker(ctx, y, selected);
       else if (row === 'fullscreen')
         this.drawSegments(ctx, y, ['NÃO', 'SIM'], document.fullscreenElement ? 1 : 0, selected);
       else if (row === 'controls') this.drawOpen(ctx, y, selected);
@@ -219,6 +227,33 @@ export class OptionsScene implements Scene {
       size: 6,
       font: 'body',
       color: '#71717a',
+      shadow: false,
+    });
+  }
+
+  /** ◀ value ▶ in the value column, for the resolution; the arrows dim at the ends of the list. */
+  private drawPicker(ctx: CanvasRenderingContext2D, y: number, selected: boolean): void {
+    const h = 12;
+    const x0 = VALUE_RIGHT - VALUE_W;
+    const i = RESOLUTIONS.findIndex(r => r.id === settings.resolution);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x0 + 2, y - h / 2 + 2, VALUE_W, h);
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(x0, y - h / 2, VALUE_W, h);
+    ctx.strokeStyle = selected ? 'rgba(250,204,21,0.6)' : 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x0 + 0.5, y - h / 2 + 0.5, VALUE_W - 1, h - 1);
+    const arrow = (on: boolean) => (on ? (selected ? '#facc15' : '#a1a1aa') : 'rgba(255,255,255,0.15)');
+    drawText(ctx, '◀', x0 + 8, y + 0.5, { size: 6, font: 'body', color: arrow(i > 0), shadow: false });
+    drawText(ctx, '▶', VALUE_RIGHT - 8, y + 0.5, {
+      size: 6,
+      font: 'body',
+      color: arrow(i < RESOLUTIONS.length - 1),
+      shadow: false,
+    });
+    drawText(ctx, RESOLUTIONS[i].label, x0 + VALUE_W / 2, y + 0.5, {
+      size: 6,
+      color: selected ? '#facc15' : '#e4e4e7',
       shadow: false,
     });
   }

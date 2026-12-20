@@ -14,7 +14,7 @@ import { Input } from './engine/input.ts';
 import { loadFonts } from './engine/fonts.ts';
 import { drawText, textWidth } from './engine/render.ts';
 import { drawSlant } from './engine/ui.ts';
-import { onSettingsChange, settings, updateSettings } from './engine/settings.ts';
+import { onSettingsChange, renderScale, settings, updateSettings } from './engine/settings.ts';
 import { view } from './engine/view.ts';
 import { FightScene } from './scenes/fight.ts';
 import { OptionsScene } from './scenes/options.ts';
@@ -68,9 +68,7 @@ function drawFps(): void {
 
 // The page canvas has the screen's real resolution (size on page x devicePixelRatio).
 // The game always thinks in W x H. In 16-bit it really draws at W x H and the image is scaled up
-// in blocks, like a console; in HD it draws at screen resolution, up to MAX_HD_SCALE.
-/** HD draws at most 4 canvas pixels per game pixel (1920×1080): Canvas 2D at 4K can't keep 60 fps */
-const MAX_HD_SCALE = 4;
+// in blocks, like a console; the other resolutions draw at that many lines (OPÇÕES › RESOLUÇÃO).
 function resize(): void {
   if (canvas !== screen) {
     screen.style.display = shown() === screen ? '' : 'none';
@@ -78,17 +76,17 @@ function resize(): void {
   }
   const cssWidth = shown().getBoundingClientRect().width || W * 2;
   const real = Math.max(1, (cssWidth * (window.devicePixelRatio || 1)) / W);
-  // past the cap, the WebGL filter (or, without it, the browser) scales the frame up to the screen
-  view.scale = settings.pixels ? 1 : Math.min(real, MAX_HD_SCALE);
+  // below the screen's resolution, the WebGL filter (or, without it, the browser) scales the frame up
+  view.scale = renderScale(settings.resolution, real);
   canvas.width = Math.round(W * view.scale);
   canvas.height = Math.round(H * view.scale);
   if (screen !== canvas) {
     screen.width = Math.round(W * real);
     screen.height = Math.round(H * real);
   }
-  // blocky for 16-bit and for exact multiples (HD capped on a 4K screen: exactly 2×); smooth otherwise
+  // blocky for 16-bit and for exact multiples (1080p on a 4K screen: exactly 2×); smooth otherwise
   const stretch = real / view.scale;
-  const blocky = settings.pixels || Math.abs(stretch - Math.round(stretch)) < 0.01;
+  const blocky = settings.resolution === '16bit' || Math.abs(stretch - Math.round(stretch)) < 0.01;
   shown().style.imageRendering = blocky ? 'pixelated' : '';
   crt = null;
 }
