@@ -7,10 +7,12 @@ import pkg from '../package.json';
 import { H, W } from './core/config.ts';
 import { loadContent, type Content } from './content/loader.ts';
 import { initAudio, playMusic } from './engine/audio.ts';
+import { onMenuSound } from './engine/sfx.ts';
 import { Crt } from './engine/crt.ts';
 import { Input } from './engine/input.ts';
 import { loadFonts } from './engine/fonts.ts';
-import { drawText } from './engine/render.ts';
+import { drawText, textWidth } from './engine/render.ts';
+import { drawSlant } from './engine/ui.ts';
 import { onSettingsChange, settings, updateSettings } from './engine/settings.ts';
 import { view } from './engine/view.ts';
 import { FightScene } from './scenes/fight.ts';
@@ -125,12 +127,27 @@ function drawVersion(): void {
   drawText(ctx, VERSION_LABEL, 5, H - 5, { size: 6, font: 'body', align: 'left', color: 'rgba(255,255,255,0.4)', shadow: false });
 }
 
+/** "CONTROLE 1P CONECTADO", no alto da tela por uns segundos. */
+function drawPadNotice(): void {
+  const n = input.notice;
+  if (!n) return;
+  const fade = Math.min(1, n.life / 20);
+  const w = textWidth(ctx, n.text, 6, 'arcade') + 24;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  drawSlant(ctx, (W - w) / 2, 6, w, 14, { skew: 5, stroke: '#facc15' });
+  drawText(ctx, n.text, W / 2, 13, { size: 6, color: '#facc15', shadow: false });
+  ctx.restore();
+}
+
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const touchRoot = document.querySelector<HTMLElement>('#touch')!;
 touchRoot.hidden = !touch;
 
 const input = new Input();
 input.bindTouch(touchRoot);
+// bipe de menu = vibração leve no controle de quem apertou
+onMenuSound(kind => input.menuRumble(kind));
 
 function message(lines: string[], color = '#fff'): void {
   begin();
@@ -193,6 +210,11 @@ class App implements Game {
     this.go(() => new FightScene(this, fighters, stage));
   }
 
+  /** O controle está num menu (A confirma, B volta) ou lutando (seis botões)? */
+  get inMenu(): boolean {
+    return !(this.scene instanceof FightScene) || !!this.wipe || this.scene.inMenu;
+  }
+
   update(): void {
     const w = this.wipe;
     if (!w) return this.scene.update();
@@ -211,6 +233,7 @@ class App implements Game {
     // versão no canto, fora das lutas
     if (!(this.scene instanceof FightScene)) drawVersion();
     if (this.wipe) drawWipe(this.wipe);
+    drawPadNotice();
   }
 }
 
@@ -237,6 +260,7 @@ async function start(): Promise<void> {
     acc += Math.min(now - last, 250);
     last = now;
     while (acc >= STEP) {
+      input.menu = app.inMenu;
       input.update();
       app.update();
       acc -= STEP;

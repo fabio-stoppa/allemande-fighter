@@ -59,7 +59,19 @@ Se apertar dois golpes juntos, vale o mais forte.
 
 **Opções:** na tela de título, escolha **OPÇÕES** para ligar/desligar o filtro de TV antiga (CRT) e acertar o volume da música e dos efeitos. A tecla **C** também liga e desliga o filtro. Tudo fica salvo no navegador.
 
-**Controle de videogame (gamepad):** X · Y · RB = socos fraco · médio · forte; A · B · RT = chutes fraco · médio · forte; START começa.
+**Controle de videogame (gamepad):** é só ligar (no Firefox, aperte um botão para ele aparecer). O primeiro controle ligado é o 1P, o segundo é o 2P.
+
+| | Na luta | Nos menus |
+|---|---|---|
+| Analógico ou direcional | mover / pular / agachar (as diagonais saem fácil para ↓ ↘ →) | escolher |
+| X · Y · RB | soco fraco · médio · forte | X confirma |
+| A · B · RT | chute fraco · médio · forte | A confirma · B volta |
+| LB | agarrão (soco + chute fracos) | |
+| LT | especial direto, como o **ESP** do celular (sozinho: tiro; ▼ + LT: gancho; ◀/▶ + LT: giro) | |
+| START | pausa | confirma / 2P entra |
+| BACK | | volta |
+
+O controle vibra quando você apanha ou defende, forte no nocaute, e de leve nos menus (ao mudar de opção e ao confirmar). Botões apertados na hora em que um menu vira luta (ou o contrário) só valem depois de soltar, para o **A** que escolheu o lutador não sair como chute. O som do jogo só liga com uma tecla, clique ou toque: o navegador não conta botão de controle para isso.
 
 **Celular:** aparecem botões na tela: os 3 socos em cima, os 3 chutes embaixo e o **ESP**, que solta os especiais direto (fazer ↓ ↘ → no toque é difícil).
 

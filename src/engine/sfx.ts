@@ -386,8 +386,21 @@ export function knockout(vol = 0.8): void {
   crash(0.12, 2);
 }
 
+/** Menus: quem quiser reagir ao bipe e ao confirmar (main.ts vibra o controle). */
+type MenuFeel = 'move' | 'confirm';
+let menuFeel: ((kind: MenuFeel) => void) | null = null;
+export function onMenuSound(fn: (kind: MenuFeel) => void): void {
+  menuFeel = fn;
+}
+/** Para quando a tela toca um som próprio no lugar do bipe ou do confirmar. */
+export function menuFeedback(kind: MenuFeel): void {
+  menuFeel?.(kind);
+}
+
 /** Cursor do menu andando: um bipe quadrado curtinho e brilhante. */
 export function blip(vol = 0.1): void {
+  // antes do som: o controle vibra mesmo com o áudio ainda bloqueado
+  menuFeel?.('move');
   const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime;
@@ -403,6 +416,7 @@ export function blip(vol = 0.1): void {
 
 /** Confirmar escolha: pancada média + acorde de guitarra curto. */
 export function confirmHit(vol = 0.5): void {
+  menuFeel?.('confirm');
   punch(0.55, vol);
   stab(45, 0.16, 0.5, 0, true);
 }
