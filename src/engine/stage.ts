@@ -227,7 +227,9 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     const x = -(w - W) * along;
-    ctx.drawImage(src.img, x, H - h, w, h);
+    // the still image is shrunk once to the size it's shown at: scaling a big picture down on every frame is slow
+    const img = src.img === stage.background ? shownStill(stage.background, w, h) : src.img;
+    ctx.drawImage(img, x, H - h, w, h);
     noteLight(stage, src.img, src.iw, src.ih, x, w);
     ctx.imageSmoothingEnabled = false;
   } else {
@@ -252,6 +254,27 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
   // the shade slides down with the stage and leaves a bright strip under the life bars
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   ctx.fillRect(0, -H, W, H);
+}
+
+/** the still background at the size it's shown (w × h game pixels), redone when the scale changes */
+const stills = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+
+function shownStill(img: HTMLImageElement, w: number, h: number): CanvasImageSource {
+  const cw = Math.ceil(w * view.scale);
+  const ch = Math.ceil(h * view.scale);
+  // already about that size (or smaller): nothing to gain
+  if (img.width <= cw * 1.1) return img;
+  let c = stills.get(img);
+  if (c && c.width === cw && c.height === ch) return c;
+  c = document.createElement('canvas');
+  c.width = cw;
+  c.height = ch;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, cw, ch);
+  stills.set(img, c);
+  return c;
 }
 
 // ---------- static parts (drawn once per stage) ----------

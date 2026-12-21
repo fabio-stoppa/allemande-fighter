@@ -16,6 +16,30 @@ function pngSize(path: string): { width: number; height: number } {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
+/** Width of an MP4's video track, from its 'tkhd' box (the first track with a picture). */
+function mp4Width(path: string): number {
+  const buf = readFileSync(path);
+  for (let at = buf.indexOf('tkhd'); at >= 0; at = buf.indexOf('tkhd', at + 4)) {
+    // after the type: version and flags, the times (longer in version 1), then 52 bytes up to the width (16.16)
+    const version = buf[at + 4];
+    const width = buf.readUInt32BE(at + 8 + (version === 1 ? 32 : 20) + 52) / 65536;
+    if (width > 0) return width;
+  }
+  assert.fail(`${path}: não achei o tamanho do vídeo (é um MP4 de verdade?)`);
+}
+
+/** most pixels across for a background-sd.mp4 (the canvas is 480 wide at 16-BIT) */
+const SD_MAX_WIDTH = 854;
+
+/** background-sd.mp4, the small copy for phones and 16-BIT: optional, but small and next to the full video. */
+function checkSdVideo(dir: string): void {
+  const sd = join(dir, 'background-sd.mp4');
+  if (!existsSync(sd)) return;
+  assert.ok(existsSync(join(dir, 'background.mp4')), 'tem background-sd.mp4, mas falta o background.mp4 (o normal)');
+  const width = mp4Width(sd);
+  assert.ok(width <= SD_MAX_WIDTH, `background-sd.mp4 tem ${width} de largura: o máximo é ${SD_MAX_WIDTH}`);
+}
+
 function folders(kind: 'fighters' | 'stages', file: string) {
   const list = readJSON(join(PUBLIC, kind, 'index.json'));
   assert.deepEqual(validateIndex(list, kind), []);
@@ -68,6 +92,8 @@ describe('teacher content (public/fighters)', () => {
 
 describe('stage content (public/stages)', () => {
   for (const { id, dir, json } of folders('stages', 'stage.json')) {
+    it(`${id}: the small background video (background-sd.mp4) is small`, () => checkSdVideo(dir));
+
     it(`${id}: has a valid stage.json`, () => {
       assert.ok(existsSync(json), `faltou criar ${id}/stage.json`);
       const data = readJSON(json) as { music?: string };
@@ -190,4 +216,8 @@ describe('validators', () => {
   it('rejects a per-stage floor (it is the same on every stage)', () => {
     assert.match(validateStage({ name: 'X', floor: 240 })[0], /"floor" não existe mais/);
   });
+});
+
+describe('menu content (public/menu)', () => {
+  it('the small menu video (background-sd.mp4) is small', () => checkSdVideo(join(PUBLIC, 'menu')));
 });

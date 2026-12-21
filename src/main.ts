@@ -405,7 +405,9 @@ async function start(): Promise<void> {
   let content: Content;
   try {
     preloadButtonIcons();
-    [content] = await Promise.all([loadContent(), loadFonts()]);
+    // the small background videos where the canvas is small anyway, or on a phone
+    const sd = touch || settings.resolution === '16bit' || settings.resolution === '480p';
+    [content] = await Promise.all([loadContent({ sd }), loadFonts()]);
   } catch (err) {
     console.error(err);
     const text = err instanceof Error ? err.message : String(err);

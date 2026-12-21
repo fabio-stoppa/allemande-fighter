@@ -114,6 +114,17 @@ function probeVideo(src: string): Promise<HTMLVideoElement | null> {
   });
 }
 
+/** The small copy of a background video (background.mp4 → background-sd.mp4, 640 px wide). */
+export const sdVideo = (src: string): string => src.replace(/\.mp4$/, '-sd.mp4');
+
+/**
+ * A background video. With `sd`, the small copy when there is one (the canvas is only 480 × 270 at
+ * 16-BIT, and a phone decodes a 1080p video for nothing); otherwise, or without it, the full one.
+ */
+async function backgroundVideo(src: string, sd: boolean): Promise<HTMLVideoElement | null> {
+  return (sd ? await probeVideo(sdVideo(src)) : null) ?? (await probeVideo(src));
+}
+
 function check(errors: string[], file: string): void {
   if (errors.length) throw new Error(`${file}:\n- ${errors.join('\n- ')}`);
 }
@@ -220,7 +231,7 @@ function figureFraction(img: HTMLImageElement, sx: number, sy: number, sw: numbe
   return null;
 }
 
-async function loadStage(id: string): Promise<LoadedStage> {
+async function loadStage(id: string, sd: boolean): Promise<LoadedStage> {
   const base = `stages/${id}/`;
   const raw = await loadJSON(base + 'stage.json');
   check(validateStage(raw), base + 'stage.json');
@@ -229,7 +240,7 @@ async function loadStage(id: string): Promise<LoadedStage> {
     ...def,
     id,
     background: (await loadImage(base + 'background.png')) ?? (await loadImage(base + 'background.jpg')),
-    backgroundVideo: await probeVideo(base + 'background.mp4'),
+    backgroundVideo: await backgroundVideo(base + 'background.mp4', sd),
     musicAudio: def.music ? loadAudio(base + def.music) : null,
   };
 }
@@ -284,14 +295,16 @@ async function loadSfx(): Promise<SampleBank> {
   return bank;
 }
 
-export async function loadContent(): Promise<Content> {
+/** `sd`: use the small copies of the background videos (low resolution or a phone). */
+export async function loadContent(o: { sd?: boolean } = {}): Promise<Content> {
+  const sd = !!o.sd;
   const [game, fighterIds, stageIds] = await Promise.all([
     loadJSON('game.json'),
     loadJSON('fighters/index.json'),
     loadJSON('stages/index.json'),
   ]);
   const fighters = await Promise.all((fighterIds as string[]).map(loadFighter));
-  const stages = await Promise.all((stageIds as string[]).map(loadStage));
+  const stages = await Promise.all((stageIds as string[]).map(id => loadStage(id, sd)));
   const [announcer, sfx] = await Promise.all([loadAnnouncer(), loadSfx()]);
   if (!fighters.length) throw new Error('fighters/index.json está vazio');
   if (!stages.length) throw new Error('stages/index.json está vazio');
@@ -305,7 +318,7 @@ export async function loadContent(): Promise<Content> {
   return {
     game: info,
     menuMusic: info.music ? loadAudio(info.music) : null,
-    menuVideo: info.menuVideo ? loadVideo(info.menuVideo) : null,
+    menuVideo: info.menuVideo ? await backgroundVideo(info.menuVideo, sd) : null,
     fighters,
     stages,
     announcer,
