@@ -301,10 +301,15 @@ export class Fighter {
     return { x1: this.x - half, x2: this.x + half, y1: this.y, y2: this.y + height };
   }
 
-  /** The current attack's area in the world. */
+  /**
+   * The current attack's area in the world: from the fighter's middle out to `reach`. In the air it
+   * starts at the front of the body instead, since a jumping attack reaches down below the feet:
+   * right above (or past) the opponent, a punch or kick thrown forward must not hit them.
+   */
   hitbox(attack: AttackData): Box {
-    const x1 = this.facing === 1 ? this.x : this.x - attack.reach;
-    return { x1, x2: x1 + attack.reach, y1: this.y + attack.y, y2: this.y + attack.y + attack.h };
+    const from = this.airborne ? Math.min(this.def.width / 2, attack.reach - 1) : 0;
+    const x1 = this.facing === 1 ? this.x + from : this.x - attack.reach;
+    return { x1, x2: x1 + attack.reach - from, y1: this.y + attack.y, y2: this.y + attack.y + attack.h };
   }
 
   /**

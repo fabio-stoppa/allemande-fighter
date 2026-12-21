@@ -74,3 +74,27 @@ describe('the attacking limb can be hit', () => {
     assert.ok(!events.some(e => e.type === 'hit' && e.target === b));
   });
 });
+
+describe('jumping attacks', () => {
+  /** A jumps straight up next to B; once its feet are `feet` high, it's moved to `dx` before B and presses `button`. */
+  function jumpAttack(dx: number, button: 'lp' | 'hk', feet = 60) {
+    const { match, a, b } = fightingMatch();
+    placeClose(match, 80);
+    run(match, 3, { up: true });
+    while (a.y < feet) run(match, 1);
+    a.x = b.x - dx;
+    const events = run(match, 1, { [button]: true }).concat(run(match, 12));
+    return events.some(e => (e.type === 'hit' || e.type === 'block') && e.target === b);
+  }
+
+  it('hit an opponent in front of them (a jump-in)', () => {
+    assert.ok(jumpAttack(28, 'lp'));
+    assert.ok(jumpAttack(36, 'hk'));
+  });
+
+  it('miss an opponent right below or behind them', () => {
+    assert.ok(!jumpAttack(0, 'lp'));
+    assert.ok(!jumpAttack(-6, 'lp'));
+    assert.ok(!jumpAttack(0, 'hk'));
+  });
+});
