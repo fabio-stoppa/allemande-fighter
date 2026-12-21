@@ -179,6 +179,11 @@ export interface SheetData {
   fps: number;
   /** pixels (in the image) between the bottom edge of the frame and the feet */
   feet: number;
+  /**
+   * where the idle breathing cuts the frame, as a fraction of its height from the top (0.3 to 0.95):
+   * above it rises 1 pixel. Put it across something plain (trousers, a coat), not a belt.
+   */
+  breath: number;
   /** frame for each pose: a number, or a list to animate */
   frames: Partial<Record<Pose, number | number[]>>;
 }

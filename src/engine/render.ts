@@ -604,9 +604,10 @@ export function drawFighterSprite(
       }
       pickSmoothing(ctx, k / src.rx, o.pixelArt ?? true);
       if (still && general === 'idle') {
-        // breathing: the torso rises 1 pixel and back, slowly; legs still and nothing stretched
+        // breathing: the body above the teacher's sheet.breath line rises 1 pixel and back, slowly;
+        // legs still, nothing stretched
         const lift = breathLift(t);
-        const waist = Math.round(ch * 0.55);
+        const waist = Math.round(ch * sheet.breath);
         const row = 1 / k; // 1 game pixel, in sheet pixels
         ctx.drawImage(
           src.img,

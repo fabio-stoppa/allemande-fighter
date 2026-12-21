@@ -1,7 +1,15 @@
 // Checks the teacher and stage JSON files and returns a list of problems (in Portuguese, for the content authors).
 // Used by the tests (npm test) to catch errors before publishing.
 import { HIT_LEVELS, INPUT_STYLES, MOVES } from '../core/types.ts';
-import { BUILD_WIDTH, EXTRA_IMAGES, HEIGHT_CM_RANGE, POSES, SHEET_FILE, STAGE_W_RANGE } from '../core/config.ts';
+import {
+  BREATH_RANGE,
+  BUILD_WIDTH,
+  EXTRA_IMAGES,
+  HEIGHT_CM_RANGE,
+  POSES,
+  SHEET_FILE,
+  STAGE_W_RANGE,
+} from '../core/config.ts';
 
 const SOUND_KEYS = ['attack', 'special', 'hit', 'ko', 'win', 'select'];
 const ATTACK_FIELDS = ['startup', 'active', 'recovery', 'damage', 'reach', 'y', 'h', 'push'];
@@ -142,6 +150,13 @@ function checkSheet(sheet: unknown, errors: string[]): void {
   }
   checkNumbers(sheet, ['fps'], 'sheet', errors);
   checkNumbers(sheet, ['feet'], 'sheet', errors, true);
+  const [minB, maxB] = BREATH_RANGE;
+  if (sheet.breath !== undefined && (!isNum(sheet.breath) || sheet.breath < minB || sheet.breath > maxB)) {
+    errors.push(
+      `sheet.breath é onde a respiração corta o quadro, de ${minB} a ${maxB} (fração da altura, de cima para baixo; ` +
+        `está: ${JSON.stringify(sheet.breath)})`,
+    );
+  }
   const cols = isFrame(sheet.cols) ? sheet.cols : 4;
   const rows = isFrame(sheet.rows) ? sheet.rows : 4;
   const total = cols * rows;

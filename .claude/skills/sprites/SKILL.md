@@ -37,6 +37,8 @@ Needs only Pillow (`pip install pillow`). Run the scripts with `python3`, outsid
   outside its red box, redraw that frame to match; don't change the box to fit the art.
 - `feet` = image pixels between the soles and the cell bottom. 10 at `--height 400` sinks the soles about 3 game px
   into the floor so the fighter stands in their shadow.
+- `breath` (in `sheet`, default 0.74) = where the idle breathing cuts the frame, as a fraction of its height from the
+  top; above it rises 1 game px. Put it across something plain (trousers, coat). A line through a belt or sash shows.
 - Fighter looks blurry or shimmery: pixel art only stays crisp at integer scale (`render.ts`). Leave it.
 
 ## Crooked single-image sheets

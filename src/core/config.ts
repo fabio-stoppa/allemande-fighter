@@ -175,8 +175,13 @@ export const EXTRA_IMAGES = ['art', 'projectile', 'rising-fx', 'rush-fx'] as con
 /** Fixed name of the sprite sheet in the teacher's folder. */
 export const SHEET_FILE = 'sheet.png';
 
-/** Values used when fighter.json has "sheet" but doesn't specify everything. */
-export const DEFAULT_SHEET: SheetData = { cols: 4, rows: 4, fps: 8, feet: 0, frames: {} };
+/**
+ * Values used when fighter.json has "sheet" but doesn't specify everything. The breathing cut goes
+ * across the thighs by default: at the waist it went through the belts and showed as a broken line.
+ */
+export const DEFAULT_SHEET: SheetData = { cols: 4, rows: 4, fps: 8, feet: 0, breath: 0.74, frames: {} };
+/** Allowed range for sheet.breath (fraction of the frame's height, from the top). */
+export const BREATH_RANGE = [0.3, 0.95] as const;
 
 export const DEFAULT_FIGHTER: FighterData = {
   name: '???',

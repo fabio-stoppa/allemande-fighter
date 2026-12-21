@@ -145,6 +145,13 @@ describe('validators', () => {
     assert.match(errors.join('\n'), /sheet\.frames\.idle.*vai até 7/);
     assert.match(errors.join('\n'), /sheet\.frames\.soco não existe/);
     assert.equal(validateFighter({ name: 'X', sheet: { cols: 0 } }).length, 2);
+    const frames = { idle: 0 };
+    assert.deepEqual(validateFighter({ name: 'X', sheet: { breath: 0.7, frames } }), []);
+    assert.match(
+      validateFighter({ name: 'X', sheet: { breath: 1.2, frames } })[0],
+      /sheet\.breath é onde a respiração/,
+    );
+    assert.equal(validateFighter({ name: 'X', sheet: { breath: 'baixo', frames } }).length, 1);
   });
 
   it('catches images with the wrong name', () => {

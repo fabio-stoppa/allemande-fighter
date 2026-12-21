@@ -78,6 +78,7 @@ describe('hasSpinFrames', () => {
       rows: 1,
       fps: 8,
       feet: 0,
+      breath: 0.74,
       frames: rush === undefined ? {} : { rush },
     });
     assert.equal(hasSpinFrames(undefined), false);
