@@ -105,6 +105,11 @@ export class Input {
   private tapped = new Set<string>();
   /** the keys pressed this frame (for keys that aren't buttons, like Esc) */
   private justTapped = new Set<string>();
+  /**
+   * The on-screen buttons are showing (main.ts hides them when false). A key or gamepad press
+   * hides them; touching the screen anywhere brings them back, so a player is never left without controls.
+   */
+  touchActive = false;
   private touch: ButtonState = {};
   private touchTapped: ButtonState = {};
   /** index (in getGamepads) of each player's gamepad: in the order they were connected */
@@ -118,9 +123,12 @@ export class Input {
   /** shortcuts pressed since the last takeShortcuts() */
   private shortcuts: Shortcut[] = [];
 
-  constructor() {
+  /** `touchDevice`: a phone or tablet, where the on-screen buttons start out showing. */
+  constructor(touchDevice = false) {
+    this.touchActive = touchDevice;
     addEventListener('keydown', e => {
       unlockAudio();
+      this.leaveTouch();
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
       this.keys.add(e.code);
       this.tapped.add(e.code);
@@ -130,7 +138,14 @@ export class Input {
       this.keys.clear();
       this.touch = {};
     });
-    addEventListener('pointerdown', unlockAudio);
+    addEventListener('pointerdown', e => {
+      unlockAudio();
+      if (e.pointerType === 'touch' && !this.touchActive) {
+        this.touchActive = true;
+        // the touch that brought the buttons back isn't a press
+        this.touch = {};
+      }
+    });
     addEventListener('gamepadconnected', e => {
       const { index } = e.gamepad;
       if (!this.pads.includes(index)) this.pads.push(index);
@@ -147,6 +162,14 @@ export class Input {
       this.latched.delete(index);
       this.say(`CONTROLE ${slot + 1}P DESCONECTADO`);
     });
+  }
+
+  /** A key or gamepad press: the on-screen buttons step aside (a touch brings them back). */
+  private leaveTouch(): void {
+    if (!this.touchActive) return;
+    this.touchActive = false;
+    this.touch = {};
+    this.say('TOQUE NA TELA PARA OS BOTÕES');
   }
 
   say(text: string): void {
@@ -250,6 +273,7 @@ export class Input {
     this.players.forEach((player, i) => {
       const pad = this.readPad(i, pads);
       this.padTapped[i] = BUTTONS.some(b => pad[b] && !this.padPrev[i][b]);
+      if (this.padTapped[i]) this.leaveTouch();
       this.padPrev[i] = pad;
       const s: ButtonState = { ...pad };
       for (const b of BUTTONS) s[b] ||= KEYS[i][b].some(code => this.keys.has(code) || this.tapped.has(code));

@@ -287,10 +287,9 @@ function drawPadNotice(): void {
 }
 
 const touchRoot = document.querySelector<HTMLElement>('#touch')!;
-touchRoot.hidden = !touch;
-
-const input = new Input();
+const input = new Input(touch);
 input.bindTouch(touchRoot);
+touchRoot.hidden = !input.touchActive;
 // menu blip = light rumble on the gamepad of whoever pressed
 onMenuSound(kind => input.menuRumble(kind));
 
@@ -311,7 +310,10 @@ function message(lines: string[], color = '#fff'): void {
 class App implements Game {
   readonly input = input;
   readonly content: Content;
-  readonly touch = touch;
+  /** the on-screen buttons are showing (they step aside for a keyboard or gamepad) */
+  get touch(): boolean {
+    return input.touchActive;
+  }
   mode: Mode = 'cpu';
   scene: Scene;
   /** game steps since the page opened (animates the sound notice) */
@@ -468,6 +470,7 @@ async function start(): Promise<void> {
       stepped = true;
     }
     if (settings.fps) refreshMeter.tick(now);
+    if (touchRoot.hidden === input.touchActive) touchRoot.hidden = !input.touchActive;
     // no game step since the last draw (a monitor faster than 60 Hz): the frame on screen is still
     // right, so don't draw it again. A resize clears the canvas, so it forces one draw.
     if (stepped || redraw) {
