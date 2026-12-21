@@ -1,6 +1,6 @@
 import { CpuControls } from '../core/ai.ts';
 import { KICKS, PUNCHES, type Pose } from '../core/types.ts';
-import { eyesRect, FLOOR, H, MAX, METER, W } from '../core/config.ts';
+import { eyesRect, FLOOR, FPS, H, MAX, METER, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
 import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/match.ts';
 import { moveList } from '../core/movelist.ts';
@@ -69,17 +69,23 @@ interface ComboShow {
 }
 type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
 
-// Pause menu (START or Esc during the fight)
-const PAUSE_ITEMS = ['continue', 'moves', 'restart', 'options', 'title'] as const;
+// Pause menu (START or Esc during the fight); TREINO only against the CPU
+const PAUSE_ITEMS = ['continue', 'moves', 'training', 'restart', 'options', 'title'] as const;
 type PauseItem = (typeof PAUSE_ITEMS)[number];
-const PAUSE_LABELS: Record<PauseItem, string> = {
+const PAUSE_LABELS: Record<Exclude<PauseItem, 'training'>, string> = {
   continue: 'CONTINUAR',
   restart: 'RECOMEÇAR',
   moves: 'GOLPES',
   options: 'OPÇÕES',
   title: 'SAIR',
 };
-const PAUSE_PANEL = { w: 200, h: 148 };
+const PAUSE_W = 200;
+/**
+ * Training (pause → TREINO, against the CPU): the CPU stands still pressing nothing, both life
+ * bars refill whenever the fighter is back on their feet, and the clock doesn't run. For trying
+ * moves and checking the hit boxes (?hitboxes). Kept for the next fights until turned off.
+ */
+let training = false;
 /** Move list (pause → GOLPES): the panel and the height of each row. */
 const MOVES_PANEL = { w: 380, h: 176 };
 const MOVES_ROW = 13;
@@ -380,7 +386,10 @@ export class FightScene implements Scene {
   /** One fight frame: fighters, particles, shakes and flashes. */
   private tick(): void {
     const m = this.match;
-    if (this.cpu) this.cpu.think(m.fighters[1], m.fighters[0], m);
+    if (this.cpu && training) {
+      this.cpu.set({});
+      this.keepTraining();
+    } else if (this.cpu) this.cpu.think(m.fighters[1], m.fighters[0], m);
     for (const e of m.step()) this.onEvent(e);
     this.fighterEffects();
     this.projectileWakes();
@@ -431,11 +440,21 @@ export class FightScene implements Scene {
     if (input.keyPressed('Escape') || input.anyPressed(...KICKS)) return this.setPaused(false);
     if (input.anyPressed('up')) this.movePause(-1);
     if (input.anyPressed('down')) this.movePause(1);
-    if (input.anyPressed(...PUNCHES, 'start')) this.choosePause(PAUSE_ITEMS[this.pauseRow]);
+    if (input.anyPressed(...PUNCHES, 'start')) this.choosePause(this.pauseItems[this.pauseRow]);
+  }
+
+  /** The pause menu's rows: TREINO only against the CPU. */
+  private get pauseItems(): readonly PauseItem[] {
+    return this.cpu ? PAUSE_ITEMS : PAUSE_ITEMS.filter(i => i !== 'training');
+  }
+
+  private pauseLabel(item: PauseItem): string {
+    return item === 'training' ? `TREINO: ${training ? 'SIM' : 'NÃO'}` : PAUSE_LABELS[item];
   }
 
   private movePause(d: number): void {
-    this.pauseRow = (this.pauseRow + d + PAUSE_ITEMS.length) % PAUSE_ITEMS.length;
+    const n = this.pauseItems.length;
+    this.pauseRow = (this.pauseRow + d + n) % n;
     blip();
   }
 
@@ -446,6 +465,11 @@ export class FightScene implements Scene {
 
   private choosePause(item: PauseItem): void {
     if (item === 'continue') return this.setPaused(false);
+    if (item === 'training') {
+      training = !training;
+      confirmHit(0.3);
+      return;
+    }
     if (item === 'moves') {
       confirmHit(0.3);
       this.movesOf = this.pausedBy;
@@ -491,16 +515,18 @@ export class FightScene implements Scene {
   }
 
   private drawPauseUI(ctx: CanvasRenderingContext2D): void {
-    const { w, h } = PAUSE_PANEL;
+    const items = this.pauseItems;
+    const w = PAUSE_W;
+    const h = items.length * PAUSE_ROW + 18;
     const box = { x: (W - w) / 2, y: (H - h) / 2 + 10, w, h };
     drawMenuTitle(ctx, 'PAUSA', box.y - 30);
     drawFrameBack(ctx, box);
     drawFrameEdges(ctx, box);
     const tag = `${this.pausedBy + 1}P`;
     const color = PAUSE_COLORS[this.pausedBy];
-    const top = box.y + h / 2 - ((PAUSE_ITEMS.length - 1) * PAUSE_ROW) / 2;
-    PAUSE_ITEMS.forEach((item, i) => {
-      drawMenuCard(ctx, PAUSE_LABELS[item], W / 2 + 6, top + i * PAUSE_ROW, i === this.pauseRow, this.pauseT, {
+    const top = box.y + h / 2 - ((items.length - 1) * PAUSE_ROW) / 2;
+    items.forEach((item, i) => {
+      drawMenuCard(ctx, this.pauseLabel(item), W / 2 + 6, top + i * PAUSE_ROW, i === this.pauseRow, this.pauseT, {
         w: 120,
         h: 18,
         tag,
@@ -1161,6 +1187,13 @@ export class FightScene implements Scene {
     if (fx?.kind === 'rush') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt);
   }
 
+  /** Training: the clock stays put and whoever is back on their feet gets their life back. */
+  private keepTraining(): void {
+    const m = this.match;
+    m.time = m.roundTime * FPS;
+    for (const f of m.fighters) if (f.canAct) f.hp = f.maxHp;
+  }
+
   /** Stage light where an impact appears (stage coordinates), for its one-time lighting. */
   private impactLight(x: number): StageLight | undefined {
     const at = x - Math.round(this.camX);
@@ -1244,7 +1277,7 @@ export class FightScene implements Scene {
 
       // name on a tab below the bar, with the player tag
       const name = def.name.toUpperCase();
-      const tag = !left && this.cpu ? 'CPU' : `${i + 1}P`;
+      const tag = !left && this.cpu ? (training ? 'TREINO' : 'CPU') : `${i + 1}P`;
       const tagW = textWidth(ctx, tag, 5) + 8;
       const nameW = textWidth(ctx, name, 7) + 14;
       const tabW = tagW + nameW;
