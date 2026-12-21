@@ -1,6 +1,8 @@
 // A fighter: states, movement and attacks. Draws nothing.
 import {
   CROUCH_HEIGHT,
+  BODY_PARTS,
+  LIMB_SHORTER,
   GETUP_FRAMES,
   GRAVITY,
   JUMP_BOOST,
@@ -30,6 +32,7 @@ import {
   type MoveName,
   type Pose,
   type SpecialKind,
+  overlaps,
 } from './types.ts';
 
 export type FighterState =
@@ -253,6 +256,44 @@ export class Fighter {
     return { t: this.t + this.side * 17, progress: this.state === 'jump' ? this.jumpProgress : this.attackProgress };
   }
 
+  /** The attack's arm or leg, hittable while it's out (after the windup, until it's pulled back). */
+  limbBox(): Box | null {
+    const a = this.state === 'attack' ? this.attack : null;
+    if (!a || this.t <= a.startup) return null;
+    return this.placed({ x1: 0, x2: Math.max(1, a.reach - LIMB_SHORTER), y1: a.y, y2: a.y + a.h });
+  }
+
+  /** A box written facing right (x from the fighter's position, y up from the feet) placed in the world. */
+  private placed(b: Box): Box {
+    const x1 = this.facing === 1 ? this.x + b.x1 : this.x - b.x2;
+    return { x1, x2: x1 + (b.x2 - b.x1), y1: this.y + b.y1, y2: this.y + b.y2 };
+  }
+
+  /**
+   * Where it can be hit now: legs, torso and head (BODY_PARTS of the body box, standing or
+   * crouching; lying down, the one flat box), plus an attack's arm or leg while it's out.
+   */
+  hurtboxes(): Box[] {
+    const body = this.hurtbox();
+    const down = this.state === 'ko' || this.state === 'knockdown';
+    const tall = body.y2 - body.y1;
+    const boxes: Box[] = down
+      ? [body]
+      : BODY_PARTS.map(p => {
+          const half = (this.def.width / 2) * p.half;
+          return { x1: this.x - half, x2: this.x + half, y1: body.y1 + tall * p.from, y2: body.y1 + tall * p.to };
+        });
+    const limb = this.limbBox();
+    if (limb) boxes.push(limb);
+    return boxes;
+  }
+
+  /** Is any part of it inside `box`? Returns the part hit. */
+  hurtBy(box: Box): Box | undefined {
+    return this.hurtboxes().find(b => overlaps(box, b));
+  }
+
+  /** The single body box: the whole height standing, shorter crouching or lying down. */
   hurtbox(): Box {
     const half = this.def.width / 2;
     const down = this.state === 'ko' || this.state === 'knockdown';

@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
+import { BODY_PARTS, CROUCH_HEIGHT, LIMB_SHORTER } from '../src/core/config.ts';
+import { fighter, fightingMatch, placeClose, run } from './helpers.ts';
+
+describe('hurtboxes', () => {
+  it('are the legs, torso and head of the body box, the head narrower', () => {
+    const { a } = fightingMatch();
+    const [legs, torso, head] = a.hurtboxes();
+    const half = a.def.width / 2;
+    assert.deepEqual(torso, {
+      x1: a.x - half,
+      x2: a.x + half,
+      y1: a.def.height * BODY_PARTS[1].from,
+      y2: a.def.height * BODY_PARTS[1].to,
+    });
+    assert.equal(legs.y1, 0);
+    assert.equal(head.y2, a.def.height);
+    assert.ok(head.x2 - head.x1 < torso.x2 - torso.x1);
+    assert.ok(legs.x2 - legs.x1 < torso.x2 - torso.x1);
+  });
+
+  it('shrink with the body when crouching', () => {
+    const { match, a } = fightingMatch();
+    run(match, 5, { down: true });
+    assert.equal(a.hurtboxes()[2].y2, Math.round(a.def.height * CROUCH_HEIGHT));
+  });
+
+  it('a jab that only reaches the edge of the torso misses the narrower head', () => {
+    const { a } = fightingMatch({ defs: [fighter(), fighter()] });
+    const edge = a.x + a.def.width / 2 - 1;
+    const atHead = { x1: edge, x2: edge + 10, y1: a.def.height * 0.9, y2: a.def.height };
+    const atTorso = { x1: edge, x2: edge + 10, y1: a.def.height * 0.6, y2: a.def.height * 0.7 };
+    assert.equal(a.hurtBy(atHead), undefined);
+    assert.ok(a.hurtBy(atTorso));
+  });
+
+  it('lying down, there is one flat box', () => {
+    const { a } = fightingMatch();
+    a.setState('knockdown');
+    assert.deepEqual(a.hurtboxes(), [a.hurtbox()]);
+  });
+});
+
+describe('the attacking limb can be hit', () => {
+  it('only once the attack is out', () => {
+    const { match, a } = fightingMatch();
+    const hk = a.def.attacks.hk;
+    run(match, 1, { hk: true });
+    let frames = 0;
+    while (!a.limbBox() && frames < 60) {
+      assert.equal(a.hurtboxes().length, BODY_PARTS.length);
+      run(match, 1);
+      frames++;
+    }
+    // out right after the windup, and over the attack's own area
+    assert.equal(a.state, 'attack');
+    assert.equal(a.t, hk.startup + 1);
+    assert.deepEqual(a.limbBox(), { x1: a.x, x2: a.x + hk.reach - LIMB_SHORTER, y1: hk.y, y2: hk.y + hk.h });
+    assert.equal(a.hurtboxes().length, BODY_PARTS.length + 1);
+  });
+
+  it('a whiffed heavy kick gets punished on the leg, out of reach of the body', () => {
+    const { match, a, b } = fightingMatch();
+    // the kick falls short of B, and B's jab can't reach A's body, only the leg
+    const d = 70;
+    placeClose(match, d);
+    assert.ok(d - a.def.width / 2 > b.def.attacks.lp.reach);
+    assert.ok(d - b.def.width / 2 > a.def.attacks.hk.reach);
+    run(match, 1, { hk: true });
+    run(match, a.def.attacks.hk.startup);
+    const events = run(match, 8, {}, { lp: true });
+    assert.ok(events.some(e => e.type === 'hit' && e.target === a));
+    assert.ok(!events.some(e => e.type === 'hit' && e.target === b));
+  });
+});

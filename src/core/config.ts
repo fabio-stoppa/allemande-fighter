@@ -51,6 +51,23 @@ export const BODY_RATIO = 0.92;
  * them scaled (fitAttacksToBody), so each attack stays at the same place on the body.
  */
 export const BASE_HEIGHT = 80;
+/**
+ * Where a fighter can be hit, as parts of the body box (standing or crouching): from/to are
+ * fractions of its height from the feet, half is the fraction of its half-width. The head is
+ * narrower than the torso, the legs a little narrower, as in Street Fighter. Defined here, not
+ * measured from the drawings: the art is drawn to match the rules.
+ */
+export const BODY_PARTS = [
+  { from: 0, to: 0.45, half: 0.8 }, // legs
+  { from: 0.45, to: 0.8, half: 1 }, // torso
+  { from: 0.8, to: 1, half: 0.6 }, // head
+] as const;
+/**
+ * While an attack is out (active and recovery), the attacker's arm or leg can be hit, as in Street
+ * Fighter: the attack's own area, this many game pixels shorter, so whiffing up close gets punished
+ * but trading blows at the very tip still needs the better reach.
+ */
+export const LIMB_SHORTER = 4;
 /** Collision body width for each build. */
 export const BUILD_WIDTH: Record<Build, number> = { slim: 24, normal: 28, big: 36 };
 export const HEIGHT_CM_RANGE = [100, 230] as const;

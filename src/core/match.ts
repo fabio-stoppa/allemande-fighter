@@ -3,7 +3,7 @@
 import { AIR_TUCK, FPS, MARGIN, MAX, METER, ROUND_TIME, ROUNDS_TO_WIN, THROW, W } from './config.ts';
 import type { Controls } from './controls.ts';
 import { Fighter, type Arena } from './fighter.ts';
-import { overlaps, type AttackData, type FighterData, type HitLevel, type SpecialData } from './types.ts';
+import { type AttackData, type FighterData, type HitLevel, type SpecialData } from './types.ts';
 
 export type Phase = 'intro' | 'fight' | 'ko' | 'end';
 
@@ -157,9 +157,10 @@ export class Match implements Arena {
   tryHit(attacker: Fighter, target: Fighter, attack: AttackData): void {
     if (target.state === 'ko' || target.invulnerable) return;
     const box = attacker.hitbox(attack);
-    if (!overlaps(box, target.hurtbox())) return;
+    const part = target.hurtBy(box);
+    if (!part) return;
     attacker.attackHit = true;
-    const y = (Math.max(box.y1, target.y) + Math.min(box.y2, target.y + target.def.height)) / 2;
+    const y = (Math.max(box.y1, part.y1) + Math.min(box.y2, part.y2)) / 2;
     this.applyHit(
       target,
       attack.damage,
@@ -351,7 +352,7 @@ export class Match implements Arena {
       const target = this.fighters.find(f => f !== p.owner)!;
       const r = p.special.size * 0.3; // the drawing has tips and a trail: the hit area is the core
       const box = { x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r };
-      if (!p.dead && p.wait === 0 && target.state !== 'ko' && !target.invulnerable && overlaps(box, target.hurtbox())) {
+      if (!p.dead && p.wait === 0 && target.state !== 'ko' && !target.invulnerable && target.hurtBy(box)) {
         p.hits--;
         p.dead = p.hits <= 0;
         if (!p.dead) p.wait = MAX.projectile.rehit;

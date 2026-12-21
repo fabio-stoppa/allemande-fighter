@@ -113,6 +113,8 @@ const HUD_DROP = 6;
  * sprites' rim light: its strength and line width (game px).
  */
 const HUD_LIGHT_STEP = 16;
+/** Debug: open the game with ?hitboxes to see the hit boxes in the fight. */
+const SHOW_BOXES = new URLSearchParams(location.search).has('hitboxes');
 /** impacts: color steps of their light, so nearby impacts share one lit strip (finer than the HUD's) */
 const IMPACT_LIGHT_STEP = 8;
 const HUD_GLOW_ALPHA = 0.8;
@@ -750,6 +752,24 @@ export class FightScene implements Scene {
     return { x: facing > 0 ? Math.min(reach, target.x) : Math.max(reach, target.x), y: this.floorY(a) - tip.up };
   }
 
+  /** Debug view (?hitboxes): where each fighter can be hit (cyan) and their attack while it's active (red). */
+  private drawBoxes(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    ctx.lineWidth = 1;
+    const box = (b: { x1: number; x2: number; y1: number; y2: number }) =>
+      ctx.strokeRect(b.x1, FLOOR - b.y2, b.x2 - b.x1, b.y2 - b.y1);
+    for (const f of this.match.fighters) {
+      ctx.strokeStyle = '#22d3ee';
+      for (const b of f.hurtboxes()) box(b);
+      const a = f.state === 'attack' ? f.attack : null;
+      if (a && f.t > a.startup && f.t <= a.startup + a.active) {
+        ctx.strokeStyle = '#ef4444';
+        box(f.hitbox(a));
+      }
+    }
+    ctx.restore();
+  }
+
   /** Which way the hit pushes the target (the sparks fly that way). */
   private awayFromAttacker(target: Fighter): -1 | 1 {
     const attacker = this.match.fighters[1 - target.side];
@@ -888,6 +908,7 @@ export class FightScene implements Scene {
 
     for (const p of m.projectiles) drawProjectile(ctx, p, this.loaded(p.owner), FLOOR - p.y, pixelArt);
     this.fx.draw(ctx);
+    if (SHOW_BOXES) this.drawBoxes(ctx);
     ctx.restore();
     ctx.restore();
 
