@@ -1,14 +1,96 @@
-// Fight effects: hit bursts, slashes, sparks, embers, smoke, dust, guard shields, rings, stars,
-// floor shockwaves, flares and anime focus lines. Browser side only (draws on a canvas).
-// The scene decides when to spawn them; this file moves and draws them.
+// Fight effects: pixel-art impacts (hit sparks, heavy hits, guards, ground bursts, dash dust),
+// sparks, embers, smoke, dust, rings, flares and anime focus lines. Browser side only (draws on a
+// canvas). The scene decides when to spawn them; this file moves and draws them.
 //
-// Look: the solid shapes (burst, slash, shield) have dark outlines, gradients and a flowing grain
-// texture, and wear away (holes, thinning) instead of only fading; the light effects (flares,
-// rings, rays) go on top in 'screen', sparks and embers in 'lighter'.
+// Look: the impacts are hand-drawn animations from one atlas (src/assets/impacts.png, cut by
+// tools/cut_impacts.py), solid with dark outlines and no glow of their own: the light comes from
+// the flares, rings and sparks on top ('screen' and 'lighter'), so it can follow the hit's color.
+// They take the stage light like the fighters do: the dust and debris fully (matter), the hot
+// frames only a little (they give off light of their own), and the rim light on both.
 //
 // Performance: no allocation per frame (dead effects are compacted in place), a hard cap on
-// particles, glows and puffs drawn from small cached gradient sprites (one drawImage each), the
-// grain is one 64x64 tile built once, and each shape is a single path (a few fills/strokes).
+// particles, glows and puffs drawn from small cached gradient sprites (one drawImage each), and
+// each impact is one drawImage. Impacts don't move, so each one is lit once, not every frame: a
+// lit copy of its strip, each cell lit the first time it shows, kept for the next impact in the
+// same light.
+
+import impactsUrl from '../assets/impacts.png?url';
+
+/**
+ * The impact animations in the atlas: one strip each, `n` cells of w x h, the anchor (impact point,
+ * or floor contact for ground and dash) at (ax, ay) in every cell. Printed by tools/cut_impacts.py.
+ * All of them face right (the blow travels to the right).
+ */
+const IMPACTS = {
+  hit: { y: 0, w: 341, h: 205, ax: 146, ay: 104, n: 6 },
+  heavy: { y: 205, w: 340, h: 247, ax: 196, ay: 101, n: 6 },
+  guard: { y: 452, w: 198, h: 188, ax: 122, ay: 88, n: 6 },
+  ground: { y: 640, w: 274, h: 207, ax: 124, ay: 205, n: 6 },
+  dash: { y: 847, w: 247, h: 90, ax: 125, ay: 88, n: 6 },
+} as const;
+export type ImpactKind = keyof typeof IMPACTS;
+
+/** The first frame where each animation is matter (dust, debris), fully lit; the frames before glow. */
+const MATTER_FROM: Record<ImpactKind, number> = { hit: 6, heavy: 6, guard: 6, ground: 3, dash: 0 };
+/** How much of the stage light the glowing frames take (0: none, 1: as much as the dust). */
+const GLOW_LIGHT = 0.25;
+/** Lit strips kept (each up to ~2 MB); the least recently used go first. */
+const LIT_STRIPS_MAX = 8;
+
+/** The stage light at a spot: ambient (CSS rgba, alpha = strength) and the rim light's two sides. */
+export interface StageLight {
+  ambient: string;
+  rim?: { left: string; right: string };
+}
+
+/** How the impacts get lit (the fight scene supplies it; without it they're drawn as is). */
+export interface ImpactLighting {
+  /** the stage light at x (stage coordinates); undefined: no light there yet */
+  at(x: number): StageLight | undefined;
+  /** draws a region of an image lit like the fighters (render.ts drawLit) */
+  draw(
+    g: CanvasRenderingContext2D,
+    dx: number,
+    dy: number,
+    img: CanvasImageSource,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    light: string,
+    rim: { left: string; right: string } | undefined,
+    pxPerGame: number,
+  ): void;
+}
+
+/** One animation's strip lit for one light; each cell is lit the first time it's drawn. */
+interface LitStrip {
+  canvas: HTMLCanvasElement;
+  done: boolean[];
+  ambient: string;
+  rim?: { left: string; right: string };
+  pxPerGame: number;
+}
+
+/** The light at `k` of its strength (rgba(r,g,b,a) -> rgba(r,g,b,a*k)). */
+function weaker(light: string, k: number): string {
+  return light.replace(/,([\d.]+)\)$/, (_, a: string) => `,${(Number(a) * k).toFixed(2)})`);
+}
+
+let impactSheet: HTMLImageElement | null = null;
+/** The atlas, loaded on first use (an impact spawned before it arrives is just not drawn). */
+function impactImage(): HTMLImageElement | null {
+  if (!impactSheet) {
+    impactSheet = new Image();
+    impactSheet.src = impactsUrl;
+  }
+  return impactSheet.complete && impactSheet.naturalWidth > 0 ? impactSheet : null;
+}
+
+/** Starts loading the impact atlas (the fight scene calls it, so the first hit already has it). */
+export function preloadImpacts(): void {
+  impactImage();
+}
 
 type ParticleKind = 'spark' | 'ember' | 'dust';
 interface Particle {
@@ -26,31 +108,30 @@ interface Particle {
   grow: number;
   alpha: number;
 }
-type ShapeKind = 'burst' | 'slash' | 'guard' | 'ring' | 'floor' | 'star' | 'flare' | 'lines';
+type ShapeKind = 'ring' | 'flare' | 'lines' | 'impact';
 interface Shape {
   kind: ShapeKind;
   x: number;
   y: number;
   color: string;
-  /** second color (burst outline, slash edge) */
-  edge: string;
   size: number;
   life: number;
   maxLife: number;
-  /** rotation, or which way it faces (slash, guard) */
-  angle: number;
-  /** burst: spike lengths (0..1), random per hit so no two bursts look alike */
-  spikes?: number[];
+  /** impact: which animation */
+  anim?: ImpactKind;
+  /** impact: 1 = as drawn (facing right), -1 = mirrored */
+  flipX?: number;
+  /** impact: 1 = as drawn, -1 = upside down (hit sparks only, so a combo doesn't repeat itself) */
+  flipY?: number;
+  /** impact: its strip lit by the stage where it appeared (none: drawn straight from the atlas) */
+  strip?: LitStrip;
 }
 
 /** Above this, the oldest particles are dropped (a long combo can't snowball the frame time). */
 const MAX_PARTICLES = 320;
 /** Size of the cached gradient sprites (scaled when drawn). */
 const SPRITE = 32;
-const STAR_RAYS = 8;
-const BURST_SPIKES = 16;
 const FOCUS_LINES = 34;
-const SLASH_STEPS = 12;
 const GRAIN = 64;
 const TAU = Math.PI * 2;
 
@@ -100,15 +181,6 @@ function sweep<T extends { life: number }>(list: T[]): void {
   let n = 0;
   for (const p of list) if (p.life > 0) list[n++] = p;
   list.length = n;
-}
-
-/** Darker (k < 1) or lighter (k > 1, toward white) version of a hex color. */
-function shade(hex: string, k: number): string {
-  let h = hex.replace('#', '');
-  if (h.length === 3) h = [...h].map(c => c + c).join('');
-  const n = parseInt(h, 16);
-  const ch = (v: number) => Math.round(k <= 1 ? v * k : v + (255 - v) * (k - 1));
-  return `rgb(${ch((n >> 16) & 255)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
 }
 
 /**
@@ -174,6 +246,13 @@ const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 export class Effects {
   private particles: Particle[] = [];
   private shapes: Shape[] = [];
+  private strips = new Map<string, LitStrip>();
+
+  private lighting?: ImpactLighting;
+
+  constructor(lighting?: ImpactLighting) {
+    this.lighting = lighting;
+  }
 
   clear(): void {
     this.particles.length = 0;
@@ -278,51 +357,30 @@ export class Effects {
   }
 
   /**
-   * The hit spark itself: a jagged starburst, white-hot inside, that pops open in two frames and
-   * then breaks up into thin spikes. Leaning toward dir.
+   * A pixel-art impact from the atlas, played once over `life` frames. size: the cell's width in
+   * game pixels (the animation's reach, debris included). dir: which way the blow travels
+   * (0 = either way, picked at random). Hit sparks are also flipped upside down at random.
    */
-  burst(x: number, y: number, color: string, edge: string, size: number, dir: -1 | 0 | 1 = 0, life = 9): void {
-    const spikes = Array.from({ length: BURST_SPIKES }, (_, i) =>
-      i % 2 ? rand(0.2, 0.34) : i % 4 ? rand(0.6, 0.8) : rand(0.9, 1.15),
-    );
-    this.push('burst', x, y, color, size, life, dir === 0 ? rand(0, TAU) : dir > 0 ? 0 : Math.PI, edge, spikes);
-  }
-
-  /** Crescent swoosh through the impact point, as if the blow cut the air. dir: which way it sweeps. */
-  slash(x: number, y: number, color: string, edge: string, size: number, dir: -1 | 1, life = 8): void {
-    // tilted a bit, randomly up or down, so a combo reads as several different blows
-    const tilt = rand(-0.7, 0.7);
-    this.push('slash', x, y, color, size, life, (dir > 0 ? 0 : Math.PI) + tilt, edge);
-  }
-
-  /** Guard: a curved shield flashing on the defender's side, facing the attacker (dir: toward the defender). */
-  guard(x: number, y: number, color: string, size: number, dir: -1 | 1, life = 10): void {
-    this.push('guard', x, y, color, size, life, dir > 0 ? Math.PI : 0, '#ffffff');
+  impact(kind: ImpactKind, x: number, y: number, size: number, dir: -1 | 0 | 1 = 0, life = 12): void {
+    const flipX = dir === 0 ? (Math.random() < 0.5 ? -1 : 1) : dir;
+    const flipY = kind === 'hit' || kind === 'heavy' ? (Math.random() < 0.5 ? -1 : 1) : 1;
+    const strip = this.litStrip(kind, x, size, flipX);
+    this.shapes.push({ kind: 'impact', x, y, color: '', size, life, maxLife: life, anim: kind, flipX, flipY, strip });
   }
 
   /** Shockwave that opens fast and thins out. */
   ring(x: number, y: number, color: string, size: number, life = 12): void {
-    this.push('ring', x, y, color, size, life, 0, color);
-  }
-
-  /** Flattened shockwave along the floor (hard landings, K.O.). */
-  floorWave(x: number, floor: number, color: string, size: number, life = 16): void {
-    this.push('floor', x, floor, color, size, life, 0, color);
-  }
-
-  /** Streaks bursting out of the impact point, like in the arcades (heavy hits). */
-  star(x: number, y: number, color: string, size: number, life = 10): void {
-    this.push('star', x, y, color, size, life, Math.random() * Math.PI, color);
+    this.push('ring', x, y, color, size, life);
   }
 
   /** Short glow at the impact point: white core, colored halo. */
   flare(x: number, y: number, color: string, size: number, life = 7): void {
-    this.push('flare', x, y, color, size, life, 0, color);
+    this.push('flare', x, y, color, size, life);
   }
 
   /** Anime focus lines: thin wedges rushing in from the screen edges toward a point. */
   focusLines(x: number, y: number, color: string, life = 10): void {
-    this.push('lines', x, y, color, 0, life, 0, color);
+    this.push('lines', x, y, color, 0, life);
   }
 
   // ---------- frame ----------
@@ -362,13 +420,12 @@ export class Effects {
     }
     for (const s of this.shapes) if (s.kind === 'lines') this.drawLines(ctx, s);
 
-    // solid bodies, normal blending: they have outlines, gradients and grain, so they read as
-    // matter, not as see-through stickers
-    for (const s of this.shapes) {
-      const k = 1 - s.life / s.maxLife;
-      if (s.kind === 'slash') this.drawSlash(ctx, s, k);
-      else if (s.kind === 'guard') this.drawGuard(ctx, s, k);
-      else if (s.kind === 'burst') this.drawBurst(ctx, s, k);
+    // the impacts, normal blending: solid pixel art with dark outlines, so they read as matter
+    const sheet = impactImage();
+    if (sheet) {
+      ctx.globalAlpha = 1;
+      ctx.imageSmoothingQuality = 'high';
+      for (const s of this.shapes) if (s.kind === 'impact') this.drawImpact(ctx, sheet, s);
     }
 
     // light on top: 'screen' brightens without blowing out to flat white like 'lighter'
@@ -376,9 +433,7 @@ export class Effects {
     for (const s of this.shapes) {
       const k = 1 - s.life / s.maxLife;
       if (s.kind === 'flare') this.drawFlare(ctx, s, k);
-      else if (s.kind === 'ring') this.drawRing(ctx, s, k, 1);
-      else if (s.kind === 'floor') this.drawRing(ctx, s, k, 0.22);
-      else if (s.kind === 'star') this.drawStar(ctx, s, k);
+      else if (s.kind === 'ring') this.drawRing(ctx, s, k);
     }
     ctx.globalCompositeOperation = 'lighter';
     for (const p of this.particles) {
@@ -419,18 +474,8 @@ export class Effects {
     if (this.particles.length > MAX_PARTICLES) this.particles.splice(0, this.particles.length - MAX_PARTICLES);
   }
 
-  private push(
-    kind: ShapeKind,
-    x: number,
-    y: number,
-    color: string,
-    size: number,
-    life: number,
-    angle: number,
-    edge: string,
-    spikes?: number[],
-  ): void {
-    this.shapes.push({ kind, x, y, color, edge, size, life, maxLife: life, angle, spikes });
+  private push(kind: ShapeKind, x: number, y: number, color: string, size: number, life: number): void {
+    this.shapes.push({ kind, x, y, color, size, life, maxLife: life });
   }
 
   /** A comet: a narrow kite pointing along the velocity, its tail as long as the speed, white-hot at first. */
@@ -465,208 +510,79 @@ export class Effects {
   }
 
   /**
-   * Shockwave: a broken ring (dashes, turned a little each time) with a colored body and a white-hot
-   * core line; it thins as it opens instead of only fading. squash < 1 flattens it (floor wave).
+   * The lit strip for an impact of `kind` appearing at x, from the cache or a new (still blank) one.
+   * Undefined when there's no stage light there.
    */
-  private drawRing(ctx: CanvasRenderingContext2D, s: Shape, k: number, squash: number): void {
+  private litStrip(kind: ImpactKind, x: number, size: number, flipX: number): LitStrip | undefined {
+    const light = this.lighting?.at(x);
+    if (!light) return undefined;
+    const a = IMPACTS[kind];
+    // the strip is lit facing right and drawn mirrored when flipped: then each rim lights the other side
+    const rim = light.rim && flipX < 0 ? { left: light.rim.right, right: light.rim.left } : light.rim;
+    // in half steps, so impacts of about the same size share a strip
+    const pxPerGame = Math.round((a.w / size) * 2) / 2;
+    const key = `${kind}|${light.ambient}|${rim?.left ?? ''}|${rim?.right ?? ''}|${pxPerGame}`;
+    let strip = this.strips.get(key);
+    if (strip) {
+      this.strips.delete(key); // moved to the end: most recently used
+    } else {
+      const canvas = document.createElement('canvas');
+      canvas.width = a.w * a.n;
+      canvas.height = a.h;
+      strip = { canvas, done: [], ambient: light.ambient, rim, pxPerGame };
+      if (this.strips.size >= LIT_STRIPS_MAX) this.strips.delete(this.strips.keys().next().value!);
+    }
+    this.strips.set(key, strip);
+    return strip;
+  }
+
+  /** One frame of an impact animation: the cell scaled to `size` wide, its anchor on (x, y). */
+  private drawImpact(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, s: Shape): void {
+    const kind = s.anim!;
+    const a = IMPACTS[kind];
+    const frame = Math.min(a.n - 1, Math.floor((1 - s.life / s.maxLife) * a.n));
+    let src: CanvasImageSource = sheet;
+    let sy = a.y;
+    const st = s.strip;
+    if (st && this.lighting) {
+      if (!st.done[frame]) {
+        const light = frame < MATTER_FROM[kind] ? weaker(st.ambient, GLOW_LIGHT) : st.ambient;
+        const g = st.canvas.getContext('2d')!;
+        this.lighting.draw(g, frame * a.w, 0, sheet, frame * a.w, a.y, a.w, a.h, light, st.rim, st.pxPerGame);
+        st.done[frame] = true;
+      }
+      src = st.canvas;
+      sy = 0;
+    }
+    const k = s.size / a.w;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.scale(k * s.flipX!, k * s.flipY!);
+    ctx.drawImage(src, frame * a.w, sy, a.w, a.h, -a.ax, -a.ay, a.w, a.h);
+    ctx.restore();
+  }
+
+  /**
+   * Shockwave: a broken ring (dashes, turned a little each time) with a colored body and a white-hot
+   * core line; it thins as it opens instead of only fading.
+   */
+  private drawRing(ctx: CanvasRenderingContext2D, s: Shape, k: number): void {
     const r = 3 + s.size * easeOut(k);
     const thin = 1 - k;
     ctx.globalAlpha = Math.min(1, thin * 1.8);
     ctx.beginPath();
-    ctx.ellipse(s.x, s.y, r, r * squash, 0, 0, TAU);
+    ctx.arc(s.x, s.y, r, 0, TAU);
     // dashes get longer as it opens, so it breaks up into arcs
     const seg = r * 0.5;
     ctx.setLineDash([seg, seg * 0.18 + k * seg * 0.6, seg * 0.4, seg * 0.12]);
     ctx.lineDashOffset = -k * r * 0.8;
     ctx.strokeStyle = s.color;
-    ctx.lineWidth = (squash < 1 ? 6 : 4.5) * thin + 0.5;
+    ctx.lineWidth = 4.5 * thin + 0.5;
     ctx.stroke();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = Math.max(0.4, 1.4 * thin);
     ctx.stroke();
     ctx.setLineDash([]);
-  }
-
-  /** Tapered rays in one path, filled with a gradient: white at the heart, the color, then nothing. */
-  private drawStar(ctx: CanvasRenderingContext2D, s: Shape, k: number): void {
-    const reach = s.size * easeOut(k, 2);
-    if (reach < 1) return;
-    const w = 3.4 * (1 - k) + 0.4;
-    const grad = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, reach);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.45, s.color);
-    grad.addColorStop(1, rgba('#000000', 0));
-    ctx.globalAlpha = Math.min(1, (1 - k) * 1.6);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    for (let i = 0; i < STAR_RAYS; i++) {
-      const a = s.angle + (i / STAR_RAYS) * TAU;
-      const len = i % 2 ? reach * 0.6 : reach;
-      const cx = Math.cos(a);
-      const cy = Math.sin(a);
-      // the ray starts a little off the center (the flare fills it) and narrows to a point
-      const r0 = len * 0.3;
-      ctx.moveTo(s.x + cx * r0 - cy * w, s.y + cy * r0 + cx * w);
-      ctx.lineTo(s.x + cx * len, s.y + cy * len);
-      ctx.lineTo(s.x + cx * r0 + cy * w, s.y + cy * r0 - cx * w);
-      ctx.closePath();
-    }
-    ctx.fill();
-  }
-
-  /** The burst outline at `scale` of its size, as part of the current path. */
-  private burstPath(ctx: CanvasRenderingContext2D, s: Shape, r: number, scale: number): void {
-    const spikes = s.spikes!;
-    for (let i = 0; i < BURST_SPIKES; i++) {
-      const a = s.angle + (i / BURST_SPIKES) * TAU;
-      // the spikes facing the hit direction (angle) reach further
-      const lean = 1 + 0.35 * Math.cos(a - s.angle);
-      const len = r * spikes[i] * lean * scale;
-      const px = s.x + Math.cos(a) * len;
-      const py = s.y + Math.sin(a) * len;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-  }
-
-  /**
-   * Jagged starburst, solid: dark outline, gradient from white-hot to a deep shade at the tips,
-   * grain flowing through it. Frames 0-2 it pops open; then a hole eats it from the center out
-   * (it wears away instead of turning transparent).
-   */
-  private drawBurst(ctx: CanvasRenderingContext2D, s: Shape, k: number): void {
-    const pop = Math.min(1, k / 0.25);
-    const r = s.size * (0.55 + 0.45 * easeOut(pop, 2)) * (1 + 0.25 * k);
-    const hole = k < 0.25 ? 0 : easeOut((k - 0.25) / 0.75, 2);
-    ctx.beginPath();
-    this.burstPath(ctx, s, r, 1);
-    if (hole > 0) this.burstPath(ctx, s, r, hole);
-    // only the very end fades
-    ctx.globalAlpha = k < 0.75 ? 1 : (1 - k) * 4;
-    ctx.lineJoin = 'miter';
-    ctx.strokeStyle = shade(s.edge, 0.35);
-    ctx.lineWidth = Math.max(0.8, 2.6 * (1 - k));
-    ctx.stroke();
-    const grad = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r * 1.2);
-    grad.addColorStop(0, s.color);
-    grad.addColorStop(0.3, shade(s.edge, 1.55));
-    grad.addColorStop(0.65, s.edge);
-    grad.addColorStop(1, shade(s.edge, 0.55));
-    ctx.fillStyle = grad;
-    ctx.fill('evenodd');
-    texture(ctx, s.x, s.y, s.angle, k, 0.75);
-    ctx.lineJoin = 'round';
-  }
-
-  /** The crescent outline (thick in the middle, pointed at both ends), as the current path. */
-  private slashPath(
-    ctx: CanvasRenderingContext2D,
-    cx: number,
-    cy: number,
-    r: number,
-    a0: number,
-    sweep: number,
-    thick: number,
-  ): void {
-    ctx.beginPath();
-    for (let i = 0; i <= SLASH_STEPS; i++) {
-      const a = a0 + (sweep * i) / SLASH_STEPS;
-      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    }
-    for (let i = SLASH_STEPS - 1; i > 0; i--) {
-      const t = i / SLASH_STEPS;
-      const a = a0 + sweep * t;
-      // a bit fuller toward the leading end, like a blade's wake
-      const rr = r - thick * Math.sin(Math.PI * t) * (0.7 + 0.6 * t);
-      ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-    }
-    ctx.closePath();
-  }
-
-  /**
-   * Blade wake: a crescent whose gradient runs from nothing on the inside to the color and a white
-   * cutting edge outside, with grain and dashed speed streaks running along it. It sweeps and thins.
-   */
-  private drawSlash(ctx: CanvasRenderingContext2D, s: Shape, k: number): void {
-    const r = s.size;
-    const sweep = 1.2 + 0.9 * easeOut(k, 2);
-    const mid = s.angle + (k - 0.5) * 0.6;
-    const a0 = mid - sweep / 2;
-    const thick = r * 0.34 * (1 - k * 0.8);
-    // centered behind the impact, so the arc passes through it
-    const cx = s.x - Math.cos(s.angle) * r * 0.8;
-    const cy = s.y - Math.sin(s.angle) * r * 0.8;
-    const grad = ctx.createRadialGradient(cx, cy, r - thick * 1.3, cx, cy, r);
-    grad.addColorStop(0, rgba('#000000', 0));
-    grad.addColorStop(0.45, shade(s.color, 0.6));
-    grad.addColorStop(0.8, s.color);
-    grad.addColorStop(1, s.edge);
-    ctx.globalAlpha = k < 0.6 ? 1 : (1 - k) * 2.5;
-    ctx.fillStyle = grad;
-    this.slashPath(ctx, cx, cy, r, a0, sweep, thick);
-    ctx.fill();
-    // strands flowing along the blade (tangent at the middle)
-    texture(ctx, s.x, s.y, mid + Math.PI / 2, k * 2, 0.6);
-    // speed streaks inside the wake
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = s.edge;
-    ctx.lineWidth = 0.8;
-    ctx.setLineDash([r * 0.35, r * 0.12, r * 0.12, r * 0.2]);
-    ctx.lineDashOffset = -k * r * 1.5;
-    ctx.beginPath();
-    for (const f of [0.25, 0.55]) {
-      ctx.moveTo(cx + Math.cos(a0 + sweep * 0.2) * (r - thick * f), cy + Math.sin(a0 + sweep * 0.2) * (r - thick * f));
-      ctx.arc(cx, cy, r - thick * f, a0 + sweep * 0.2, a0 + sweep * 0.85);
-    }
-    ctx.stroke();
-    ctx.restore();
-    // the cutting edge, white and crisp
-    ctx.strokeStyle = s.edge;
-    ctx.lineWidth = Math.max(0.5, 1.6 * (1 - k));
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, a0 + sweep * 0.1, a0 + sweep * 0.9);
-    ctx.stroke();
-  }
-
-  /**
-   * Energy shield: a curved band, gradient from clear inside to the color at the rim, grain, a dark
-   * outer line and bright hex facets. Swells a little; the band narrows toward the rim as it goes.
-   */
-  private drawGuard(ctx: CanvasRenderingContext2D, s: Shape, k: number): void {
-    const r = s.size * (0.85 + 0.25 * easeOut(k));
-    const span = 2.3;
-    const a0 = s.angle - span / 2;
-    const inner = r * (0.62 + 0.3 * k);
-    ctx.globalAlpha = k < 0.6 ? 1 : (1 - k) * 2.5;
-    const grad = ctx.createRadialGradient(s.x, s.y, inner, s.x, s.y, r);
-    grad.addColorStop(0, rgba('#000000', 0));
-    grad.addColorStop(0.55, shade(s.color, 0.8));
-    grad.addColorStop(1, shade(s.color, 1.5));
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, r, a0, a0 + span);
-    ctx.arc(s.x, s.y, inner, a0 + span, a0, true);
-    ctx.closePath();
-    ctx.fill();
-    texture(ctx, s.x, s.y, s.angle + Math.PI / 2, k, 0.55);
-    ctx.strokeStyle = shade(s.color, 0.35);
-    ctx.lineWidth = 2.2 * (1 - k) + 0.6;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, r + 1, a0, a0 + span);
-    ctx.stroke();
-    ctx.strokeStyle = s.edge;
-    ctx.lineWidth = 1.6 * (1 - k) + 0.4;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, r, a0, a0 + span);
-    // facets: short spokes across the band
-    for (let i = 1; i < 5; i++) {
-      const a = a0 + (span * i) / 5;
-      ctx.moveTo(s.x + Math.cos(a) * inner, s.y + Math.sin(a) * inner);
-      ctx.lineTo(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r);
-    }
-    ctx.stroke();
   }
 
   /** Wedges from far outside the screen toward the point, redrawn at random every frame (the flicker is the look). */

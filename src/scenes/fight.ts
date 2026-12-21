@@ -25,6 +25,7 @@ import {
 import { hasSpinFrames } from '../core/animation.ts';
 import {
   drawFighterShadow,
+  drawLit,
   drawFighterSprite,
   drawProjectile,
   drawSpecialFx,
@@ -47,7 +48,7 @@ import {
   drawSlantPortrait,
   slantPath,
 } from '../engine/ui.ts';
-import { Effects, texture } from '../engine/fx.ts';
+import { Effects, preloadImpacts, texture, type StageLight } from '../engine/fx.ts';
 import { OptionsScene } from './options.ts';
 import type { Game, Scene } from './scene.ts';
 
@@ -112,6 +113,8 @@ const HUD_DROP = 6;
  * sprites' rim light: its strength and line width (game px).
  */
 const HUD_LIGHT_STEP = 16;
+/** impacts: color steps of their light, so nearby impacts share one lit strip (finer than the HUD's) */
+const IMPACT_LIGHT_STEP = 8;
 const HUD_GLOW_ALPHA = 0.8;
 const HUD_GLOW_WIDTH = 1.5;
 const PORTRAIT_W = 46;
@@ -180,7 +183,8 @@ export class FightScene implements Scene {
   private readonly match: Match;
   private readonly cpu: CpuControls | null;
   /** sparks, dust, rings and flares */
-  private fx = new Effects();
+  /** impacts lit by the stage like the fighters (read when one appears, so after the constructor) */
+  private fx = new Effects({ at: x => this.impactLight(x), draw: drawLit });
   /** zoom punch toward a heavy hit (k: strength, fading), in stage coordinates */
   private punchZoom = { k: 0, x: 0, y: 0 };
   /** sideways recoil of the screen, along the hit (flips sign and shrinks every frame, like a spring) */
@@ -251,6 +255,8 @@ export class FightScene implements Scene {
     this.game = game;
     this.defs = defs;
     this.stage = stage;
+    // the round intro gives it time to arrive before the first hit
+    preloadImpacts();
     this.cpu = game.mode === 'cpu' ? new CpuControls() : null;
     const [p1, p2] = game.input.players;
     this.match = new Match(defs, [p1, this.cpu ?? p2], { width: stage.width, screen: W });
@@ -582,7 +588,7 @@ export class FightScene implements Scene {
           // muzzle blast where the shot leaves the hands
           const hand = f.x + f.facing * 24;
           const color = specialColor(f);
-          this.fx.burst(hand, chest, '#ffffff', color, f.maxSpecial ? 40 : 28, f.facing);
+          this.fx.flare(hand, chest, color, f.maxSpecial ? 64 : 44, 9);
           this.fx.sparks(hand, chest, [color, '#ffffff'], 12, 3.5, f.facing);
           this.fx.ring(hand, chest, '#ffffff', 22, 9);
           this.shake = Math.max(this.shake, f.maxSpecial ? 5 : 2.5);
@@ -644,8 +650,8 @@ export class FightScene implements Scene {
         {
           const y = FLOOR - e.y;
           const dir = this.awayFromAttacker(e.target);
-          // shield on the defender's side, facing the blow; sparks bounce back off it
-          this.fx.guard(e.x + dir * 14, y, '#38bdf8', 24, dir);
+          // the blow splashes on the defender's guard; sparks bounce back off it
+          this.fx.impact('guard', e.x + dir * 6, y, 50, dir, 12);
           this.fx.flare(e.x, y, '#38bdf8', 24, 6);
           this.fx.sparks(e.x, y, BLOCK_COLORS, 7, 1.8, -dir as -1 | 1);
           this.kick = dir;
@@ -655,8 +661,7 @@ export class FightScene implements Scene {
         // grab: impact on the grabbed fighter's chest, no text
         const y = this.floorY(e.target) - e.target.def.height * 0.6;
         this.fx.flare(e.target.x, y, '#fb923c', 36);
-        this.fx.burst(e.target.x, y, '#ffffff', '#f97316', 26);
-        this.fx.ring(e.target.x, y, '#fde68a', 30);
+        this.fx.impact('hit', e.target.x, y, 56);
         this.fx.sparks(e.target.x, y, HIT_COLORS, 12, 2.6);
         break;
       }
@@ -664,17 +669,14 @@ export class FightScene implements Scene {
         // both grabbed at the same time and broke free
         clang();
         this.fx.flare(e.x, FLOOR - e.y, '#e0f2fe', 34);
-        this.fx.burst(e.x, FLOOR - e.y, '#ffffff', '#7dd3fc', 22);
-        this.fx.ring(e.x, FLOOR - e.y, '#ffffff', 24);
+        this.fx.impact('guard', e.x, FLOOR - e.y, 44);
         this.fx.sparks(e.x, FLOOR - e.y, ['#ffffff', '#e0f2fe'], 10, 2.4);
         break;
       case 'clash':
         clang();
         this.fx.flare(e.x, FLOOR - e.y, '#facc15', 38);
-        this.fx.star(e.x, FLOOR - e.y, '#ffffff', 26, 8);
-        this.fx.burst(e.x, FLOOR - e.y, '#ffffff', '#facc15', 24);
+        this.fx.impact('hit', e.x, FLOOR - e.y, 56);
         this.fx.sparks(e.x, FLOOR - e.y, ['#ffffff', '#facc15'], 14, 2.8);
-        this.fx.ring(e.x, FLOOR - e.y, '#ffffff', 22);
         break;
       case 'ko': {
         playSfx(this.loaded(e.target).audio, 'ko', knockout);
@@ -682,15 +684,12 @@ export class FightScene implements Scene {
         this.rumble((1 - e.target.side) as 0 | 1, 0.5, 300);
         const y = this.floorY(e.target) - e.target.def.height / 2;
         this.fx.flare(e.target.x, y, '#f97316', 80, 14);
-        this.fx.star(e.target.x, y, '#fff7d6', 48, 14);
         this.fx.sparks(e.target.x, y, ['#ef4444', '#facc15', '#ffffff'], 26, 4, this.awayFromAttacker(e.target));
-        this.fx.ring(e.target.x, y, '#fff', 40, 16);
-        this.fx.ring(e.target.x, y, '#facc15', 24, 10);
-        this.fx.burst(e.target.x, y, '#ffffff', '#ef4444', 46, this.awayFromAttacker(e.target), 14);
+        this.fx.impact('heavy', e.target.x, y, 96, this.awayFromAttacker(e.target), 18);
         this.fx.focusLines(e.target.x, y, '#ffffff', 30);
         this.fx.embers(e.target.x, y, '#fb923c', 16, 24);
         this.fx.smoke(e.target.x, y, 6, this.awayFromAttacker(e.target));
-        this.fx.floorWave(e.target.x, FLOOR, '#fde68a', 60, 20);
+        this.fx.impact('ground', e.target.x, FLOOR, 90, 0, 30);
         this.punchZoom = { k: 1.4, x: e.target.x, y };
         this.invert = 4;
         this.shake = 11;
@@ -708,21 +707,17 @@ export class FightScene implements Scene {
   }
 
   /**
-   * Hit spark layers: glow, slash, jagged burst, sparks; heavy hits add the star, ring, embers,
-   * smoke, focus lines and the zoom punch. The burst grows along a combo.
+   * Hit spark layers: glow, the impact animation (the crescent one for heavy hits), sparks; heavy
+   * hits add embers, focus lines and the zoom punch. The impact grows along a combo.
    */
   private hitEffects(x: number, y: number, heavy: boolean, combo: number, dir: -1 | 1): void {
-    const size = (heavy ? 30 : 20) * (1 + Math.min(combo - 1, 6) * 0.08);
-    this.fx.flare(x, y, heavy ? '#fb923c' : '#facc15', size * 1.6);
-    this.fx.slash(x, y, heavy ? '#fb923c' : '#fde68a', '#ffffff', heavy ? 40 : 30, dir);
-    this.fx.burst(x, y, '#ffffff', heavy ? '#f97316' : '#facc15', size, dir);
+    const grow = 1 + Math.min(combo - 1, 6) * 0.08;
+    this.fx.flare(x, y, heavy ? '#fb923c' : '#facc15', (heavy ? 48 : 32) * grow);
+    this.fx.impact(heavy ? 'heavy' : 'hit', x, y, (heavy ? 76 : 60) * grow, dir, heavy ? 15 : 12);
     this.fx.sparks(x, y, HIT_COLORS, heavy ? 16 : 9, heavy ? 3.2 : 2.4, dir);
     this.kick = dir * (heavy ? 4 : 2);
     if (!heavy) return;
-    this.fx.star(x, y, '#fff7d6', 34);
-    this.fx.ring(x, y, '#fde68a', 26);
     this.fx.embers(x, y, '#fb923c', 6);
-    this.fx.smoke(x, y, 3, dir);
     this.fx.focusLines(x, y, '#ffffff', 8);
     this.punchZoom = { k: 1, x, y };
   }
@@ -752,13 +747,18 @@ export class FightScene implements Scene {
   private fighterEffects(): void {
     this.match.fighters.forEach((f, i) => {
       const was = this.before[i] ?? { state: f.state, air: f.airborne };
-      if (!was.air && f.airborne) this.dust(f.x, 6, (-Math.sign(f.vx) || 0) as -1 | 0 | 1, 0.8);
+      if (!was.air && f.airborne) {
+        const away = (-Math.sign(f.vx) || 0) as -1 | 0 | 1;
+        this.dust(f.x, 6, away, 0.8);
+        // a running jump kicks a streak of dust back
+        if (away) this.fx.impact('dash', f.x, FLOOR, 40, away, 18);
+      }
       if (was.air && !f.airborne) {
         const hard = f.state === 'knockdown' || f.state === 'ko';
         this.dust(f.x, hard ? 18 : 8, 0, hard ? 1.6 : 1);
         if (hard) {
           this.shake = Math.max(this.shake, 5);
-          this.fx.floorWave(f.x, FLOOR, '#ecd2b0', 40);
+          this.fx.impact('ground', f.x, FLOOR, 64, 0, 24);
         }
       }
       if (f.state === 'getup' && was.state !== 'getup') this.dust(f.x, 6, 0, 0.7);
@@ -766,6 +766,7 @@ export class FightScene implements Scene {
       if (f.rushing && this.t % 4 === 0) this.dust(f.x - f.facing * 10, 2, -f.facing as -1 | 1, 0.9);
       if (f.state === 'attack' && f.attackName === 'chk' && f.attack && f.t === f.attack.startup + 1) {
         this.dust(f.x + f.facing * f.attack.reach * 0.8, 10, f.facing, 1.2);
+        this.fx.impact('dash', f.x + f.facing * f.attack.reach * 0.6, FLOOR, 48, f.facing, 18);
       }
       this.before[i] = { state: f.state, air: f.airborne };
 
@@ -1118,6 +1119,13 @@ export class FightScene implements Scene {
       pixelArt,
     });
     if (fx?.kind === 'rush') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt);
+  }
+
+  /** Stage light where an impact appears (stage coordinates), for its one-time lighting. */
+  private impactLight(x: number): StageLight | undefined {
+    const at = x - Math.round(this.camX);
+    const ambient = stageLightAt(this.stage, at, IMPACT_LIGHT_STEP);
+    return ambient ? { ambient, rim: stageRimAt(this.stage, at, IMPACT_LIGHT_STEP) } : undefined;
   }
 
   /** Stage light on a fighter; on the winner it fades away during the victory zoom. */

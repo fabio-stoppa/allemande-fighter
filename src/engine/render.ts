@@ -304,6 +304,29 @@ function addRim(
   g.globalAlpha = 1;
 }
 
+/**
+ * Draws the w×h region at (x, y) of `img` into `g` at (dx, dy), lit like the fighters: `light`
+ * multiplied in (its alpha is how strong) and, with `rim`, a rim light on each side. `pxPerGame`:
+ * how many image pixels one game pixel covers (for the rim width). Used once per cell for things
+ * that don't move once spawned (the fight's impacts), so it costs nothing on later frames.
+ */
+export function drawLit(
+  g: CanvasRenderingContext2D,
+  dx: number,
+  dy: number,
+  img: CanvasImageSource,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  light: string,
+  rim: { left: string; right: string } | undefined,
+  pxPerGame: number,
+): void {
+  const c = lit(img, x, y, w, h, light, rim && { ...rim, off: RIM_PX * pxPerGame });
+  g.drawImage(c, 0, 0, w, h, dx, dy, w, h);
+}
+
 /** lit HUD images kept (each the size shown on screen); rebuilt only when their light changes */
 const LIT_IMAGES_MAX = 6;
 const litImages = new Map<string, HTMLCanvasElement>();
