@@ -2,8 +2,8 @@
 import { sheetFrame } from '../core/animation.ts';
 import { H, W } from '../core/config.ts';
 import type { LoadedFighter } from '../content/loader.ts';
-import kickUrl from '../assets/kick.svg?url';
-import punchUrl from '../assets/punch.svg?url';
+import kickUrl from '../assets/kick.png?url';
+import punchUrl from '../assets/punch.png?url';
 import { drawFighterSprite, drawText, litImage, textWidth, type TextFont, type TextOptions } from './render.ts';
 import { keepPlaying, videoReady } from './video.ts';
 import { view } from './view.ts';
@@ -787,8 +787,8 @@ export function drawPanel(ctx: Ctx, x: number, y: number, w: number, h: number, 
 // ---------- punch and kick icons ----------
 
 /**
- * The game talks about buttons with two pixel-art icons (a glove and a boot) instead of key or
- * gamepad names: the same on keyboard, gamepad and touch.
+ * The game talks about buttons with two pixel-art icons (a fist and a boot, each on a purple tile)
+ * instead of key or gamepad names: the same on keyboard, gamepad and touch.
  */
 export type ButtonIcon = 'punch' | 'kick';
 const ICON_URLS: Record<ButtonIcon, string> = { punch: punchUrl, kick: kickUrl };
@@ -814,10 +814,19 @@ export function preloadButtonIcons(): void {
 /** The icon with its left edge at x, centered on y. Returns the width. */
 export function drawButtonIcon(ctx: Ctx, kind: ButtonIcon, x: number, y: number, size = 9): number {
   const img = iconImage(kind);
-  if (img) ctx.drawImage(img, x, y - size / 2, size, size);
+  if (img) {
+    // The 64px art shrinks to a few dozen screen pixels: smoothing keeps it from breaking up.
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, x, y - size / 2, size, size);
+    ctx.restore();
+  }
   return size;
 }
 
+/** Icon size in rich text, relative to the text size: the tiles are detailed, so they sit well above the letters. */
+const ICON_SCALE = 2.2;
 const ICON_TOKENS: Record<string, ButtonIcon> = { '{P}': 'punch', '{K}': 'kick' };
 /** Arrow characters, drawn as shapes (the pixel fonts don't have them): the angle of each, in eighths of a turn. */
 const ARROWS: Record<string, number> = { '→': 0, '↘': 1, '↓': 2, '↙': 3, '←': 4, '↖': 5, '↑': 6, '↗': 7 };
@@ -881,7 +890,7 @@ function drawArrow(ctx: Ctx, x: number, y: number, size: number, eighths: number
 
 /** The pieces of a drawRichText line (text, icons, arrows) and the width of each. */
 function richParts(ctx: Ctx, text: string, size: number, font: TextFont): { p: string; w: number }[] {
-  const icon = Math.round(size * 1.45);
+  const icon = Math.round(size * ICON_SCALE);
   const arrow = Math.round(size * 1.15);
   return text
     .split(TOKEN)
@@ -909,7 +918,7 @@ export function richTextWidth(ctx: Ctx, text: string, size = 7, font: TextFont =
 export function drawRichText(ctx: Ctx, text: string, x: number, y: number, o: TextOptions = {}): number {
   const size = o.size ?? 7;
   const font = o.font ?? 'body';
-  const icon = Math.round(size * 1.45);
+  const icon = Math.round(size * ICON_SCALE);
   const arrow = Math.round(size * 1.15);
   const color = typeof o.color === 'string' ? o.color : '#fff';
   const parts = richParts(ctx, text, size, font);
