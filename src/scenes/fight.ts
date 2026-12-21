@@ -22,7 +22,7 @@ import {
   punch,
   swing,
 } from '../engine/sfx.ts';
-import { hasSpinFrames } from '../core/animation.ts';
+import { hasSpinFrames, sheetFrame } from '../core/animation.ts';
 import {
   drawFighterShadow,
   drawLit,
@@ -618,7 +618,7 @@ export class FightScene implements Scene {
         break;
       }
       case 'hit': {
-        const y = FLOOR - e.y;
+        const { x, y } = this.hitPoint(e.target, e.x, e.y);
         // the life bar of whoever got hit shakes (more on a heavy hit)
         this.hudShake[e.target.side] = Math.max(this.hudShake[e.target.side], Math.min(7, 2 + e.damage * 0.35));
         const heavy = e.damage >= 10;
@@ -629,7 +629,7 @@ export class FightScene implements Scene {
         this.combo[attacker] =
           this.combo[attacker] > 0 && ['hit', 'knockdown'].includes(e.target.state) ? this.combo[attacker] + 1 : 1;
         const n = this.combo[attacker];
-        this.hitEffects(e.x, y, heavy, n, this.awayFromAttacker(e.target));
+        this.hitEffects(x, y, heavy, n, this.awayFromAttacker(e.target));
         playSfx(this.loaded(e.target).audio, 'hit', () => punch(power(e.damage)));
         // combo counter on the attacker's corner, like in modern games
         // it shakes with each hit, harder on the heavy ones and on a COMBO MONSTRO
@@ -648,12 +648,12 @@ export class FightScene implements Scene {
         guard();
         this.rumble(e.target.side, 0.15, 60);
         {
-          const y = FLOOR - e.y;
+          const { x, y } = this.hitPoint(e.target, e.x, e.y);
           const dir = this.awayFromAttacker(e.target);
           // the blow splashes on the defender's guard; sparks bounce back off it
-          this.fx.impact('guard', e.x + dir * 6, y, 50, dir, 12);
-          this.fx.flare(e.x, y, '#38bdf8', 24, 6);
-          this.fx.sparks(e.x, y, BLOCK_COLORS, 7, 1.8, -dir as -1 | 1);
+          this.fx.impact('guard', x + dir * 6, y, 50, dir, 12);
+          this.fx.flare(x, y, '#38bdf8', 24, 6);
+          this.fx.sparks(x, y, BLOCK_COLORS, 7, 1.8, -dir as -1 | 1);
           this.kick = dir;
           break;
         }
@@ -730,6 +730,24 @@ export class FightScene implements Scene {
     ctx.translate(p.x - cam, p.y);
     ctx.scale(z, z);
     ctx.translate(cam - p.x, -p.y);
+  }
+
+  /**
+   * Where a hit's effects go (stage x, screen y). For a punch or kick: the attacker's fist or foot
+   * as drawn in the sheet (the attack box is a rough area, the sparks have to sit on the limb),
+   * but not past the middle of the target. Otherwise (throws, specials, shots, no sheet): the
+   * match's point, `x` and `height` above the floor.
+   */
+  private hitPoint(target: Fighter, x: number, height: number): { x: number; y: number } {
+    const fallback = { x, y: FLOOR - height };
+    const a = this.match.fighters[1 - target.side];
+    const lf = this.loaded(a);
+    const { t, progress } = a.animTime;
+    const tip = a.state === 'attack' && lf.sheet ? lf.tips[sheetFrame(lf.sheet, a.pose, t, progress).frame] : undefined;
+    if (!tip) return fallback;
+    const facing = this.shownFacing(a);
+    const reach = a.x + facing * tip.ahead;
+    return { x: facing > 0 ? Math.min(reach, target.x) : Math.max(reach, target.x), y: this.floorY(a) - tip.up };
   }
 
   /** Which way the hit pushes the target (the sparks fly that way). */
@@ -1078,7 +1096,8 @@ export class FightScene implements Scene {
 
   /** Where in the animation the fighter is (the same for the sprite and the shadow). */
   private poseTiming(f: Fighter): { t: number; progress: number } {
-    return { t: f.t + f.side * 17, progress: f.state === 'jump' ? f.jumpProgress : f.attackProgress };
+    // the same timing the hit boxes are picked with, so what's drawn is what gets hit
+    return f.animTime;
   }
 
   /** Ghost images behind the fighter, in the special's color, fading out. */

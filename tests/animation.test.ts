@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { sheetFrame } from '../src/core/animation.ts';
+import { forwardTip, sheetFrame } from '../src/core/animation.ts';
 import { DEFAULT_SHEET, withDefaults } from '../src/core/config.ts';
 
 // 6 fps = a new frame every 10 game frames
@@ -54,5 +54,33 @@ describe('sheetFrame', () => {
     const own = withDefaults({ frames: { idle: 0, punch: [8, 9], hp: [4, 5, 6] } }, DEFAULT_SHEET);
     assert.equal(sheetFrame(own, 'hp', 0, 1).frame, 6);
     assert.equal(sheetFrame(own, 'lp', 0, 1).frame, 9);
+  });
+});
+
+describe('forwardTip', () => {
+  /** A w×h RGBA cell with the given pixels opaque. */
+  const cell = (w: number, h: number, solid: [number, number][]) => {
+    const px = new Uint8ClampedArray(w * h * 4);
+    for (const [x, y] of solid) px[(y * w + x) * 4 + 3] = 255;
+    return px;
+  };
+
+  it('finds the furthest-forward limb and its height', () => {
+    // a body (columns 0-3) and an arm reaching to column 9 at rows 4-5
+    const solid: [number, number][] = [];
+    for (let x = 0; x < 4; x++) for (let y = 0; y < 20; y++) solid.push([x, y]);
+    for (let x = 4; x < 10; x++) solid.push([x, 4], [x, 5]);
+    const tip = forwardTip(cell(16, 20, solid), 16, 20);
+    assert.deepEqual(tip, { x: 9, y: 4.5 });
+  });
+
+  it('ignores a stray speck in front of the figure', () => {
+    const solid: [number, number][] = [[15, 2]];
+    for (let y = 0; y < 20; y++) solid.push([3, y]);
+    assert.equal(forwardTip(cell(16, 20, solid), 16, 20)?.x, 3);
+  });
+
+  it('is null for an empty cell', () => {
+    assert.equal(forwardTip(cell(8, 8, []), 8, 8), null);
   });
 });

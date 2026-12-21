@@ -245,6 +245,14 @@ export class Fighter {
     this.t = 0;
   }
 
+  /**
+   * Time and progress the sheet animation is picked with (the scene draws with them): the looping
+   * poses run out of step between the two sides, so the two fighters don't breathe in sync.
+   */
+  get animTime(): { t: number; progress: number } {
+    return { t: this.t + this.side * 17, progress: this.state === 'jump' ? this.jumpProgress : this.attackProgress };
+  }
+
   hurtbox(): Box {
     const half = this.def.width / 2;
     const down = this.state === 'ko' || this.state === 'knockdown';

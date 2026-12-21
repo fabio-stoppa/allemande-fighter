@@ -112,3 +112,37 @@ function jumpIndex(n: number, progress: number): number {
 function toList(v: number | number[]): number[] {
   return Array.isArray(v) ? (v.length ? v : [0]) : [v];
 }
+
+/** A column counts toward the tip when it has at least this fraction of the cell's height opaque (no stray specks). */
+const TIP_MIN_COLUMN = 1 / 150;
+/** The tip's height is averaged over this fraction of the cell's width, back from the front edge. */
+const TIP_DEPTH = 1 / 32;
+
+/**
+ * The tip of the limb reaching furthest forward in a sheet cell (the fist or foot of an attack
+ * frame), from its RGBA pixels: sheets face right, so it's the rightmost solid column, and its
+ * height is where the opaque pixels sit in the last few columns. Cell pixels; null if empty.
+ */
+export function forwardTip(rgba: ArrayLike<number>, w: number, h: number): { x: number; y: number } | null {
+  const minColumn = Math.max(2, Math.round(h * TIP_MIN_COLUMN));
+  const solid = (x: number, y: number) => rgba[(y * w + x) * 4 + 3] > 128;
+  let tip = -1;
+  for (let x = w - 1; x >= 0 && tip < 0; x--) {
+    let n = 0;
+    for (let y = 0; y < h && n < minColumn; y++) if (solid(x, y)) n++;
+    if (n >= minColumn) tip = x;
+  }
+  if (tip < 0) return null;
+  const depth = Math.max(1, Math.round(w * TIP_DEPTH));
+  let sum = 0;
+  let count = 0;
+  for (let x = Math.max(0, tip - depth); x <= tip; x++) {
+    for (let y = 0; y < h; y++) {
+      if (solid(x, y)) {
+        sum += y;
+        count++;
+      }
+    }
+  }
+  return { x: tip, y: sum / count };
+}

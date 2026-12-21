@@ -12,7 +12,8 @@ import {
   sizeFromHeight,
   withDefaults,
 } from '../core/config.ts';
-import type { FighterData, Pose, SoundKey, StageData } from '../core/types.ts';
+import type { FighterData, Pose, SheetData, SoundKey, StageData } from '../core/types.ts';
+import { forwardTip } from '../core/animation.ts';
 import { validateFighter, validateStage } from './validate.ts';
 import { loadClip, type AnnouncerClips } from '../engine/announcer.ts';
 import type { SampleBank, SampleKind } from '../engine/sfx.ts';
@@ -38,6 +39,12 @@ export interface LoadedFighter extends FighterData {
   audio: Partial<Record<SoundKey, AudioBuffer | null>>;
   /** the "select" sound (the teacher's name) already decoded, so the announcer can say it with echo */
   nameVoice: AudioBuffer | null;
+  /**
+   * Per sheet cell, where the limb reaching furthest forward is drawn (an attack's fist or foot),
+   * in game pixels ahead of the fighter and up from the feet. Visual only (where the hit sparks
+   * go): the rules never read the drawings.
+   */
+  tips: Record<number, { ahead: number; up: number }>;
 }
 
 export interface LoadedStage extends StageData {
@@ -129,6 +136,7 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
 
   applySize(def, raw as Record<string, unknown>, sheetImage, images.idle ?? null);
   scaleFighter(def, FIGHTER_SCALE);
+  const tips = def.sheet && sheetImage ? measureTips(def.sheet, sheetImage, def.spriteHeight) : {};
 
   const audio: LoadedFighter['audio'] = {};
   await Promise.all(
@@ -140,7 +148,7 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
     }),
   );
   const nameVoice = audio.select ?? null;
-  return { ...def, id, images, sheetImage, audio, nameVoice };
+  return { ...def, id, images, sheetImage, audio, nameVoice, tips };
 }
 
 /** heightCm and build become spriteHeight, height and width (whatever the JSON sets directly still applies). */
@@ -167,6 +175,30 @@ function applySize(
   const size = sizeFromHeight(def.heightCm, figure);
   def.spriteHeight = size.spriteHeight;
   if (raw.height === undefined) def.height = size.height;
+}
+
+/** Cells are measured at this fraction of their size: plenty for a spark's position, and 4x fewer pixels to read. */
+const MEASURE_SCALE = 0.5;
+
+/** Every cell's limb tip (forwardTip), in game pixels for a sheet drawn `spriteHeight` tall. Once per teacher. */
+function measureTips(sheet: SheetData, img: HTMLImageElement, spriteHeight: number): LoadedFighter['tips'] {
+  const cw = img.width / sheet.cols;
+  const ch = img.height / sheet.rows;
+  const w = Math.max(1, Math.round(cw * MEASURE_SCALE));
+  const h = Math.max(1, Math.round(ch * MEASURE_SCALE));
+  const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  g.canvas.width = w;
+  g.canvas.height = h;
+  const k = spriteHeight / h;
+  const feet = sheet.feet * MEASURE_SCALE;
+  const tips: LoadedFighter['tips'] = {};
+  for (let i = 0; i < sheet.cols * sheet.rows; i++) {
+    g.clearRect(0, 0, w, h);
+    g.drawImage(img, (i % sheet.cols) * cw, Math.floor(i / sheet.cols) * ch, cw, ch, 0, 0, w, h);
+    const tip = forwardTip(g.getImageData(0, 0, w, h).data, w, h);
+    if (tip) tips[i] = { ahead: (tip.x - w / 2) * k, up: (h - feet - tip.y) * k };
+  }
+  return tips;
 }
 
 /** How much of the crop's height (0 to 1) is filled by non-transparent pixels, measured from the top to the base. */
