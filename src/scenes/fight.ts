@@ -185,6 +185,11 @@ const VICTORY_FOCUS = 0.5;
 /** Static resolution (scaled up without smoothing, giving that old-TV grain). */
 const STATIC_W = 160;
 const STATIC_H = 90;
+/**
+ * Most canvas pixels per game pixel for the wobbling copy of the stage: it is tinted, darkened and
+ * under static, so it has no detail to lose, and at 4K a full-size copy costs two full-screen passes.
+ */
+const WOBBLE_RES = 2;
 const GHOST_STEP = 3;
 /** Frames the stage stays dark when a special comes out. */
 const SPECIAL_DIM = 26;
@@ -202,6 +207,29 @@ const CUT_IN_LIFE = MAX.freeze + 6;
 const CAM_Y_MAX = 32;
 /** Space the camera leaves between the jumper's head and the top of the screen. */
 const CAM_Y_ROOM = 4;
+
+/**
+ * Victory background: tints the w×h area at (x, y) with the winner's special color and darkens it,
+ * at strength k. Leaves `g` blending normally at full alpha.
+ */
+function shadeVictory(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  k: number,
+): void {
+  g.globalCompositeOperation = 'color';
+  g.globalAlpha = VICTORY_TINT * k;
+  g.fillStyle = color;
+  g.fillRect(x, y, w, h);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.fillStyle = `rgba(6, 4, 16, ${VICTORY_DARK * k})`;
+  g.fillRect(x, y, w, h);
+}
 
 export class FightScene implements Scene {
   private readonly game: Game;
@@ -256,8 +284,10 @@ export class FightScene implements Scene {
   /** screen half the end banner goes to (-1 left, 1 right): opposite to where the winner lands after the zoom */
   private bannerSide = 0;
   /** copy of the screen for the wobble, and the static */
-  private wobbleBuf: HTMLCanvasElement | null = null;
-  private staticBuf: HTMLCanvasElement | null = null;
+  private wobbleBuf: CanvasRenderingContext2D | null = null;
+  private staticBuf: CanvasRenderingContext2D | null = null;
+  /** the static's pixels, refilled in place (no new image every 2 frames) */
+  private staticImg: ImageData | null = null;
   /** fraction of a fight frame accumulated during slow motion */
   private slowAcc = 0;
   /** how far the camera has moved right, in game pixels */
@@ -1024,18 +1054,14 @@ export class FightScene implements Scene {
     const w = this.match.matchWinner;
     if (!w) return;
     const { k, ax, ay } = zoom;
-    // BAIXA quality: no wobble (a full-screen copy and ~135 strips) and no static (a new noise image every 2 frames)
-    if (!view.lite) this.wobble(ctx, k);
+    // BAIXA quality: no wobble (a copy of the screen and ~135 strips) and no static (a new noise image every 2 frames).
+    // The wobble tints and darkens its low-resolution copy; without it, that's done over the full screen.
+    if (view.lite) {
+      ctx.save();
+      shadeVictory(ctx, -20, -20, W + 40, H + 40, w.def.special.color, k);
+      ctx.restore();
+    } else this.wobble(ctx, k, w.def.special.color);
     ctx.save();
-    // tints the stage with the winner's special color and darkens it
-    ctx.globalCompositeOperation = 'color';
-    ctx.globalAlpha = VICTORY_TINT * k;
-    ctx.fillStyle = w.def.special.color;
-    ctx.fillRect(-20, -20, W + 40, H + 40);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = `rgba(6, 4, 16, ${VICTORY_DARK * k})`;
-    ctx.fillRect(-20, -20, W + 40, H + 40);
 
     const reach = Math.hypot(W, H);
     this.drawVictoryRays(ctx, ax, ay, k, w.def.special.color, reach);
@@ -1116,29 +1142,43 @@ export class FightScene implements Scene {
     ctx.restore();
   }
 
-  /** The already-drawn stage wobbles sideways, strip by strip, like a badly tuned TV picture. */
-  private wobble(ctx: CanvasRenderingContext2D, k: number): void {
+  /**
+   * The already-drawn stage wobbles sideways, strip by strip, like a badly tuned TV picture, tinted
+   * with `color` and darkened. The copy is made at no more than WOBBLE_RES canvas pixels per game
+   * pixel, and the tint and darkening are done on it, so they don't cost full-screen passes.
+   */
+  private wobble(ctx: CanvasRenderingContext2D, k: number, color: string): void {
     const c = ctx.canvas;
-    if (!this.wobbleBuf || this.wobbleBuf.width !== c.width || this.wobbleBuf.height !== c.height) {
-      this.wobbleBuf = document.createElement('canvas');
-      this.wobbleBuf.width = c.width;
-      this.wobbleBuf.height = c.height;
-    }
-    const buf = this.wobbleBuf;
-    const bctx = buf.getContext('2d');
-    if (!bctx) return;
-    bctx.clearRect(0, 0, buf.width, buf.height);
-    bctx.drawImage(c, 0, 0);
     const px = c.width / W;
+    const q = Math.min(px, WOBBLE_RES);
+    const bw = Math.max(1, Math.round(W * q));
+    const bh = Math.max(1, Math.round(H * q));
+    let b = this.wobbleBuf;
+    if (!b || b.canvas.width !== bw || b.canvas.height !== bh) {
+      const canvas = document.createElement('canvas');
+      canvas.width = bw;
+      canvas.height = bh;
+      b = this.wobbleBuf = canvas.getContext('2d', { alpha: false });
+      if (!b) return;
+    }
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.imageSmoothingEnabled = true;
+    b.drawImage(c, 0, 0, bw, bh);
+    shadeVictory(b, 0, 0, bw, bh, color, k);
     const band = Math.max(1, Math.round(2 * px));
+    // each strip is drawn a little wider than the screen, so its shift never leaves a gap at the sides
+    const margin = Math.ceil(VICTORY_WOBBLE * 1.35 * px * k) + 1;
+    const sy = bh / c.height;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true; // the copy is smaller than the screen: scale it up smoothly
     for (let y = 0; y < c.height; y += band) {
       const v = y / c.height;
       const dx =
         Math.sin(v * Math.PI * 5 + this.t * 0.1) * VICTORY_WOBBLE * px * k +
         Math.sin(v * Math.PI * 17 - this.t * 0.23) * VICTORY_WOBBLE * 0.35 * px * k;
-      ctx.drawImage(buf, 0, y, c.width, band, Math.round(dx), y, c.width, band);
+      const h = Math.min(band, c.height - y);
+      ctx.drawImage(b.canvas, 0, y * sy, bw, h * sy, Math.round(dx) - margin, y, c.width + margin * 2, h);
     }
     ctx.restore();
   }
@@ -1146,18 +1186,20 @@ export class FightScene implements Scene {
   /** TV static over the background (renewed every 2 frames), with scanlines. */
   private drawStatic(ctx: CanvasRenderingContext2D, k: number): void {
     if (!this.staticBuf) {
-      this.staticBuf = document.createElement('canvas');
-      this.staticBuf.width = STATIC_W;
-      this.staticBuf.height = STATIC_H;
+      const canvas = document.createElement('canvas');
+      canvas.width = STATIC_W;
+      canvas.height = STATIC_H;
+      this.staticBuf = canvas.getContext('2d', { alpha: false });
     }
-    const sctx = this.staticBuf.getContext('2d');
+    const sctx = this.staticBuf;
     if (!sctx) return;
     if (this.t % 2 === 0) {
-      const img = sctx.createImageData(STATIC_W, STATIC_H);
-      for (let i = 0; i < img.data.length; i += 4) {
+      const img = (this.staticImg ??= sctx.createImageData(STATIC_W, STATIC_H));
+      const data = img.data;
+      for (let i = 0; i < data.length; i += 4) {
         const v = Math.random() * 255;
-        img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
-        img.data[i + 3] = 255;
+        data[i] = data[i + 1] = data[i + 2] = v;
+        data[i + 3] = 255;
       }
       sctx.putImageData(img, 0, 0);
     }
@@ -1165,13 +1207,15 @@ export class FightScene implements Scene {
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = VICTORY_STATIC * k;
     ctx.globalCompositeOperation = 'overlay';
-    ctx.drawImage(this.staticBuf, 0, 0, W, H);
+    ctx.drawImage(sctx.canvas, 0, 0, W, H);
     ctx.globalCompositeOperation = 'source-over';
-    // scanlines scrolling down slowly
+    // scanlines scrolling down slowly: one path, one fill
     ctx.globalAlpha = 0.18 * k;
     ctx.fillStyle = '#000';
     const off = (this.t * 0.5) % 3;
-    for (let y = off; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+    ctx.beginPath();
+    for (let y = off; y < H; y += 3) ctx.rect(0, y, W, 1);
+    ctx.fill();
     ctx.restore();
   }
 

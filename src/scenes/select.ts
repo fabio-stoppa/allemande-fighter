@@ -945,19 +945,22 @@ export class SelectScene implements Scene {
     // arrows on the sides, over the covers
     const bob = Math.sin(this.t * 0.15) * 1.5;
     ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.shadowColor = 'rgba(0,0,0,0.8)';
-    ctx.shadowBlur = 4 * dev;
     for (const [ax, dir] of [
       [12 - bob, -1],
       [W - 12 + bob, 1],
     ] as const) {
-      ctx.beginPath();
-      ctx.moveTo(ax + dir * 4, FLOW_CY);
-      ctx.lineTo(ax - dir * 2, FLOW_CY - 6);
-      ctx.lineTo(ax - dir * 2, FLOW_CY + 6);
-      ctx.closePath();
-      ctx.fill();
+      const arrow = (g: CanvasRenderingContext2D) => {
+        g.beginPath();
+        g.moveTo(ax + dir * 4, FLOW_CY);
+        g.lineTo(ax - dir * 2, FLOW_CY - 6);
+        g.lineTo(ax - dir * 2, FLOW_CY + 6);
+        g.closePath();
+        g.fill();
+      };
+      // soft dark shadow, blurred at low resolution (a full-resolution shadowBlur grows with the screen)
+      drawBlurredShadow(ctx, { x: ax - 2, y: FLOW_CY - 6, w: 6, h: 12 }, 'rgba(0,0,0,0.8)', 4 * dev, arrow);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      arrow(ctx);
     }
     ctx.restore();
   }
