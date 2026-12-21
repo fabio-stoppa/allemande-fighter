@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { lightFromPowers, mixRGB, toRGB, type PowerLight } from '../src/core/light.ts';
+import { lightFromPowers, mixRGB, roundColor, toRGB, type PowerLight } from '../src/core/light.ts';
 
 const green: PowerLight = { x: 0, y: 0, color: [0, 255, 0], strength: 1, reach: 100 };
 
@@ -46,5 +46,16 @@ describe('colors', () => {
     assert.deepEqual(toRGB('#fff'), [255, 255, 255]);
     assert.deepEqual(toRGB('rgb(10, 20, 30)'), [10, 20, 30]);
     assert.deepEqual(toRGB('nope'), [0, 0, 0]);
+  });
+});
+
+describe('roundColor', () => {
+  it('rounds the channels to the step, keeping rgba alpha (to 1/20)', () => {
+    assert.equal(roundColor('rgb(13,250,3)'), 'rgb(16,248,0)');
+    assert.equal(roundColor('#ff0103'), 'rgb(255,0,0)');
+    assert.equal(roundColor('rgba(100,101,99,0.33)'), 'rgba(104,104,96,0.35)');
+    assert.equal(roundColor('rgb(13,250,4)', 1), 'rgb(13,250,4)');
+    // cached: the same answer the second time
+    assert.equal(roundColor('rgb(13,250,3)'), 'rgb(16,248,0)');
   });
 });

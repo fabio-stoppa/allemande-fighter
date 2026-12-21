@@ -82,3 +82,22 @@ export function toRGB(color: string): RGB {
   parsed.set(color, out);
   return out;
 }
+
+const rounded = new Map<string, string>();
+/**
+ * A CSS color with its channels rounded to multiples of `step` (and an rgba alpha to 1/20), so a
+ * fighter lit by a light that shifts a little as they walk reuses the same lit frame.
+ * 'rgba(r,g,b,a)' stays rgba, anything else comes back as 'rgb(r,g,b)'. Cached.
+ */
+export function roundColor(color: string, step = 8): string {
+  const key = `${step}|${color}`;
+  let out = rounded.get(key);
+  if (out) return out;
+  const q = (v: number) => Math.min(255, Math.round(v / step) * step);
+  const [r, g, b] = toRGB(color).map(q);
+  const alpha = /^rgba\([^)]*,\s*([\d.]+)\s*\)$/.exec(color);
+  out = alpha ? `rgba(${r},${g},${b},${Math.round(Number(alpha[1]) * 20) / 20})` : `rgb(${r},${g},${b})`;
+  if (rounded.size > 512) rounded.clear();
+  rounded.set(key, out);
+  return out;
+}

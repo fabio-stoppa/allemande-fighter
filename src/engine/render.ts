@@ -6,6 +6,7 @@ import type { Pose } from '../core/types.ts';
 import type { LoadedFighter } from '../content/loader.ts';
 import { BODY, DISPLAY, IMPACT } from './fonts.ts';
 import { drawImpactFrame, glowSprite } from './fx.ts';
+import { roundColor } from '../core/light.ts';
 import { view } from './view.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -463,6 +464,67 @@ function lit(
   return c;
 }
 
+/** lit fighter frames kept (each one cell as shown on screen); the least recently used go first */
+const LIT_CELLS_MAX = 48;
+const litCells = new Map<string, HTMLCanvasElement>();
+/** the light's channels are rounded to this step, so a fighter walking under a changing light reuses frames */
+const LIT_STEP = 8;
+
+/** A rim with its colors rounded and its power strength to 1/16 (see LIT_STEP). */
+function roundRim(rim: Rim & { off: number }): Rim & { off: number } {
+  const p = (v: number | undefined) => (v ? Math.round(v * 16) / 16 : undefined);
+  return {
+    left: roundColor(rim.left, LIT_STEP),
+    right: roundColor(rim.right, LIT_STEP),
+    leftPower: p(rim.leftPower),
+    rightPower: p(rim.rightPower),
+    off: rim.off,
+  };
+}
+
+/**
+ * Like lit(), but each result is kept: a fighter standing still (or coming back to a frame under the
+ * same light) costs one drawImage instead of eleven blended draws. `light` and `rim` should already
+ * be rounded (roundColor, roundRim). The canvas of the entry dropped from the cache is reused.
+ */
+function litCached(
+  img: CanvasImageSource,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  light: string,
+  rim?: Rim & { off: number },
+): HTMLCanvasElement {
+  let id = imageIds.get(img);
+  if (id === undefined) imageIds.set(img, (id = nextImageId++));
+  const r = rim ? `${rim.left}|${rim.right}|${rim.leftPower ?? 0}|${rim.rightPower ?? 0}|${rim.off}` : '';
+  const key = `${id}|${x}|${y}|${w}|${h}|${light}|${r}`;
+  let out = litCells.get(key);
+  if (out) {
+    litCells.delete(key); // move to the end: most recently used
+  } else {
+    let reuse: HTMLCanvasElement | undefined;
+    if (litCells.size >= LIT_CELLS_MAX) {
+      const oldest = litCells.keys().next().value!;
+      reuse = litCells.get(oldest);
+      litCells.delete(oldest);
+    }
+    const cw = Math.ceil(w);
+    const ch = Math.ceil(h);
+    out = reuse ?? document.createElement('canvas');
+    if (out.width !== cw || out.height !== ch) {
+      out.width = cw;
+      out.height = ch;
+    }
+    const g = out.getContext('2d')!;
+    g.clearRect(0, 0, cw, ch);
+    g.drawImage(lit(img, x, y, w, h, light, rim), 0, 0, cw, ch, 0, 0, cw, ch);
+  }
+  litCells.set(key, out);
+  return out;
+}
+
 /**
  * Where to read a sheet cell from. The sheets are drawn big (cells of ~350×450) but shown at a
  * fraction of that; shrinking the whole image on every draw is slow, so when the screen shows the
@@ -593,7 +655,8 @@ export function drawFighterSprite(
         ? o.rim
         : { left: o.rim.right, right: o.rim.left, leftPower: o.rim.rightPower, rightPower: o.rim.leftPower });
   /** rim colors and width, for a cell copy with `perSheet` pixels per sheet pixel */
-  const rimFor = (perSheet: number, k: number) => rimSides && { ...rimSides, off: (RIM_PX / k) * perSheet };
+  const rimFor = (perSheet: number, k: number) => rimSides && roundRim({ ...rimSides, off: (RIM_PX / k) * perSheet });
+  const ambient = o.ambient && roundColor(o.ambient, LIT_STEP);
 
   const picked = pickPose(pose, p => !!f.images[p]);
   const imagePick = { ...picked, img: f.images[picked.used] };
@@ -621,14 +684,14 @@ export function drawFighterSprite(
       const cell = tintedCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, brightness, o.halo);
       pickSmoothing(ctx, k / cell.r, o.pixelArt ?? true);
       const { pad } = cell;
-      const c = o.ambient ? lit(cell.c, 0, 0, cell.c.width, cell.c.height, o.ambient, rimFor(cell.r, k)) : cell.c;
+      const c = ambient ? litCached(cell.c, 0, 0, cell.c.width, cell.c.height, ambient, rimFor(cell.r, k)) : cell.c;
       const { width: w, height: h } = cell.c;
       ctx.drawImage(c, 0, 0, w, h, left - pad * k, top - pad * k, w * (k / cell.r), h * (k / cell.r));
     } else {
       const m = ctx.getTransform();
       let src = sheetSource(sheetImg, sheet.cols, sheet.rows, frame, Math.hypot(m.a, m.b) * k);
-      if (o.ambient) {
-        const img = lit(src.img, src.x, src.y, cw * src.rx, ch * src.ry, o.ambient, rimFor(src.rx, k));
+      if (ambient) {
+        const img = litCached(src.img, src.x, src.y, cw * src.rx, ch * src.ry, ambient, rimFor(src.rx, k));
         src = { ...src, img, x: 0, y: 0 };
       }
       pickSmoothing(ctx, k / src.rx, o.pixelArt ?? true);
