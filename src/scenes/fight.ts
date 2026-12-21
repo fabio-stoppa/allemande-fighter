@@ -39,7 +39,6 @@ import { SLAB } from '../engine/fonts.ts';
 import { PALETTE } from '../engine/logo.ts';
 import {
   drawBand,
-  drawBlurredShadow,
   drawFrameBack,
   drawFrameEdges,
   drawMenuRows,
@@ -153,6 +152,10 @@ const PORTRAIT_SHIFT = 6;
 const BAR_X = 6 + PORTRAIT_W + 4 - (9 - 6) * SLOPE - BAR_SKEW;
 const BAR_W = 216 - BAR_X;
 const METER_W = 104;
+/** how far the clock shield's hard black drop shadow sits below it */
+const CLOCK_DROP = 2;
+/** how far that shadow is turned (radians) */
+const CLOCK_TILT = (6 * Math.PI) / 180;
 const SIDE_COLORS = ['#ef4444', '#38bdf8'];
 /** special meter while charging (the same for both sides): a dull purple; full (MAX) turns bright blue */
 const METER_COLOR = ['#8b72b8', '#5a4387'];
@@ -1323,16 +1326,10 @@ export class FightScene implements Scene {
       // slanted portrait (the right one faces the center)
       // the frame starts PORTRAIT_POP lower and the head pokes out over it
       const panelH = PORTRAIT + 6 - PORTRAIT_POP;
-      const panelSkew = Math.abs(panelH * SLOPE);
-      softShadow(
-        ctx,
-        { x: X(2, PORTRAIT_W + 8) - panelSkew, y: 3 + PORTRAIT_POP, w: PORTRAIT_W + 8 + 2 * panelSkew, h: panelH },
-        g =>
-          drawSlant(g, X(2, PORTRAIT_W + 8), 3 + PORTRAIT_POP, PORTRAIT_W + 8, panelH, {
-            skew: sk(panelH * SLOPE),
-            fill: 'rgba(0,0,0,0.65)',
-          }),
-      );
+      drawSlant(ctx, X(2, PORTRAIT_W + 8), 3 + PORTRAIT_POP, PORTRAIT_W + 8, panelH, {
+        skew: sk(panelH * SLOPE),
+        fill: 'rgba(0,0,0,0.65)',
+      });
       drawSlantPortrait(ctx, def, X(6, PORTRAIT_W), 6, PORTRAIT_W, PORTRAIT, sk(PORTRAIT_SKEW), {
         mirror: !left,
         pixelArt,
@@ -1356,9 +1353,7 @@ export class FightScene implements Scene {
       const nameW = textWidth(ctx, name, 7) + 14;
       const tabW = tagW + nameW;
       const tx = X(BAR_X + 2, tabW);
-      softShadow(ctx, { x: tx - 4, y: by + BAR_H + 2, w: tabW + 8, h: 11 }, g =>
-        drawSlant(g, tx, by + BAR_H + 2, tabW, 11, { skew: sk(-4), fill: 'rgba(0,0,0,0.75)' }),
-      );
+      drawSlant(ctx, tx, by + BAR_H + 2, tabW, 11, { skew: sk(-4), fill: 'rgba(0,0,0,0.75)' });
       const tagX = left ? tx + 3 : tx + tabW - 3 - tagW;
       drawSlant(ctx, tagX, by + BAR_H + 4, tagW, 7, { skew: sk(-2), fill: SIDE_COLORS[i] });
       drawText(ctx, tag, tagX + tagW / 2, by + BAR_H + 7.5, { size: 5, shadow: false });
@@ -1370,7 +1365,7 @@ export class FightScene implements Scene {
       // rounds won: diamonds next to the clock
       for (let r = 0; r < m.roundsToWin; r++) {
         const cx = left ? BAR_X + BAR_W - 6 - r * 11 : W - BAR_X - BAR_W + 6 + r * 11;
-        drawDiamond(ctx, cx, by + BAR_H + 7, 4, r < f.roundsWon);
+        drawDiamond(ctx, cx, by + BAR_H + 7, 4, r < f.roundsWon, left);
       }
 
       ctx.restore();
@@ -1387,27 +1382,34 @@ export class FightScene implements Scene {
     const cx = W / 2;
     ctx.save();
     ctx.translate(0, HUD_DROP);
-    const shield = (inset: number, g: CanvasRenderingContext2D = ctx) => {
-      g.beginPath();
-      g.moveTo(cx - 20 + inset, 4 + inset);
-      g.lineTo(cx + 20 - inset, 4 + inset);
-      g.lineTo(cx + 20 - inset, 26 - inset * 0.4);
-      g.lineTo(cx, 37 - inset * 1.1);
-      g.lineTo(cx - 20 + inset, 26 - inset * 0.4);
-      g.closePath();
+    const shield = (inset: number) => {
+      ctx.beginPath();
+      ctx.moveTo(cx - 20 + inset, 4 + inset);
+      ctx.lineTo(cx + 20 - inset, 4 + inset);
+      ctx.lineTo(cx + 20 - inset, 26 - inset * 0.4);
+      ctx.lineTo(cx, 37 - inset * 1.1);
+      ctx.lineTo(cx - 20 + inset, 26 - inset * 0.4);
+      ctx.closePath();
     };
     ctx.save();
-    softShadow(
+    // black drop shadow: the shield's own size, moved down and turned a little (like the bars')
+    tiltedShadow(
       ctx,
-      { x: cx - 20, y: 4, w: 40, h: 33 },
-      g => {
-        shield(0, g);
-        g.fillStyle = PALETTE.wine;
-        g.fill();
+      cx,
+      20 + CLOCK_DROP,
+      true,
+      () => {
+        ctx.save();
+        ctx.translate(0, CLOCK_DROP);
+        shield(0);
+        ctx.restore();
       },
-      4,
+      CLOCK_TILT,
     );
-    shield(1.5);
+    // 1px black outline, like the bars'
+    trueOutline(ctx, () => shield(0));
+    // no dark-red rim: the red fills the whole shield
+    shield(0);
     const g = ctx.createLinearGradient(0, 5, 0, 36);
     g.addColorStop(0, blink ? '#f87171' : '#e0303f');
     g.addColorStop(0.5, PALETTE.red);
@@ -1434,7 +1436,6 @@ export class FightScene implements Scene {
     ctx.fillStyle = low ? PALETTE.gold : PALETTE.cream;
     ctx.fillText(text, cx, 19.5);
     ctx.restore();
-    this.edgeGlow(ctx, cx, () => shield(1.5));
     ctx.restore();
   }
 
@@ -1445,22 +1446,9 @@ export class FightScene implements Scene {
     const real = Math.max(0, f.hp / f.maxHp) * BAR_W;
     const danger = f.hp / f.maxHp <= 0.25;
 
-    // dark plate behind (like the portraits'), with a soft, wide shadow
-    const plateSkew = (skew * (BAR_H + 8)) / BAR_H;
-    softShadow(
-      ctx,
-      { x: x - 5 - Math.abs(plateSkew), y: y - 4, w: BAR_W + 10 + 2 * Math.abs(plateSkew), h: BAR_H + 8 },
-      g => {
-        slantPath(g, x - 5, y - 4, BAR_W + 10, BAR_H + 8, plateSkew);
-        g.fillStyle = 'rgba(0,0,0,0.65)';
-        g.fill();
-      },
-      5,
-    );
-    // dark frame outside
-    slantPath(ctx, x - 2, y - 2, BAR_W + 4, BAR_H + 4, skew);
-    ctx.fillStyle = '#000';
-    ctx.fill();
+    // black shadow: the bar's shape, 4px bigger and turned a little behind it
+    tiltedShadow(ctx, x + BAR_W / 2, y + BAR_H / 2, left, () => grownSlant(ctx, x, y, BAR_W, BAR_H, skew, 4));
+    trueOutline(ctx, () => slantPath(ctx, x, y, BAR_W, BAR_H, skew));
 
     ctx.save();
     slantPath(ctx, x, y, BAR_W, BAR_H, skew);
@@ -1535,9 +1523,9 @@ export class FightScene implements Scene {
     const full = charge >= 1;
     const skew = left ? 3 : -3;
     const h = 7;
-    slantPath(ctx, x - 1.5, y - 1.5, METER_W + 3, h + 3, skew);
-    ctx.fillStyle = '#000';
-    ctx.fill();
+    // black shadow: the meter's shape, 3.5px bigger and turned a little behind it (like the life bars')
+    tiltedShadow(ctx, x + METER_W / 2, y + h / 2, left, () => grownSlant(ctx, x, y, METER_W, h, skew, 3.5));
+    trueOutline(ctx, () => slantPath(ctx, x, y, METER_W, h, skew));
     ctx.save();
     slantPath(ctx, x, y, METER_W, h, skew);
     ctx.clip();
@@ -1974,14 +1962,75 @@ function plateShine(ctx: CanvasRenderingContext2D, w: number, h: number, at: num
   ctx.restore();
 }
 
-function drawDiamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, on: boolean): void {
+/** Thickness of the black outline around the life bars and the special meter. */
+const BAR_OUTLINE = 1;
+
+/** How far the life bars' and the special meter's black shadows are turned (radians; mirrored on the right). */
+const BAR_TILT = (1.5 * Math.PI) / 180;
+
+/** The slanted shape slantPath traces, `g` bigger on every side (its slanted ends stay parallel). */
+function grownSlant(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  skew: number,
+  g: number,
+): void {
+  slantPath(ctx, x - g, y - g, w + 2 * g, h + 2 * g, (skew * (h + 2 * g)) / h);
+}
+
+/**
+ * A black outline BAR_OUTLINE thick all around the shape `path` traces, following it exactly (the
+ * inner half of the stroke is covered by the bar drawn on top).
+ */
+function trueOutline(ctx: CanvasRenderingContext2D, path: () => void): void {
   ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(x, y - r);
-  ctx.lineTo(x + r, y);
-  ctx.lineTo(x, y + r);
-  ctx.lineTo(x - r, y);
-  ctx.closePath();
+  path();
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = BAR_OUTLINE * 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A black copy of the shape `path` traces, turned `tilt` around (cx, cy): a sleek shadow peeking out at the ends. */
+function tiltedShadow(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  left: boolean,
+  path: () => void,
+  tilt = BAR_TILT,
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(left ? tilt : -tilt);
+  ctx.translate(-cx, -cy);
+  path();
+  ctx.fillStyle = '#000';
+  ctx.fill();
+  ctx.restore();
+}
+
+/** How far the round diamonds' black shadows are turned (more than the bars: a small shape hardly shows a small turn). */
+const DIAMOND_TILT = (10 * Math.PI) / 180;
+
+function drawDiamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, on: boolean, left: boolean): void {
+  const path = (r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r, y);
+    ctx.closePath();
+  };
+  ctx.save();
+  // black shadow like the life bars': the diamond 1.5px bigger on every side (its corners sit √2
+  // times farther out), turned a little behind it
+  tiltedShadow(ctx, x, y, left, () => path(r + 1.5 * Math.SQRT2), DIAMOND_TILT);
+  path(r);
   ctx.fillStyle = on ? '#facc15' : 'rgba(0,0,0,0.7)';
   // BAIXA quality: no glow (a blurred shadow per diamond, every frame)
   if (on && !view.lite) {
@@ -1990,37 +2039,9 @@ function drawDiamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: num
   }
   ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = on ? '#fff7d6' : '#71717a';
+  ctx.strokeStyle = on ? '#fff7d6' : '#fff';
   ctx.lineWidth = 0.75;
   ctx.stroke();
-  ctx.restore();
-}
-
-/**
- * Draws a shape with a soft, dark shadow slightly below. `rect` bounds the shape; `draw` paints it on
- * the context it's given. The blur is made at low resolution (drawBlurredShadow); in BAIXA quality the
- * shadow is a hard copy shifted down, with no blur at all.
- */
-function softShadow(
-  ctx: CanvasRenderingContext2D,
-  rect: { x: number; y: number; w: number; h: number },
-  draw: (g: CanvasRenderingContext2D) => void,
-  size = 3,
-): void {
-  const k = ctx.getTransform().a;
-  const drop = size * 0.6;
-  ctx.save();
-  if (view.lite) {
-    // a shadow without blur is only an offset copy: cheap
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
-    ctx.shadowOffsetY = drop * k;
-  } else {
-    drawBlurredShadow(ctx, { ...rect, y: rect.y + drop }, 'rgba(0,0,0,0.6)', size * 2 * k, g => {
-      g.translate(0, drop);
-      draw(g);
-    });
-  }
-  draw(ctx);
   ctx.restore();
 }
 

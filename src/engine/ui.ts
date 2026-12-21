@@ -269,7 +269,8 @@ export function drawSlantPortrait(
   const outerLeft = skew > 0;
   const rightAt = (yy: number) => leftAt(yy) + w - Math.abs(skew);
   const top = y + pop + lw;
-  const bottom = y + h;
+  // stops where the bottom trim starts: below that, the art would stick out beside the trim's end
+  const bottom = y + h - lw / 2;
   const far = outerLeft ? img.x - img.w : img.x + img.w * 2;
   ctx.save();
   ctx.beginPath();
