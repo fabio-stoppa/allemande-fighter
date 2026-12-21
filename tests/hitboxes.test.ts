@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { BODY_PARTS, CROUCH_HEIGHT, LIMB_SHORTER } from '../src/core/config.ts';
-import { fighter, fightingMatch, placeClose, run } from './helpers.ts';
+import type { FighterData } from '../src/core/types.ts';
+import { fighter, fightingMatch, placeClose, run, types } from './helpers.ts';
 
 describe('hurtboxes', () => {
   it('are the legs, torso and head of the body box, the head narrower', () => {
@@ -119,5 +120,36 @@ describe('jumping punches', () => {
   it('land on the way down, at head height', () => {
     const { a } = fightingMatch();
     for (const p of ['lp', 'mp', 'hp'] as const) assert.ok(punchAt(p, true, a.def.height), p);
+  });
+});
+
+describe('crouching under attacks', () => {
+  /** p1 throws `move` from close while p2 crouches (holding down, not blocking): did it hit? */
+  function hitsCrouching(defs: [FighterData, FighterData], move: 'lp' | 'hp' | 'mk'): boolean {
+    const { match } = fightingMatch({ defs });
+    placeClose(match);
+    run(match, 6, {}, { down: true });
+    const events = [...run(match, 1, { [move]: true }, { down: true }), ...run(match, 30, {}, { down: true })];
+    return types(events).includes('hit');
+  }
+
+  it('standing punches hit a teacher with the default crouch', () => {
+    assert.equal(fighter().crouch, CROUCH_HEIGHT);
+    assert.ok(hitsCrouching([fighter(), fighter()], 'lp'));
+    assert.ok(hitsCrouching([fighter(), fighter()], 'hp'));
+  });
+
+  it('a teacher who crouches low ducks under standing punches, not under kicks', () => {
+    const low = fighter({ crouch: 0.55 });
+    assert.equal(hitsCrouching([fighter(), low], 'lp'), false);
+    assert.equal(hitsCrouching([fighter(), low], 'hp'), false);
+    assert.ok(hitsCrouching([fighter(), low], 'mk'));
+  });
+
+  it('a move raised in fighter.json goes over a crouch the others still hit', () => {
+    const tall = fighter({ attacks: { punch: {}, hp: { y: 56 } } });
+    assert.equal(tall.attacks.hp.y, 56);
+    assert.equal(hitsCrouching([tall, fighter()], 'hp'), false);
+    assert.ok(hitsCrouching([tall, fighter()], 'lp'));
   });
 });

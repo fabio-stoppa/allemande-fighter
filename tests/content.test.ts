@@ -154,6 +154,12 @@ describe('validators', () => {
     assert.equal(validateFighter({ name: 'X', sheet: { breath: 'baixo', frames } }).length, 1);
   });
 
+  it('accepts a crouch height in range and explains the problem in Portuguese', () => {
+    assert.deepEqual(validateFighter({ name: 'X', crouch: 0.55 }), []);
+    assert.match(validateFighter({ name: 'X', crouch: 0.2 })[0], /"crouch" é a altura do corpo agachado/);
+    assert.equal(validateFighter({ name: 'X', crouch: 'baixo' }).length, 1);
+  });
+
   it('catches images with the wrong name', () => {
     assert.equal(unknownImages(['idle.png', 'sheet.png', 'Soco.png', 'punch.PNG', 'fighter.json']).length, 2);
   });

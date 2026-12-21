@@ -19,8 +19,13 @@ export const JUMP_FORWARD = 1.6;
  * bump into the other fighter. That's what allows jumping over them.
  */
 export const AIR_TUCK = 0.35;
-/** When crouching, the body is this fraction of the height (high attacks go over it). */
+/**
+ * When crouching, the body is this fraction of the height (high attacks go over it): the default for
+ * a teacher's "crouch". Standing punches reach down to about 0.62 of the attacker's height, so below
+ * that a teacher ducks under the standing punches of anyone their size.
+ */
 export const CROUCH_HEIGHT = 0.66;
+export const CROUCH_RANGE = [0.45, 0.85] as const;
 /** Frames lying on the ground after falling (can't be hit). */
 export const KNOCKDOWN_FRAMES = 36;
 /** Frames getting up (also can't be hit). */
@@ -189,6 +194,7 @@ export const DEFAULT_FIGHTER: FighterData = {
   inputs: 'motion',
   height: BASE_HEIGHT,
   width: 28,
+  crouch: CROUCH_HEIGHT,
   spriteHeight: 110,
   colors: { skin: '#e8b48a', hair: '#3b2416', shirt: '#888888', pants: '#333333' },
   stats: { hp: 100, speed: 2, jump: 7 },

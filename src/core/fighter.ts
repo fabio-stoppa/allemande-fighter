@@ -1,6 +1,5 @@
 // A fighter: states, movement and attacks. Draws nothing.
 import {
-  CROUCH_HEIGHT,
   BODY_PARTS,
   LIMB_SHORTER,
   GETUP_FRAMES,
@@ -297,7 +296,7 @@ export class Fighter {
   hurtbox(): Box {
     const half = this.def.width / 2;
     const down = this.state === 'ko' || this.state === 'knockdown';
-    const height = down ? 20 : this.crouching ? Math.round(this.def.height * CROUCH_HEIGHT) : this.def.height;
+    const height = down ? 20 : this.crouching ? Math.round(this.def.height * this.def.crouch) : this.def.height;
     return { x1: this.x - half, x2: this.x + half, y1: this.y, y2: this.y + height };
   }
 

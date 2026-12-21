@@ -17,6 +17,11 @@ Validation messages are in Portuguese on purpose (the content authors read them)
    Name the three specials: `special` (projectile), `rising`, `rush`, each with `name` and `color`.
 4. Images: see the `sprites` skill. Name sound: see the `audio` skill. Also add a `venceu-<id>` announcer line.
 5. The old format `"attacks": {"punch", "kick"}` still works: they become the medium attacks, and light and heavy are derived.
+6. Matchup feel, all data (logic-first, no per-frame boxes):
+   - `"crouch"` (0.45–0.85, default 0.66): body height crouching, as a fraction of the standing height.
+     Below ~0.62, standing punches from someone the same size go over it (kicks still hit).
+   - Any move's box can be overridden: `"attacks": { "hp": { "y": 56 } }` raises the standing heavy punch,
+     so it whiffs on default crouches (y/h are for an 80-unit body; they scale with `heightCm`).
 
 ## New stage
 

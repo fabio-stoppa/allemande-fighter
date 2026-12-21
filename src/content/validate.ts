@@ -5,6 +5,7 @@ import {
   BREATH_RANGE,
   BUILD_WIDTH,
   EXTRA_IMAGES,
+  CROUCH_RANGE,
   HEIGHT_CM_RANGE,
   POSES,
   SHEET_FILE,
@@ -49,6 +50,15 @@ export function validateFighter(data: unknown): string[] {
     if (!isNum(data.heightCm) || data.heightCm < min || data.heightCm > max) {
       errors.push(
         `"heightCm" é a altura em centímetros, entre ${min} e ${max} (está: ${JSON.stringify(data.heightCm)})`,
+      );
+    }
+  }
+  if (data.crouch !== undefined) {
+    const [min, max] = CROUCH_RANGE;
+    if (!isNum(data.crouch) || data.crouch < min || data.crouch > max) {
+      errors.push(
+        `"crouch" é a altura do corpo agachado, de ${min} a ${max} (fração da altura em pé; ` +
+          `está: ${JSON.stringify(data.crouch)})`,
       );
     }
   }

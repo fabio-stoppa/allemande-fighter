@@ -214,6 +214,11 @@ export interface FighterData {
   nickname?: string;
   height: number;
   width: number;
+  /**
+   * How tall the body is crouching, as a fraction of `height` (default 0.66). Lower: harder to hit
+   * crouching, standing punches start going over (as Street Fighter's characters who crouch small).
+   */
+  crouch: number;
   spriteHeight: number;
   colors: { skin: string; hair: string; shirt: string; pants: string };
   stats: { hp: number; speed: number; jump: number };
