@@ -1,6 +1,6 @@
 import { PAD_LABELS } from '../core/controls.ts';
 import { FIGHTER_SCALE, H, W } from '../core/config.ts';
-import { IMPACT } from '../engine/fonts.ts';
+import { DISPLAY, IMPACT } from '../engine/fonts.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { playSfx } from '../engine/audio.ts';
 import { announce } from '../engine/announcer.ts';
@@ -574,6 +574,7 @@ export class SelectScene implements Scene {
     p: 0 | 1,
     size: number,
     flat?: string,
+    face = IMPACT,
   ): void {
     const k = size / 28;
     const dev = ctx.getTransform().a; // real pixels per game pixel (canvas blur counts in real pixels)
@@ -581,7 +582,7 @@ export class SelectScene implements Scene {
     ctx.translate(x, y);
     ctx.transform(1, 0, -0.2, 1, 0, 0); // italic
     ctx.scale(k, k);
-    ctx.font = `28px ${IMPACT}`;
+    ctx.font = `28px ${face}`;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     if ('letterSpacing' in ctx) (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '1px';
@@ -1033,7 +1034,8 @@ export class SelectScene implements Scene {
         g.fillStyle = bg;
       }
       g.fillRect(0, 0, FLOW_CW, FLOW_CH);
-      this.drawName(g, '?', FLOW_CW / 2, FLOW_CH / 2 + 1, 'center', 0, FLOW_CH * 0.62);
+      // in the pixel font (its letters fill the whole size: smaller than Anton's for the same height)
+      this.drawName(g, '?', FLOW_CW / 2, FLOW_CH / 2 + 1, 'center', 0, FLOW_CH * 0.45, undefined, DISPLAY);
     }
     // glass highlight on top and veil on the side ones
     const gloss = g.createLinearGradient(0, 0, 0, FLOW_CH);
