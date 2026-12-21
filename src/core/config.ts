@@ -228,9 +228,14 @@ export const DEFAULT_FIGHTER: FighterData = {
   sounds: {},
 };
 
+/**
+ * Height of the floor on the screen (where the fighters' feet are), the same on every stage, so
+ * the fight is framed the same everywhere. Backgrounds are painted to it (tools/background_guide.py).
+ */
+export const FLOOR = 240;
+
 export const DEFAULT_STAGE: StageData = {
   name: 'Palco',
-  floor: 240,
   width: STAGE_W,
   music: '',
   colors: { top: '#1b1035', bottom: '#4a2a6b', floor: '#2a1a12', floorLine: '#5c3b28' },

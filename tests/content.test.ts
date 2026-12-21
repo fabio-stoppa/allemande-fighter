@@ -174,7 +174,7 @@ describe('validators', () => {
     assert.match(validateStage({ name: 'X', light: 'laranja' })[0], /precisa ser uma cor/);
   });
 
-  it('catches a floor outside the screen', () => {
-    assert.equal(validateStage({ name: 'X', floor: 500 }).length, 1);
+  it('rejects a per-stage floor (it is the same on every stage)', () => {
+    assert.match(validateStage({ name: 'X', floor: 240 })[0], /"floor" não existe mais/);
   });
 });

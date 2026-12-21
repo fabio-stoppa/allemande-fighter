@@ -234,7 +234,6 @@ export interface FighterData {
 
 export interface StageData {
   name: string;
-  floor: number;
   /** stage width in game pixels (the screen shows 480 at a time) */
   width: number;
   music: string;

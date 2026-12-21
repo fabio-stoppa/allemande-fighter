@@ -2,7 +2,7 @@
 // With background.mp4, uses the video (looping); otherwise background.png/.jpg. With neither, draws a rehearsal room
 // with the stage.json colors: brick wall, acoustic foam, neon sign,
 // amplifiers, drum kit, plank floor and colored spotlights.
-import { H, W } from '../core/config.ts';
+import { FLOOR, H, W } from '../core/config.ts';
 import { view } from './view.ts';
 import type { LoadedStage } from '../content/loader.ts';
 import { keepPlaying, videoReady } from './video.ts';
@@ -14,7 +14,7 @@ const BEAMS = ['#ff4fd8', '#4dd8ff', '#ffd43b', '#4dd8ff', '#ff4fd8'];
 const WALL_PARALLAX = 0.6;
 
 /** where the wall meets the floor */
-const horizon = (stage: LoadedStage) => stage.floor - 34;
+const HORIZON = FLOOR - 34;
 
 /** How far the camera moves (0 = stage the size of the screen). */
 export const cameraRange = (stage: LoadedStage) => Math.max(0, stage.width - W);
@@ -289,9 +289,9 @@ function floorLayer(stage: LoadedStage): HTMLCanvasElement {
   const w = stage.width;
   return cached(stage.id + ':floor', w, ctx => {
     drawFloor(ctx, stage, w);
-    drawAmp(ctx, 20, horizon(stage) + 12);
-    drawAmp(ctx, w - 20 - 64, horizon(stage) + 12);
-    drawDrums(ctx, stage, w / 2, horizon(stage) + 8);
+    drawAmp(ctx, 20, HORIZON + 12);
+    drawAmp(ctx, w - 20 - 64, HORIZON + 12);
+    drawDrums(ctx, stage, w / 2, HORIZON + 8);
   });
 }
 
@@ -302,7 +302,7 @@ function noise(x: number, y: number): number {
 }
 
 function drawWall(ctx: Ctx, stage: LoadedStage, width: number): void {
-  const hz = horizon(stage);
+  const hz = HORIZON;
   const g = ctx.createLinearGradient(0, 0, 0, hz);
   g.addColorStop(0, stage.colors.top);
   g.addColorStop(1, stage.colors.bottom);
@@ -385,7 +385,7 @@ function drawTruss(ctx: Ctx, stage: LoadedStage, width: number): void {
 }
 
 function drawFloor(ctx: Ctx, stage: LoadedStage, width: number): void {
-  const hz = horizon(stage);
+  const hz = HORIZON;
   ctx.fillStyle = stage.colors.floor;
   ctx.fillRect(0, hz, width, H - hz);
 
@@ -540,7 +540,7 @@ function drawBeams(ctx: Ctx, stage: LoadedStage, t: number): void {
   ctx.globalCompositeOperation = 'lighter';
   lightsX(stage).forEach((x, i) => {
     const sway = Math.sin(t * 0.013 + i * 1.7) * 60;
-    const bottom = stage.floor + 6;
+    const bottom = FLOOR + 6;
     const g = ctx.createLinearGradient(0, 30, 0, bottom);
     g.addColorStop(0, hexAlpha(BEAMS[i % BEAMS.length], 0.22));
     g.addColorStop(1, hexAlpha(BEAMS[i % BEAMS.length], 0.04));

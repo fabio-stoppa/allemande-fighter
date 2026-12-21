@@ -20,8 +20,9 @@ Validation messages are in Portuguese on purpose (the content authors read them)
 
 ## New stage
 
-1. `public/stages/<id>/stage.json`: `{ "name", "floor", "width", "music"?, "lore"?, "colors" }`.
-   - `width` 480–1440 (480 = static camera, default 640). `floor` 100–270: adjust until the feet touch the drawn floor.
+1. `public/stages/<id>/stage.json`: `{ "name", "width", "music"?, "lore"?, "colors" }`.
+   - `width` 480–1440 (480 = static camera, default 640). There is no per-stage floor: the feet are always at
+     `FLOOR` (240, `src/core/config.ts`), so the background must have its floor line there (see `tools/background-prompt.md`).
    - `lore`: about 3 lines of Portuguese text, shown on stage select.
    - `light` (optional): the color of the room's light on the fighters, `"#ff8a5c"` or a list from left to right
      (only the hue counts). Without it, `stripLights` in `src/engine/stage.ts` measures it from the background's

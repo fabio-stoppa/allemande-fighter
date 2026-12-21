@@ -39,9 +39,9 @@ image prompt as a layout reference.
 | **92%**              | **Floor line**: the fighters' feet. The floor is empty from edge to edge                                                |
 | left and right 12.5% | Only seen when the camera reaches that end of the stage                                                                 |
 
-- **The floor line** is **(90 + floor) / 360** of the height: 92% for the default `floor` of 240
-  (y = 660 in the still, y = 825 in the video). If it comes out a bit off, adjust `floor` in
-  `stage.json` to match the picture, not the other way round.
+- **The floor line** is at **92%** of the height, the same on every stage (`FLOOR` = 240 in
+  `src/core/config.ts`; y = 660 in the still, y = 825 in the video). If the picture comes out a bit
+  off, fix the picture (crop or shift it): the floor height can't be changed per stage.
 - **Scale of people.** A 1.75 m fighter is about 133 game px tall (`PX_PER_CM` × `FIGHTER_SCALE` in
   `src/core/config.ts`): about **37% of the picture's height**. People in the background stand
   further back, so they must be clearly smaller: about **20% at the back wall**, and **25% at

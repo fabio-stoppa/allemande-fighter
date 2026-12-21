@@ -173,8 +173,11 @@ export function validateStage(data: unknown): string[] {
   const errors: string[] = [];
   if (!isObj(data)) return ['stage.json precisa ser um objeto { ... }'];
   if (typeof data.name !== 'string' || !data.name.trim()) errors.push('"name" é obrigatório');
-  if (data.floor !== undefined && (!isNum(data.floor) || data.floor < 100 || data.floor > 270)) {
-    errors.push('"floor" precisa ser um número entre 100 e 270 (altura do chão na tela)');
+  if (data.floor !== undefined) {
+    errors.push(
+      '"floor" não existe mais: o chão fica na mesma altura em todas as fases. Apague essa linha; ' +
+        'se os pés não tocarem o chão desenhado, ajuste a imagem de fundo',
+    );
   }
   const [minW, maxW] = STAGE_W_RANGE;
   if (data.width !== undefined && (!isNum(data.width) || data.width < minW || data.width > maxW)) {
