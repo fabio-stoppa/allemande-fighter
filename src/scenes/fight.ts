@@ -145,10 +145,8 @@ const BAR_X = 6 + PORTRAIT_W + 4 - (9 - 6) * SLOPE - BAR_SKEW;
 const BAR_W = 216 - BAR_X;
 const METER_W = 104;
 const SIDE_COLORS = ['#ef4444', '#38bdf8'];
-const METER_COLORS = [
-  ['#60a5fa', '#2563eb'],
-  ['#c084fc', '#7c3aed'],
-];
+/** special meter while charging (the same for both sides): a dull purple; full (MAX) turns bright blue */
+const METER_COLOR = ['#8b72b8', '#5a4387'];
 const COMBO_LIFE = 70;
 /** combo count from which "COMBO MONSTRO!" shows up; the announcer shouts at every multiple of it */
 const MONSTER_COMBO = 5;
@@ -1526,7 +1524,8 @@ export class FightScene implements Scene {
     ctx.fillStyle = '#18181b';
     ctx.fillRect(x - 5, y, METER_W + 10, h);
     const w = METER_W * charge;
-    const [c0, c1] = full ? (this.t % 10 < 5 ? ['#fde047', '#f59e0b'] : ['#fff7d6', '#facc15']) : METER_COLORS[f.side];
+    // full (MAX): electric blue, flickering
+    const [c0, c1] = full ? (this.t % 10 < 5 ? ['#7dd3fc', '#2563eb'] : ['#e0f2fe', '#3b82f6']) : METER_COLOR;
     const g = ctx.createLinearGradient(0, y, 0, y + h);
     g.addColorStop(0, c0);
     g.addColorStop(1, c1);
@@ -1552,12 +1551,12 @@ export class FightScene implements Scene {
     ctx.fillRect(x - 5, y + 1, METER_W + 10, 1);
     ctx.restore();
     slantPath(ctx, x, y, METER_W, h, skew);
-    ctx.strokeStyle = full ? '#facc15' : '#71717a';
+    ctx.strokeStyle = full ? '#38bdf8' : '#71717a';
     ctx.lineWidth = 0.75;
     ctx.stroke();
     const lx = left ? x + METER_W + 6 : x - 6;
     const align = left ? 'left' : 'right';
-    if (full) drawText(ctx, 'MAX', lx, y + h / 2, { size: 7, color: this.t % 20 < 10 ? '#facc15' : '#fff', align });
+    if (full) drawText(ctx, 'MAX', lx, y + h / 2, { size: 7, color: this.t % 20 < 10 ? '#38bdf8' : '#fff', align });
     else drawText(ctx, 'ESPECIAL', lx, y + h / 2, { size: 6, color: '#a1a1aa', align, font: 'body', shadow: false });
   }
 
