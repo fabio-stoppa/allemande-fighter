@@ -87,8 +87,8 @@ describe('jumping attacks', () => {
     return events.some(e => (e.type === 'hit' || e.type === 'block') && e.target === b);
   }
 
-  it('hit an opponent in front of them (a jump-in)', () => {
-    assert.ok(jumpAttack(28, 'lp'));
+  it('hit an opponent in front of them (a jump-in kick)', () => {
+    assert.ok(jumpAttack(28, 'hk'));
     assert.ok(jumpAttack(36, 'hk'));
   });
 
@@ -96,5 +96,28 @@ describe('jumping attacks', () => {
     assert.ok(!jumpAttack(0, 'lp'));
     assert.ok(!jumpAttack(-6, 'lp'));
     assert.ok(!jumpAttack(0, 'hk'));
+  });
+});
+
+describe('jumping punches', () => {
+  /** A jumps straight up right in front of B and punches once its feet are at `feet` (rising or falling). */
+  function punchAt(button: 'lp' | 'mp' | 'hp', falling: boolean, feet: number) {
+    const { match, a, b } = fightingMatch();
+    placeClose(match, 34);
+    run(match, 3, { up: true });
+    while (!(a.airborne && (falling ? a.vy < 0 : true) && (falling ? a.y <= feet : a.y >= feet))) run(match, 1);
+    const events = run(match, 1, { [button]: true }).concat(run(match, 10));
+    return events.some(e => (e.type === 'hit' || e.type === 'block') && e.target === b);
+  }
+
+  it('go over a standing opponent at the top of the jump', () => {
+    const { a } = fightingMatch();
+    const apex = a.def.height * 0.85;
+    for (const p of ['lp', 'mp', 'hp'] as const) assert.ok(!punchAt(p, false, apex), p);
+  });
+
+  it('land on the way down, at head height', () => {
+    const { a } = fightingMatch();
+    for (const p of ['lp', 'mp', 'hp'] as const) assert.ok(punchAt(p, true, a.def.height), p);
   });
 });

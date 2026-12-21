@@ -217,10 +217,12 @@ export const DEFAULT_FIGHTER: FighterData = {
       level: 'low',
       knockdown: true,
     },
-    // in the air: hit downward and can only be blocked standing
-    jlp: { startup: 3, active: 8, recovery: 4, damage: 5, reach: 30, y: -10, h: 40, push: 1.8, level: 'overhead' },
-    jmp: { startup: 5, active: 6, recovery: 6, damage: 8, reach: 34, y: -16, h: 44, push: 2.4, level: 'overhead' },
-    jhp: { startup: 7, active: 5, recovery: 8, damage: 12, reach: 38, y: -22, h: 46, push: 3.2, level: 'overhead' },
+    // in the air: can only be blocked standing. The punches go out at the jumper's chest (the heavy
+    // one angled a bit down), so they pass over a standing opponent at the top of a jump and land on
+    // the way down; the kicks reach below the feet: they're the jump-ins.
+    jlp: { startup: 3, active: 8, recovery: 4, damage: 5, reach: 30, y: 34, h: 24, push: 1.8, level: 'overhead' },
+    jmp: { startup: 5, active: 6, recovery: 6, damage: 8, reach: 34, y: 30, h: 28, push: 2.4, level: 'overhead' },
+    jhp: { startup: 7, active: 5, recovery: 8, damage: 12, reach: 38, y: 22, h: 34, push: 3.2, level: 'overhead' },
     jlk: { startup: 4, active: 10, recovery: 4, damage: 5, reach: 34, y: -24, h: 34, push: 1.8, level: 'overhead' },
     jmk: { startup: 6, active: 6, recovery: 6, damage: 9, reach: 42, y: -28, h: 38, push: 2.6, level: 'overhead' },
     jhk: { startup: 8, active: 5, recovery: 8, damage: 13, reach: 46, y: -30, h: 40, push: 3.4, level: 'overhead' },
