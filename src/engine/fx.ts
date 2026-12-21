@@ -16,6 +16,7 @@
 // same light.
 
 import impactsUrl from '../assets/impacts.png?url';
+import { toRGB, type PowerLight } from '../core/light.ts';
 
 /**
  * The impact animations in the atlas: one strip each, `n` cells of w x h, the anchor (impact point,
@@ -55,6 +56,9 @@ const MATTER_FROM: Record<ImpactKind, number> = {
  */
 const TINTED: readonly ImpactKind[] = ['charge', 'max', 'arcs'];
 const TINT_KNEE = 0.92;
+/** A flare this big (or bigger) lights the fighters' rims at full strength; its light reaches this many times its size. */
+const FLARE_FULL_LIGHT = 48;
+const FLARE_LIGHT_REACH = 2.5;
 /** How much of the stage light the glowing frames take (0: none, 1: as much as the dust). */
 const GLOW_LIGHT = 0.25;
 /** Lit strips kept (each up to ~2 MB); the least recently used go first. */
@@ -441,6 +445,24 @@ export class Effects {
   /** Anime focus lines: thin wedges rushing in from the screen edges toward a point. */
   focusLines(x: number, y: number, color: string, life = 10): void {
     this.push('lines', x, y, color, 0, life);
+  }
+
+  /**
+   * The glows alive now, as lights for the fighters' rims (added to `out`): each flare, strongest when
+   * it appears and fading with it, reaching about two and a half times its size.
+   */
+  lights(out: PowerLight[]): void {
+    for (const s of this.shapes) {
+      if (s.kind !== 'flare') continue;
+      const k = s.life / s.maxLife;
+      out.push({
+        x: s.x,
+        y: s.y,
+        color: toRGB(s.color),
+        strength: Math.min(1, s.size / FLARE_FULL_LIGHT) * k,
+        reach: s.size * FLARE_LIGHT_REACH,
+      });
+    }
   }
 
   // ---------- frame ----------

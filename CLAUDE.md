@@ -25,7 +25,8 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
 
 - `src/core/`: pure rules, no DOM (testable in Node). `match.ts` rounds/hits/blocking/projectiles,
   `fighter.ts` states and moves, `ai.ts` CPU, `motion.ts` ↓↘→ commands, `animation.ts` sheet frame
-  picking, `controls.ts` buttons and stick, `config.ts` constants + defaults, `types.ts` data shapes.
+  picking, `controls.ts` buttons and stick, `light.ts` powers lighting the fighters' rims, `config.ts` constants +
+  defaults, `types.ts` data shapes.
 - `src/content/`: `loader.ts` (browser loading), `validate.ts` (JSON checks, Portuguese messages).
 - `src/engine/`: browser side: `input.ts`, `audio.ts`, `sfx.ts` (synth), `announcer.ts`,
   `render.ts`, `fx.ts` (fight sparks, dust, rings, flares), `ui.ts` (shared UI kit), `stage.ts`, `video.ts`, `crt.ts` (WebGL filter), `logo.ts`.

@@ -85,7 +85,7 @@ export interface SpriteOptions {
   /** light from the stage over the figure (CSS rgba, alpha = strength), so it blends with the room */
   ambient?: string;
   /** rim light: a thin glowing edge on each side of the outline, in that side's color (CSS), seen on screen */
-  rim?: { left: string; right: string };
+  rim?: Rim;
 }
 
 /** brightness of the hit flash and of the block pose */
@@ -242,6 +242,19 @@ const scaledSheets = new WeakMap<object, Map<number, HTMLCanvasElement>>();
 
 let litCanvas: HTMLCanvasElement | null = null;
 let rimCanvas: HTMLCanvasElement | null = null;
+/**
+ * Rim light colors per side. leftPower/rightPower (0 to 1): how much of that side's light comes from
+ * a power (a shot, a special, a hit flare) rather than the room: the rim gets wider and glows.
+ */
+export interface Rim {
+  left: string;
+  right: string;
+  leftPower?: number;
+  rightPower?: number;
+}
+/** A power-lit rim: up to this many times wider, and this strong a bright ('screen') pass on top. */
+const RIM_POWER_WIDEN = 1.5;
+const RIM_POWER_GLOW = 0.7;
 /** rim light: its width in game pixels, how strong it is (overlay: tints the edge, keeps its shading), and how much it also climbs the top edge */
 const RIM_PX = 1.5;
 const RIM_ALPHA = 1;
@@ -281,7 +294,10 @@ function addRim(
   color: string,
   dx: number,
   dy: number,
+  power = 0,
 ): void {
+  dx *= 1 + power * RIM_POWER_WIDEN;
+  dy *= 1 + power * RIM_POWER_WIDEN;
   const cw = Math.ceil(w);
   const ch = Math.ceil(h);
   rimCanvas = scratch(rimCanvas, cw, ch);
@@ -301,6 +317,12 @@ function addRim(
   g.globalCompositeOperation = 'overlay';
   g.globalAlpha = RIM_ALPHA;
   g.drawImage(rimCanvas, 0, 0, cw, ch, 0, 0, cw, ch);
+  if (power > 0) {
+    // a power is right there: its light brightens the edge, not only tints it
+    g.globalCompositeOperation = 'screen';
+    g.globalAlpha = power * RIM_POWER_GLOW;
+    g.drawImage(rimCanvas, 0, 0, cw, ch, 0, 0, cw, ch);
+  }
   g.globalAlpha = 1;
 }
 
@@ -320,7 +342,7 @@ export function drawLit(
   w: number,
   h: number,
   light: string,
-  rim: { left: string; right: string } | undefined,
+  rim: Rim | undefined,
   pxPerGame: number,
 ): void {
   const c = lit(img, x, y, w, h, light, rim && { ...rim, off: RIM_PX * pxPerGame });
@@ -343,7 +365,7 @@ export function litImage(
   w: number,
   h: number,
   light: string,
-  rim: { left: string; right: string } | undefined,
+  rim: Rim | undefined,
   pxPerGame: number,
 ): HTMLCanvasElement {
   let id = imageIds.get(img);
@@ -411,7 +433,7 @@ function lit(
   w: number,
   h: number,
   light: string,
-  rim?: { left: string; right: string; off: number },
+  rim?: Rim & { off: number },
 ): HTMLCanvasElement {
   const cw = Math.ceil(w);
   const ch = Math.ceil(h);
@@ -430,8 +452,8 @@ function lit(
   g.fillStyle = opaqueLight(light);
   g.fillRect(0, 0, cw, ch);
   if (rim) {
-    addRim(g, img, x, y, w, h, rim.left, rim.off, rim.off * RIM_RISE);
-    addRim(g, img, x, y, w, h, rim.right, -rim.off, rim.off * RIM_RISE);
+    addRim(g, img, x, y, w, h, rim.left, rim.off, rim.off * RIM_RISE, rim.leftPower);
+    addRim(g, img, x, y, w, h, rim.right, -rim.off, rim.off * RIM_RISE, rim.rightPower);
   }
   // cut back to the figure's exact outline (its original anti-aliasing)
   g.globalCompositeOperation = 'destination-in';
@@ -562,7 +584,11 @@ export function drawFighterSprite(
   const brightness = o.brightness ?? (o.flash ? FLASH_BRIGHTNESS : pose === 'block' ? BLOCK_BRIGHTNESS : 1);
   const tinted = brightness !== 1 || !!o.halo;
   // the cell is drawn mirrored when facing left: its left edge is on the screen's right
-  const rimSides = o.rim && (facing === 1 ? o.rim : { left: o.rim.right, right: o.rim.left });
+  const rimSides =
+    o.rim &&
+    (facing === 1
+      ? o.rim
+      : { left: o.rim.right, right: o.rim.left, leftPower: o.rim.rightPower, rightPower: o.rim.leftPower });
   /** rim colors and width, for a cell copy with `perSheet` pixels per sheet pixel */
   const rimFor = (perSheet: number, k: number) => rimSides && { ...rimSides, off: (RIM_PX / k) * perSheet };
 

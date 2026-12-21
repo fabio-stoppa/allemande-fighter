@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
+import { lightFromPowers, mixRGB, toRGB, type PowerLight } from '../src/core/light.ts';
+
+const green: PowerLight = { x: 0, y: 0, color: [0, 255, 0], strength: 1, reach: 100 };
+
+describe('lightFromPowers', () => {
+  it('lights only the side facing the power', () => {
+    const { left, right } = lightFromPowers(50, 0, [green]);
+    assert.ok(left.power > 0);
+    assert.deepEqual(left.color, [0, 255, 0]);
+    assert.equal(right.power, 0);
+  });
+
+  it('fades with distance and stops at its reach', () => {
+    const near = lightFromPowers(20, 0, [green]).left.power;
+    const far = lightFromPowers(80, 0, [green]).left.power;
+    assert.ok(near > far && far > 0);
+    assert.equal(lightFromPowers(120, 0, [green]).left.power, 0);
+  });
+
+  it('a power right at the fighter lights both sides', () => {
+    const { left, right } = lightFromPowers(2, 0, [green]);
+    assert.ok(left.power > 0 && left.power === right.power);
+  });
+
+  it('mixes colors by strength and caps the total', () => {
+    const red: PowerLight = { ...green, color: [255, 0, 0] };
+    const { left } = lightFromPowers(10, 0, [green, red, red]);
+    assert.equal(left.power, 1);
+    assert.ok(left.color[0] > left.color[1]);
+  });
+
+  it('ignores lights with no strength', () => {
+    assert.equal(lightFromPowers(10, 0, [{ ...green, strength: 0 }]).left.power, 0);
+  });
+});
+
+describe('colors', () => {
+  it('mixes', () => {
+    assert.deepEqual(mixRGB([0, 0, 0], [200, 100, 50], 0.5), [100, 50, 25]);
+  });
+
+  it('reads hex, short hex and rgb()', () => {
+    assert.deepEqual(toRGB('#50ff8c'), [80, 255, 140]);
+    assert.deepEqual(toRGB('#fff'), [255, 255, 255]);
+    assert.deepEqual(toRGB('rgb(10, 20, 30)'), [10, 20, 30]);
+    assert.deepEqual(toRGB('nope'), [0, 0, 0]);
+  });
+});

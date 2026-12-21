@@ -31,6 +31,7 @@ import {
   drawSpecialFx,
   drawText,
   textWidth,
+  type Rim,
   type SpecialFx,
 } from '../engine/render.ts';
 import { cameraFor, drawStage, stageGlowAt, stageLightAt, stageRimAt } from '../engine/stage.ts';
@@ -49,6 +50,7 @@ import {
   slantPath,
 } from '../engine/ui.ts';
 import { Effects, preloadImpacts, texture, type StageLight } from '../engine/fx.ts';
+import { lightFromPowers, mixRGB, toRGB, type PowerLight, type SideLight } from '../core/light.ts';
 import { OptionsScene } from './options.ts';
 import type { Game, Scene } from './scene.ts';
 
@@ -123,6 +125,11 @@ const HUD_LIGHT_STEP = 16;
 const SHOW_BOXES = new URLSearchParams(location.search).has('hitboxes');
 /** impacts: color steps of their light, so nearby impacts share one lit strip (finer than the HUD's) */
 const IMPACT_LIGHT_STEP = 8;
+/** How far (game pixels) a shot in flight and a special's column or whirlwind light the fighters' edges. */
+const SHOT_LIGHT = 110;
+const SPECIAL_LIGHT = 90;
+/** A rim that changes nothing (overlay with mid gray): the base for a power's light where the stage has no rim. */
+const NO_RIM = 'rgb(128,128,128)';
 const HUD_GLOW_ALPHA = 0.8;
 const HUD_GLOW_WIDTH = 1.5;
 const PORTRAIT_W = 46;
@@ -193,6 +200,8 @@ export class FightScene implements Scene {
   /** sparks, dust, rings and flares */
   /** impacts lit by the stage like the fighters (read when one appears, so after the constructor) */
   private fx = new Effects({ at: x => this.impactLight(x), draw: drawLit });
+  /** this frame's light sources from the powers (see gatherPowerLights) */
+  private powerLights: PowerLight[] = [];
   /** zoom punch toward a heavy hit (k: strength, fading), in stage coordinates */
   private punchZoom = { k: 0, x: 0, y: 0 };
   /** sideways recoil of the screen, along the hit (flips sign and shrinks every frame, like a spring) */
@@ -905,6 +914,7 @@ export class FightScene implements Scene {
       });
     }
 
+    this.gatherPowerLights();
     // whoever got knocked out goes behind the banner; whoever is standing, in front
     const down = (f: Fighter) => f.state === 'ko';
     for (const f of m.fighters.filter(down)) this.drawFighter(ctx, f, pixelArt);
@@ -1181,10 +1191,49 @@ export class FightScene implements Scene {
       // (the winner loses it as the victory zoom comes in: they stand out, lit, from the dimmed scene)
       ambient: this.ambientFor(f),
       // and the light from each side catching the edges of the body
-      rim: stageRimAt(this.stage, f.x - Math.round(this.camX)),
+      // (and the powers nearby: shots, specials and hit flares light the side facing them)
+      rim: this.rimFor(f),
       pixelArt,
     });
     if (fx?.kind === 'rush') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt);
+  }
+
+  /** This frame's light sources from the powers, for the fighters' rims (stage coordinates). */
+  private gatherPowerLights(): void {
+    const out = this.powerLights;
+    out.length = 0;
+    this.fx.lights(out);
+    for (const p of this.match.projectiles) {
+      const color = toRGB(p.special.color);
+      out.push({ x: p.x, y: FLOOR - p.y, color, strength: p.max ? 1 : 0.8, reach: SHOT_LIGHT * (p.max ? 1.3 : 1) });
+    }
+    for (const f of this.match.fighters) {
+      const middle = this.floorY(f) - f.def.height * 0.5;
+      const fx = this.specialFx(f);
+      // the uppercut column and the whirlwind light the fighter inside them (both sides) and whoever is near
+      if (fx) out.push({ x: f.x, y: middle, color: toRGB(fx.color), strength: fx.alpha * 0.9, reach: SPECIAL_LIGHT });
+      // gathering a shot: the glow in the hands lights the front
+      else if (f.state === 'special' && f.specialKind === 'projectile') {
+        const color = toRGB(specialColor(f));
+        out.push({ x: f.x + f.facing * 24, y: middle, color, strength: 0.6, reach: SPECIAL_LIGHT });
+      }
+    }
+  }
+
+  /** The stage's rim light on a fighter, with the powers' light mixed in on the side facing each one. */
+  private rimFor(f: Fighter): Rim | undefined {
+    const stage = stageRimAt(this.stage, f.x - Math.round(this.camX));
+    const { left, right } = lightFromPowers(f.x, this.floorY(f) - f.def.height * 0.5, this.powerLights);
+    if (!left.power && !right.power) return stage;
+    // overlay with mid gray changes nothing: the base for a side with no stage rim
+    const side = (base: string | undefined, l: SideLight) =>
+      l.power ? `rgb(${mixRGB(toRGB(base ?? NO_RIM), l.color, l.power).join(',')})` : (base ?? NO_RIM);
+    return {
+      left: side(stage?.left, left),
+      right: side(stage?.right, right),
+      leftPower: left.power,
+      rightPower: right.power,
+    };
   }
 
   /** Training: the clock stays put and whoever is back on their feet gets their life back. */
