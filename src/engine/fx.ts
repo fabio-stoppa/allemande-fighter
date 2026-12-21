@@ -17,6 +17,7 @@
 
 import impactsUrl from '../assets/impacts.png?url';
 import { toRGB, type PowerLight } from '../core/light.ts';
+import { view } from './view.ts';
 
 /**
  * The impact animations in the atlas: one strip each, `n` cells of w x h, the anchor (impact point,
@@ -526,6 +527,9 @@ export class Effects {
 
   // ---------- internals ----------
 
+  /** counts particles asked for, so BAIXA quality can skip every other one */
+  private skip = 0;
+
   private add(
     kind: ParticleKind,
     x: number,
@@ -537,6 +541,8 @@ export class Effects {
     life: number,
     o: { gravity?: number; drag?: number; grow?: number; alpha?: number } = {},
   ): void {
+    // BAIXA quality: half the particles (every other one is skipped)
+    if (view.lite && this.skip++ % 2 === 1) return;
     this.particles.push({
       kind,
       x,

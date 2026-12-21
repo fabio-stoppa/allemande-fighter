@@ -5,7 +5,7 @@ import '@fontsource/alfa-slab-one/400.css';
 import '@fontsource/anton/400.css';
 import pkg from '../package.json';
 import { H, W } from './core/config.ts';
-import { FpsMeter, WindowAverage } from './core/fps.ts';
+import { FpsMeter, SlowWatch, WindowAverage } from './core/fps.ts';
 import { loadContent, type Content } from './content/loader.ts';
 import { audioBlocked, initAudio, playMusic } from './engine/audio.ts';
 import { onMenuSound, setSamples } from './engine/sfx.ts';
@@ -15,7 +15,7 @@ import { toggleFullscreen } from './engine/fullscreen.ts';
 import { loadFonts } from './engine/fonts.ts';
 import { drawText, textWidth } from './engine/render.ts';
 import { drawSlant, preloadButtonIcons } from './engine/ui.ts';
-import { onSettingsChange, renderScale, settings, updateSettings } from './engine/settings.ts';
+import { lowQuality, onSettingsChange, renderScale, settings, updateSettings } from './engine/settings.ts';
 import { view } from './engine/view.ts';
 import { FightScene } from './scenes/fight.ts';
 import { drawSoundHint } from './scenes/help.ts';
@@ -25,6 +25,9 @@ import { SelectScene } from './scenes/select.ts';
 import { IntroScene } from './scenes/intro.ts';
 import { SplashScene } from './scenes/splash.ts';
 import { StartScene } from './scenes/start.ts';
+
+/** a phone or tablet: on-screen buttons, and AUTO quality means BAIXA */
+const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
 // With the tube-TV filter on, the page shows a WebGL canvas (crt.ts) that runs the game's frame
 // through the filter. The game itself always draws on a 2D canvas; with the filter off, that canvas
@@ -48,6 +51,9 @@ function shown(): HTMLCanvasElement {
 const fpsMeter = new FpsMeter();
 /** how often the browser draws: the monitor's refresh rate, or less when drawing can't keep up */
 const refreshMeter = new FpsMeter();
+/** always running (not only with the counter on): AUTO quality drops to BAIXA when it stays low */
+const qualityMeter = new FpsMeter();
+const slowWatch = new SlowWatch();
 /** CPU time per drawn frame, in ms: game logic, drawing, and handing the frame to the screen (CRT upload) */
 const cpu = { logic: new WindowAverage(), draw: new WindowAverage(), screen: new WindowAverage() };
 
@@ -117,7 +123,11 @@ let redraw = true;
 // The page canvas has the screen's real resolution (size on page x devicePixelRatio).
 // The game always thinks in W x H. In 16-bit it really draws at W x H and the image is scaled up
 // in blocks, like a console; the other resolutions draw at that many lines (OPÇÕES › RESOLUÇÃO).
+/** most real pixels per game pixel for the WebGL canvas in BAIXA quality (CSS stretches the rest) */
+const LITE_SCREEN_MAX = 3;
+
 function resize(): void {
+  view.lite = lowQuality(settings.quality, touch, slowWatch.slow);
   if (canvas !== screen) {
     screen.style.display = shown() === screen ? '' : 'none';
     canvas.style.display = shown() === canvas ? '' : 'none';
@@ -129,8 +139,9 @@ function resize(): void {
   canvas.width = Math.round(W * view.scale);
   canvas.height = Math.round(H * view.scale);
   if (screen !== canvas) {
-    screen.width = Math.round(W * real);
-    screen.height = Math.round(H * real);
+    const out = view.lite ? Math.min(real, Math.max(view.scale, LITE_SCREEN_MAX)) : real;
+    screen.width = Math.round(W * out);
+    screen.height = Math.round(H * out);
   }
   // blocky for 16-bit and for exact multiples (1080p on a 4K screen: exactly 2×); smooth otherwise
   const stretch = real / view.scale;
@@ -275,7 +286,6 @@ function drawPadNotice(): void {
   ctx.restore();
 }
 
-const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const touchRoot = document.querySelector<HTMLElement>('#touch')!;
 touchRoot.hidden = !touch;
 
@@ -399,6 +409,19 @@ class App implements Game {
   }
 }
 
+/** Feeds AUTO quality: once the frame rate stays low, it switches to BAIXA for the rest of the visit. */
+function watchSpeed(now: number): void {
+  if (slowWatch.slow || settings.quality !== 'auto') return;
+  qualityMeter.tick(now);
+  slowWatch.add(now, qualityMeter.fps);
+  if (slowWatch.slow) resize();
+}
+// a hidden tab draws nothing: the pause must not read as a slow frame rate
+document.addEventListener('visibilitychange', () => {
+  qualityMeter.reset();
+  slowWatch.reset();
+});
+
 async function start(): Promise<void> {
   initAudio();
   message(['CARREGANDO...']);
@@ -453,6 +476,7 @@ async function start(): Promise<void> {
       begin();
       app.draw();
       const t2 = performance.now();
+      if (stepped) watchSpeed(now);
       if (settings.fps) {
         if (stepped) fpsMeter.tick(now);
         drawFps();

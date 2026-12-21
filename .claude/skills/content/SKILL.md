@@ -54,6 +54,15 @@ ffmpeg -i original.mp4 -filter_complex "[0:v]scale=1920:1080:flags=lanczos,split
   -map "[out]" -an -crf 18 -pix_fmt yuv420p -movflags +faststart background.mp4
 ```
 
+Every `background.mp4` (stages and menu) also gets a small copy, `background-sd.mp4`, 640 px wide (at most
+854, checked by `tests/content.test.ts`). The loader uses it on phones and at 16-BIT/480p, where the canvas is
+small anyway. BAIXA quality (OPÇÕES › QUALIDADE) draws the stage's still image instead of either video.
+
+```sh
+ffmpeg -i background.mp4 -an -vf "scale=640:-2:flags=lanczos" -c:v libx264 -profile:v main -pix_fmt yuv420p \
+  -crf 24 -preset slow -movflags +faststart background-sd.mp4
+```
+
 The loader probes the mp4 (`probeVideo`, 8 s timeout) and falls back to the image. `stage.ts` tints the
 background with its own dominant color (`BG_TINT`) so the fighters pop. Change that instead of darkening the image.
 

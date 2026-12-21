@@ -6,6 +6,7 @@ import type { Pose } from '../core/types.ts';
 import type { LoadedFighter } from '../content/loader.ts';
 import { BODY, DISPLAY, IMPACT } from './fonts.ts';
 import { drawImpactFrame, glowSprite } from './fx.ts';
+import { view } from './view.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -584,11 +585,13 @@ export function drawFighterSprite(
   const brightness = o.brightness ?? (o.flash ? FLASH_BRIGHTNESS : pose === 'block' ? BLOCK_BRIGHTNESS : 1);
   const tinted = brightness !== 1 || !!o.halo;
   // the cell is drawn mirrored when facing left: its left edge is on the screen's right
-  const rimSides =
-    o.rim &&
-    (facing === 1
-      ? o.rim
-      : { left: o.rim.right, right: o.rim.left, leftPower: o.rim.rightPower, rightPower: o.rim.leftPower });
+  // BAIXA quality: the stage light only, no rim (two more blended passes per fighter)
+  const rimSides = view.lite
+    ? undefined
+    : o.rim &&
+      (facing === 1
+        ? o.rim
+        : { left: o.rim.right, right: o.rim.left, leftPower: o.rim.rightPower, rightPower: o.rim.leftPower });
   /** rim colors and width, for a cell copy with `perSheet` pixels per sheet pixel */
   const rimFor = (perSheet: number, k: number) => rimSides && { ...rimSides, off: (RIM_PX / k) * perSheet };
 

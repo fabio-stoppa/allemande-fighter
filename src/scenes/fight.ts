@@ -39,6 +39,7 @@ import { SLAB } from '../engine/fonts.ts';
 import { PALETTE } from '../engine/logo.ts';
 import {
   drawBand,
+  drawBlurredShadow,
   drawFrameBack,
   drawFrameEdges,
   drawMenuCard,
@@ -51,6 +52,7 @@ import {
 } from '../engine/ui.ts';
 import { Effects, preloadImpacts, texture, type StageLight } from '../engine/fx.ts';
 import { lightFromPowers, mixRGB, toRGB, type PowerLight, type SideLight } from '../core/light.ts';
+import { view } from '../engine/view.ts';
 import { OptionsScene } from './options.ts';
 import type { Game, Scene } from './scene.ts';
 
@@ -1001,7 +1003,8 @@ export class FightScene implements Scene {
     const w = this.match.matchWinner;
     if (!w) return;
     const { k, ax, ay } = zoom;
-    this.wobble(ctx, k);
+    // BAIXA quality: no wobble (a full-screen copy and ~135 strips) and no static (a new noise image every 2 frames)
+    if (!view.lite) this.wobble(ctx, k);
     ctx.save();
     // tints the stage with the winner's special color and darkens it
     ctx.globalCompositeOperation = 'color';
@@ -1025,7 +1028,7 @@ export class FightScene implements Scene {
     ctx.fillStyle = vignette;
     ctx.fillRect(-20, -20, W + 40, H + 40);
     ctx.restore();
-    this.drawStatic(ctx, k);
+    if (!view.lite) this.drawStatic(ctx, k);
   }
 
   /**
@@ -1302,11 +1305,15 @@ export class FightScene implements Scene {
       // slanted portrait (the right one faces the center)
       // the frame starts PORTRAIT_POP lower and the head pokes out over it
       const panelH = PORTRAIT + 6 - PORTRAIT_POP;
-      softShadow(ctx, () =>
-        drawSlant(ctx, X(2, PORTRAIT_W + 8), 3 + PORTRAIT_POP, PORTRAIT_W + 8, panelH, {
-          skew: sk(panelH * SLOPE),
-          fill: 'rgba(0,0,0,0.65)',
-        }),
+      const panelSkew = Math.abs(panelH * SLOPE);
+      softShadow(
+        ctx,
+        { x: X(2, PORTRAIT_W + 8) - panelSkew, y: 3 + PORTRAIT_POP, w: PORTRAIT_W + 8 + 2 * panelSkew, h: panelH },
+        g =>
+          drawSlant(g, X(2, PORTRAIT_W + 8), 3 + PORTRAIT_POP, PORTRAIT_W + 8, panelH, {
+            skew: sk(panelH * SLOPE),
+            fill: 'rgba(0,0,0,0.65)',
+          }),
       );
       drawSlantPortrait(ctx, def, X(6, PORTRAIT_W), 6, PORTRAIT_W, PORTRAIT, sk(PORTRAIT_SKEW), {
         mirror: !left,
@@ -1331,7 +1338,9 @@ export class FightScene implements Scene {
       const nameW = textWidth(ctx, name, 7) + 14;
       const tabW = tagW + nameW;
       const tx = X(BAR_X + 2, tabW);
-      softShadow(ctx, () => drawSlant(ctx, tx, by + BAR_H + 2, tabW, 11, { skew: sk(-4), fill: 'rgba(0,0,0,0.75)' }));
+      softShadow(ctx, { x: tx - 4, y: by + BAR_H + 2, w: tabW + 8, h: 11 }, g =>
+        drawSlant(g, tx, by + BAR_H + 2, tabW, 11, { skew: sk(-4), fill: 'rgba(0,0,0,0.75)' }),
+      );
       const tagX = left ? tx + 3 : tx + tabW - 3 - tagW;
       drawSlant(ctx, tagX, by + BAR_H + 4, tagW, 7, { skew: sk(-2), fill: SIDE_COLORS[i] });
       drawText(ctx, tag, tagX + tagW / 2, by + BAR_H + 7.5, { size: 5, shadow: false });
@@ -1360,22 +1369,23 @@ export class FightScene implements Scene {
     const cx = W / 2;
     ctx.save();
     ctx.translate(0, HUD_DROP);
-    const shield = (inset: number) => {
-      ctx.beginPath();
-      ctx.moveTo(cx - 20 + inset, 4 + inset);
-      ctx.lineTo(cx + 20 - inset, 4 + inset);
-      ctx.lineTo(cx + 20 - inset, 26 - inset * 0.4);
-      ctx.lineTo(cx, 37 - inset * 1.1);
-      ctx.lineTo(cx - 20 + inset, 26 - inset * 0.4);
-      ctx.closePath();
+    const shield = (inset: number, g: CanvasRenderingContext2D = ctx) => {
+      g.beginPath();
+      g.moveTo(cx - 20 + inset, 4 + inset);
+      g.lineTo(cx + 20 - inset, 4 + inset);
+      g.lineTo(cx + 20 - inset, 26 - inset * 0.4);
+      g.lineTo(cx, 37 - inset * 1.1);
+      g.lineTo(cx - 20 + inset, 26 - inset * 0.4);
+      g.closePath();
     };
     ctx.save();
     softShadow(
       ctx,
-      () => {
-        shield(0);
-        ctx.fillStyle = PALETTE.wine;
-        ctx.fill();
+      { x: cx - 20, y: 4, w: 40, h: 33 },
+      g => {
+        shield(0, g);
+        g.fillStyle = PALETTE.wine;
+        g.fill();
       },
       4,
     );
@@ -1418,12 +1428,14 @@ export class FightScene implements Scene {
     const danger = f.hp / f.maxHp <= 0.25;
 
     // dark plate behind (like the portraits'), with a soft, wide shadow
+    const plateSkew = (skew * (BAR_H + 8)) / BAR_H;
     softShadow(
       ctx,
-      () => {
-        slantPath(ctx, x - 5, y - 4, BAR_W + 10, BAR_H + 8, (skew * (BAR_H + 8)) / BAR_H);
-        ctx.fillStyle = 'rgba(0,0,0,0.65)';
-        ctx.fill();
+      { x: x - 5 - Math.abs(plateSkew), y: y - 4, w: BAR_W + 10 + 2 * Math.abs(plateSkew), h: BAR_H + 8 },
+      g => {
+        slantPath(g, x - 5, y - 4, BAR_W + 10, BAR_H + 8, plateSkew);
+        g.fillStyle = 'rgba(0,0,0,0.65)';
+        g.fill();
       },
       5,
     );
@@ -1952,7 +1964,8 @@ function drawDiamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: num
   ctx.lineTo(x - r, y);
   ctx.closePath();
   ctx.fillStyle = on ? '#facc15' : 'rgba(0,0,0,0.7)';
-  if (on) {
+  // BAIXA quality: no glow (a blurred shadow per diamond, every frame)
+  if (on && !view.lite) {
     ctx.shadowColor = '#facc15';
     ctx.shadowBlur = 6;
   }
@@ -1964,14 +1977,31 @@ function drawDiamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: num
   ctx.restore();
 }
 
-/** Draws with a soft, dark shadow slightly below (canvas blur counts in real pixels). */
-function softShadow(ctx: CanvasRenderingContext2D, draw: () => void, size = 3): void {
+/**
+ * Draws a shape with a soft, dark shadow slightly below. `rect` bounds the shape; `draw` paints it on
+ * the context it's given. The blur is made at low resolution (drawBlurredShadow); in BAIXA quality the
+ * shadow is a hard copy shifted down, with no blur at all.
+ */
+function softShadow(
+  ctx: CanvasRenderingContext2D,
+  rect: { x: number; y: number; w: number; h: number },
+  draw: (g: CanvasRenderingContext2D) => void,
+  size = 3,
+): void {
   const k = ctx.getTransform().a;
+  const drop = size * 0.6;
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.6)';
-  ctx.shadowBlur = size * 2 * k;
-  ctx.shadowOffsetY = size * 0.6 * k;
-  draw();
+  if (view.lite) {
+    // a shadow without blur is only an offset copy: cheap
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowOffsetY = drop * k;
+  } else {
+    drawBlurredShadow(ctx, { ...rect, y: rect.y + drop }, 'rgba(0,0,0,0.6)', size * 2 * k, g => {
+      g.translate(0, drop);
+      draw(g);
+    });
+  }
+  draw(ctx);
   ctx.restore();
 }
 

@@ -63,3 +63,37 @@ export class WindowAverage {
     this.sum = this.count = this.value = 0;
   }
 }
+
+/**
+ * Notices a frame rate that stays low: `slow` turns on once every FPS reading for `ms` in a row was
+ * under `min`, and stays on (AUTO quality then switches to BAIXA for the rest of the visit).
+ */
+export class SlowWatch {
+  slow = false;
+  private since: number | null = null;
+
+  readonly min: number;
+  readonly ms: number;
+
+  /** `min`: the lowest acceptable FPS; `ms`: how long it may stay under it */
+  constructor(min = 45, ms = 3000) {
+    this.min = min;
+    this.ms = ms;
+  }
+
+  /** Feed each new FPS reading (0 = no reading yet, ignored) with its time. */
+  add(now: number, fps: number): void {
+    if (this.slow || fps <= 0) return;
+    if (fps >= this.min) {
+      this.since = null;
+      return;
+    }
+    this.since ??= now;
+    if (now - this.since >= this.ms) this.slow = true;
+  }
+
+  /** Starts watching over (after a pause in drawing, e.g. the tab was hidden). */
+  reset(): void {
+    this.since = null;
+  }
+}

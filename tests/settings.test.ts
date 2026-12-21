@@ -33,18 +33,29 @@ afterEach(() => {
 describe('settings', () => {
   it('starts with the defaults when nothing was saved', async () => {
     const s = await load(fakeStorage());
-    assert.deepEqual({ ...s.settings }, { crt: true, resolution: '16bit', music: 8, sfx: 8, voice: 8, fps: false });
+    assert.deepEqual(
+      { ...s.settings },
+      { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false },
+    );
     assert.equal(s.musicLevel(), 0.8);
     assert.equal(s.sfxLevel(), 0.8 * s.SFX_MAX);
     assert.equal(s.voiceLevel(), 0.8);
   });
 
   it('loads saved values, clamping and rounding the volumes', async () => {
-    const saved = JSON.stringify({ crt: false, resolution: '1440p', music: 42, sfx: 3.4, voice: -2, fps: true });
+    const saved = JSON.stringify({
+      crt: false,
+      resolution: '1440p',
+      quality: 'low',
+      music: 42,
+      sfx: 3.4,
+      voice: -2,
+      fps: true,
+    });
     const s = await load(fakeStorage({ options: saved }));
     assert.deepEqual(
       { ...s.settings },
-      { crt: false, resolution: '1440p', music: s.VOLUME_STEPS, sfx: 3, voice: 0, fps: true },
+      { crt: false, resolution: '1440p', quality: 'low', music: s.VOLUME_STEPS, sfx: 3, voice: 0, fps: true },
     );
   });
 
@@ -58,13 +69,17 @@ describe('settings', () => {
       crt: 'no',
       pixels: 1,
       resolution: '999p',
+      quality: 'ultra',
       music: 'loud',
       sfx: null,
       voice: 'x',
       fps: 'yes',
     });
     const s = await load(fakeStorage({ options: saved }));
-    assert.deepEqual({ ...s.settings }, { crt: true, resolution: '16bit', music: 8, sfx: 8, voice: 8, fps: false });
+    assert.deepEqual(
+      { ...s.settings },
+      { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false },
+    );
   });
 
   it('turns the old 16-BIT / HD choice into a resolution', async () => {
@@ -86,6 +101,15 @@ describe('settings', () => {
     assert.equal(s.renderScale('2160p', 8, true), 4);
     assert.equal(s.renderScale('720p', 8, true), 720 / 270);
     assert.equal(s.renderScale('16bit', 8, true), 1);
+  });
+
+  it('picks the cheap drawing on touch devices and slow computers only in AUTO', async () => {
+    const s = await load(fakeStorage());
+    assert.equal(s.lowQuality('auto', false, false), false);
+    assert.equal(s.lowQuality('auto', true, false), true);
+    assert.equal(s.lowQuality('auto', false, true), true);
+    assert.equal(s.lowQuality('high', true, true), false);
+    assert.equal(s.lowQuality('low', false, false), true);
   });
 
   it('honors the old "crt" key from before the options screen', async () => {

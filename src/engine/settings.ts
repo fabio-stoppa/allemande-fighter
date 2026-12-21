@@ -31,11 +31,32 @@ export function renderScale(res: Resolution, real: number, crt = false): number 
   return Math.max(1, Math.min(real, lines / H));
 }
 
+/**
+ * Graphics quality. BAIXA (low) skips the costly effects (background videos, blurred shadows,
+ * rim lights, the victory screen's wobble and static); AUTO picks it on touch devices and on
+ * computers that can't keep the frame rate up.
+ */
+export const QUALITIES = [
+  { id: 'auto', label: 'AUTO' },
+  { id: 'high', label: 'ALTA' },
+  { id: 'low', label: 'BAIXA' },
+] as const;
+export type Quality = (typeof QUALITIES)[number]['id'];
+const isQuality = (v: unknown): v is Quality => QUALITIES.some(q => q.id === v);
+
+/** Does `quality` draw the cheap way? `touch`: a phone or tablet; `slow`: the frame rate was seen dropping. */
+export function lowQuality(quality: Quality, touch: boolean, slow: boolean): boolean {
+  if (quality === 'auto') return touch || slow;
+  return quality === 'low';
+}
+
 export interface Settings {
   /** tube-TV filter on */
   crt: boolean;
   /** drawing resolution (see RESOLUTIONS) */
   resolution: Resolution;
+  /** graphics quality (see QUALITIES) */
+  quality: Quality;
   /** music volume, from 0 to VOLUME_STEPS */
   music: number;
   /** sound-effects volume, from 0 to VOLUME_STEPS */
@@ -50,7 +71,7 @@ export const VOLUME_STEPS = 10;
 const KEY = 'options';
 
 function load(): Settings {
-  const s: Settings = { crt: true, resolution: '16bit', music: 8, sfx: 8, voice: 8, fps: false };
+  const s: Settings = { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false };
   try {
     // the old 'crt' key came from the C key, before the options screen existed
     if (localStorage.getItem('crt') === 'off') s.crt = false;
@@ -59,6 +80,7 @@ function load(): Settings {
     // before the resolution picker there was only 16-BIT / HD (HD ended up drawing at 1080p)
     if (typeof saved.pixels === 'boolean') s.resolution = saved.pixels ? '16bit' : '1080p';
     if (isResolution(saved.resolution)) s.resolution = saved.resolution;
+    if (isQuality(saved.quality)) s.quality = saved.quality;
     if (typeof saved.fps === 'boolean') s.fps = saved.fps;
     // before its own row, the announcer followed the effects volume
     if (saved.voice === undefined && typeof saved.sfx === 'number') saved.voice = saved.sfx;

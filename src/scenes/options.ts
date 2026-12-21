@@ -5,7 +5,7 @@ import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { toggleFullscreen } from '../engine/fullscreen.ts';
 import { drawText } from '../engine/render.ts';
-import { RESOLUTIONS, settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
+import { QUALITIES, RESOLUTIONS, settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
 import { announce, silenceAnnouncer } from '../engine/announcer.ts';
 import { blip, cancelHit, confirmHit, punch } from '../engine/sfx.ts';
 import { controlsKind, controlsLayout, controlsPanelSize, drawControlsPanel } from './help.ts';
@@ -22,12 +22,13 @@ import {
 } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-type Row = 'crt' | 'resolution' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'voice' | 'controls' | 'back';
+type Row = 'crt' | 'resolution' | 'quality' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'voice' | 'controls' | 'back';
 /** the full-screen row only shows where the browser allows it (not on iPhone Safari, nor inside some iframes) */
 const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
 const ROWS: Row[] = [
   'crt',
   'resolution',
+  'quality',
   ...(canFullscreen ? ['fullscreen' as const] : []),
   'fps',
   'music',
@@ -39,6 +40,7 @@ const ROWS: Row[] = [
 const LABELS: Record<Row, string> = {
   crt: 'FILTRO CRT',
   resolution: 'RESOLUÇÃO',
+  quality: 'QUALIDADE',
   fullscreen: 'TELA CHEIA',
   fps: 'MOSTRAR FPS',
   music: 'MÚSICA',
@@ -49,9 +51,9 @@ const LABELS: Record<Row, string> = {
 };
 
 /** rows get a little tighter once there are more than 7, so the panel still clears the help line */
-const PITCH = ROWS.length > 8 ? 19 : ROWS.length > 7 ? 20 : 22;
+const PITCH = ROWS.length > 9 ? 18 : ROWS.length > 8 ? 19 : ROWS.length > 7 ? 20 : 22;
 /** grows with the rows; each extra row also lifts the panel a little so it stays clear of the help line */
-const PANEL = { x: W / 2 - 150, y: 72 - (ROWS.length - 6) * 10, w: 300, h: 18 + ROWS.length * PITCH };
+const PANEL = { x: W / 2 - 150, y: Math.max(42, 72 - (ROWS.length - 6) * 10), w: 300, h: 18 + ROWS.length * PITCH };
 /** VOLTAR is separated from the options by a trim line */
 const ROW_Y = (i: number) => PANEL.y + 17 + i * PITCH + (ROWS[i] === 'back' ? 8 : 0);
 /** value column: same width and right edge for every row */
@@ -109,7 +111,8 @@ export class OptionsScene implements Scene {
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
       if (row === 'controls') return this.openControls();
-      if (row === 'crt' || row === 'resolution' || row === 'fullscreen' || row === 'fps') this.change(row, 1, true);
+      if (row === 'crt' || row === 'resolution' || row === 'quality' || row === 'fullscreen' || row === 'fps')
+        this.change(row, 1, true);
     }
   }
 
@@ -140,6 +143,13 @@ export class OptionsScene implements Scene {
       const next = wrap ? (i + n) % n : Math.max(0, Math.min(n - 1, i));
       if (RESOLUTIONS[next].id === settings.resolution) return;
       updateSettings({ resolution: RESOLUTIONS[next].id });
+      blip();
+    } else if (row === 'quality') {
+      const n = QUALITIES.length;
+      const i = QUALITIES.findIndex(q => q.id === settings.quality) + d;
+      const next = wrap ? (i + n) % n : Math.max(0, Math.min(n - 1, i));
+      if (QUALITIES[next].id === settings.quality) return;
+      updateSettings({ quality: QUALITIES[next].id });
       blip();
     } else if (row === 'music' || row === 'sfx' || row === 'voice') {
       const v = Math.max(0, Math.min(VOLUME_STEPS, settings[row] + d));
@@ -219,6 +229,14 @@ export class OptionsScene implements Scene {
       drawText(ctx, LABELS[row], LABEL_X + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
       if (row === 'crt' || row === 'fps') this.drawSegments(ctx, y, ['NÃO', 'SIM'], settings[row] ? 1 : 0, selected);
       else if (row === 'resolution') this.drawPicker(ctx, y, selected);
+      else if (row === 'quality')
+        this.drawSegments(
+          ctx,
+          y,
+          QUALITIES.map(q => q.label),
+          QUALITIES.findIndex(q => q.id === settings.quality),
+          selected,
+        );
       else if (row === 'fullscreen')
         this.drawSegments(ctx, y, ['NÃO', 'SIM'], document.fullscreenElement ? 1 : 0, selected);
       else if (row === 'controls') this.drawOpen(ctx, y, 'VER', selected);

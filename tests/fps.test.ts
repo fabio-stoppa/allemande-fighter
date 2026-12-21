@@ -1,7 +1,7 @@
 // FPS counter: average over a window, worst frame gap, and reset.
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { FPS_WINDOW, FpsMeter, WindowAverage } from '../src/core/fps.ts';
+import { FPS_WINDOW, FpsMeter, SlowWatch, WindowAverage } from '../src/core/fps.ts';
 
 /** Feeds frames spaced by `gap` ms, starting at `from`; returns the last timestamp. */
 function feed(m: FpsMeter, count: number, gap: number, from = 0): number {
@@ -57,5 +57,32 @@ describe('WindowAverage', () => {
     assert.equal(a.value, 4);
     a.reset();
     assert.equal(a.value, 0);
+  });
+});
+
+describe('SlowWatch', () => {
+  it('turns on only after the frame rate stays low long enough, and stays on', () => {
+    const w = new SlowWatch(45, 3000);
+    w.add(0, 0); // no reading yet
+    w.add(0, 30);
+    w.add(2000, 30);
+    assert.equal(w.slow, false);
+    w.add(2500, 60); // recovered: starts over
+    w.add(3000, 30);
+    w.add(5900, 30);
+    assert.equal(w.slow, false);
+    w.add(6000, 30);
+    assert.equal(w.slow, true);
+    w.add(7000, 60);
+    assert.equal(w.slow, true);
+  });
+
+  it('forgets a low stretch on reset', () => {
+    const w = new SlowWatch(45, 3000);
+    w.add(0, 30);
+    w.reset();
+    w.add(2000, 30);
+    w.add(4000, 30);
+    assert.equal(w.slow, false);
   });
 });
