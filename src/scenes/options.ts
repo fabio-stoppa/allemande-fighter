@@ -14,11 +14,10 @@ import {
   drawFrameEdges,
   drawMenuTitle,
   drawRichText,
+  drawMenuRows,
   drawMenuVideo,
+  drawSegments,
   drawShakenScene,
-  drawSlant,
-  FRAME_SKEW as SKEW,
-  slantPath,
 } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
@@ -185,36 +184,21 @@ export class OptionsScene implements Scene {
   private drawUI(ctx: CanvasRenderingContext2D): void {
     if (this.showControls) return this.drawControls(ctx);
 
-    // title with a short yellow underline
-    drawMenuTitle(ctx, 'OPÇÕES', PANEL.y - 30);
+    drawMenuTitle(ctx, 'OPÇÕES', PANEL.y - 20);
 
     drawFrameBack(ctx, PANEL);
-    // highlight and trims stay inside the frame
-    ctx.save();
-    slantPath(ctx, PANEL.x + 1, PANEL.y + 1, PANEL.w - 2, PANEL.h - 2, SKEW);
-    ctx.clip();
-
-    // highlight band: slides to the selected row, with a yellow trim in front
+    // highlight band: slides to the selected row
     const target = ROW_Y(this.row);
     this.hy += (target - this.hy) * 0.35;
     if (Math.abs(target - this.hy) < 0.2) this.hy = target;
-    const hx = PANEL.x;
-    const hw = PANEL.w;
-    const g = ctx.createLinearGradient(hx, 0, hx + hw, 0);
-    g.addColorStop(0, 'rgba(250,204,21,0.18)');
-    g.addColorStop(1, 'rgba(250,204,21,0.02)');
-    ctx.fillStyle = g;
-    ctx.fillRect(hx, this.hy - 9, hw, 18);
-    // yellow trim in front, following the slanted edge
-    const edge = PANEL.x + 1 + ((PANEL.y + PANEL.h - this.hy) * SKEW) / PANEL.h;
-    drawSlant(ctx, edge - (9 * SKEW) / PANEL.h, this.hy - 9, 2.5, 18, { skew: (18 * SKEW) / PANEL.h, fill: '#facc15' });
-
-    // trims between the rows
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    for (let i = 1; i < ROWS.length - 1; i++) ctx.fillRect(PANEL.x, ROW_Y(i) - PITCH / 2, PANEL.w, 1);
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
-    ctx.fillRect(PANEL.x, ROW_Y(ROWS.length - 1) - 13, PANEL.w, 1);
-    ctx.restore();
+    drawMenuRows(
+      ctx,
+      PANEL,
+      this.hy,
+      ROWS.map((_, i) => ROW_Y(i)),
+      PITCH,
+      true,
+    );
 
     drawFrameEdges(ctx, PANEL);
 
@@ -242,11 +226,6 @@ export class OptionsScene implements Scene {
       else if (row === 'controls') this.drawOpen(ctx, y, 'VER', selected);
       else this.drawVolume(ctx, y, settings[row], selected);
     });
-
-    const help = this.game.touch
-      ? '▲ ▼ escolhe · ◀ ▶ muda · {K} volta'
-      : '↑ ↓ escolhe · ← → muda · {P} confirma · {K} volta';
-    drawRichText(ctx, help, W / 2, H - 22, { size: 6, color: '#71717a', shadow: false });
   }
 
   /** The controls panel (the same one that used to be on the title screen), in place of the list. */
@@ -255,7 +234,7 @@ export class OptionsScene implements Scene {
     const layout = controlsLayout(controlsKind(this.game), this.game.input.padFamily(0) ?? 'xbox');
     const { w, h } = controlsPanelSize(ctx, layout);
     const top = (H - h) / 2;
-    drawMenuTitle(ctx, 'CONTROLES', top - 32);
+    drawMenuTitle(ctx, 'CONTROLES', top - 22);
     // the frame's edges are a few pixels thick: 4 more above and below keeps the rows clear of them
     const box = { x: Math.round((W - w) / 2) - 20, y: top - 4, w: w + 40, h: h + 8 };
     drawFrameBack(ctx, box);
@@ -320,25 +299,7 @@ export class OptionsScene implements Scene {
     active: number,
     selected: boolean,
   ): void {
-    const h = 12;
-    const x0 = VALUE_RIGHT - VALUE_W;
-    const sw = VALUE_W / labels.length;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(x0 + 2, y - h / 2 + 2, VALUE_W, h);
-    ctx.fillStyle = '#18181b';
-    ctx.fillRect(x0, y - h / 2, VALUE_W, h);
-    ctx.strokeStyle = selected ? 'rgba(250,204,21,0.6)' : 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x0 + 0.5, y - h / 2 + 0.5, VALUE_W - 1, h - 1);
-    labels.forEach((label, i) => {
-      const on = i === active;
-      const sx = x0 + i * sw;
-      if (on) {
-        ctx.fillStyle = selected ? '#facc15' : '#e4e4e7';
-        ctx.fillRect(sx + 1, y - h / 2 + 1, sw - 2, h - 2);
-      }
-      drawText(ctx, label, sx + sw / 2, y + 0.5, { size: 6, color: on ? '#111' : '#71717a', shadow: false });
-    });
+    drawSegments(ctx, VALUE_RIGHT - VALUE_W, VALUE_W, y, labels, active, selected);
   }
 
   /** Volume meter with VOLUME_STEPS blocks and the number on the right, in the value column. */

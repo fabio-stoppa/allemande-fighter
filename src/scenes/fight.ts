@@ -42,11 +42,12 @@ import {
   drawBlurredShadow,
   drawFrameBack,
   drawFrameEdges,
-  drawMenuCard,
+  drawMenuRows,
   drawMenuTitle,
   drawRichText,
   drawShakenScene,
   drawSlant,
+  drawSegments,
   drawSlantPortrait,
   slantPath,
 } from '../engine/ui.ts';
@@ -83,7 +84,16 @@ const PAUSE_LABELS: Record<Exclude<PauseItem, 'training'>, string> = {
   options: 'OPÇÕES',
   title: 'SAIR',
 };
+/** pause panel, laid out like the options screen's (narrower): row pitch and the TREINO switch's width */
 const PAUSE_W = 200;
+const PAUSE_PITCH = 22;
+const PAUSE_VALUE_W = 60;
+/** the last row (SAIR) sits apart, under a brighter line, like VOLTAR in the options */
+const pauseBox = (n: number) => {
+  const h = 18 + n * PAUSE_PITCH;
+  return { x: (W - PAUSE_W) / 2, y: (H - h) / 2 + 6, w: PAUSE_W, h };
+};
+const pauseRowY = (b: { y: number }, i: number, n: number) => b.y + 17 + i * PAUSE_PITCH + (i === n - 1 ? 8 : 0);
 /**
  * Training (pause → TREINO, against the CPU): the CPU stands still pressing nothing, both life
  * bars refill whenever the fighter is back on their feet, and the clock doesn't run. For trying
@@ -95,7 +105,6 @@ const MOVES_PANEL = { w: 380, h: 176 };
 const MOVES_ROW = 13;
 /** blur of the fight behind the menu, in game pixels */
 const PAUSE_BLUR = 2.5;
-const PAUSE_ROW = 26;
 /** tag color of whoever paused (1P red, 2P blue, as in fighter select) */
 const PAUSE_COLORS = ['#ef4444', '#38bdf8'];
 /** Button hints at the bottom of the menus (small gray text with the punch/kick icons). */
@@ -255,6 +264,8 @@ export class FightScene implements Scene {
   /** pause menu open: the fight is frozen */
   private paused = false;
   private pauseRow = 0;
+  /** height of the pause menu's highlight band (slides toward the selected row) */
+  private pauseHy = NaN;
   /** frames since pausing (animates the menu arrows) */
   private pauseT = 0;
   /** who pressed START (0 = 1P, 1 = 2P); Esc counts as 1P */
@@ -416,6 +427,8 @@ export class FightScene implements Scene {
     this.paused = paused;
     this.pauseRow = 0;
     this.pauseT = 0;
+    // the highlight starts on the first row (NaN: placed there on the first draw)
+    this.pauseHy = NaN;
     this.options = null;
     this.movesOf = null;
     this.frozen = null;
@@ -449,16 +462,18 @@ export class FightScene implements Scene {
     if (input.keyPressed('Escape') || input.anyPressed(...KICKS)) return this.setPaused(false);
     if (input.anyPressed('up')) this.movePause(-1);
     if (input.anyPressed('down')) this.movePause(1);
+    // ← → flip the TREINO switch, like the options' NÃO/SIM rows
+    const side = input.anyPressed('left') ? false : input.anyPressed('right') ? true : null;
+    if (side !== null && this.pauseItems[this.pauseRow] === 'training' && training !== side) {
+      training = side;
+      blip();
+    }
     if (input.anyPressed(...PUNCHES, 'start')) this.choosePause(this.pauseItems[this.pauseRow]);
   }
 
   /** The pause menu's rows: TREINO only against the CPU. */
   private get pauseItems(): readonly PauseItem[] {
     return this.cpu ? PAUSE_ITEMS : PAUSE_ITEMS.filter(i => i !== 'training');
-  }
-
-  private pauseLabel(item: PauseItem): string {
-    return item === 'training' ? `TREINO: ${training ? 'SIM' : 'NÃO'}` : PAUSE_LABELS[item];
   }
 
   private movePause(d: number): void {
@@ -523,28 +538,33 @@ export class FightScene implements Scene {
     drawShakenScene(ctx, this.pauseT, 0, g => this.drawPauseUI(g));
   }
 
+  /** The pause panel, in the options screen's look: labels on the left, a highlight band that slides. */
   private drawPauseUI(ctx: CanvasRenderingContext2D): void {
     const items = this.pauseItems;
-    const w = PAUSE_W;
-    const h = items.length * PAUSE_ROW + 18;
-    const box = { x: (W - w) / 2, y: (H - h) / 2 + 10, w, h };
-    drawMenuTitle(ctx, 'PAUSA', box.y - 30);
+    const box = pauseBox(items.length);
+    const rows = items.map((_, i) => pauseRowY(box, i, items.length));
+    drawMenuTitle(ctx, 'PAUSA', box.y - 20);
     drawFrameBack(ctx, box);
+    const target = rows[this.pauseRow];
+    this.pauseHy = Number.isNaN(this.pauseHy) ? target : this.pauseHy + (target - this.pauseHy) * 0.35;
+    if (Math.abs(target - this.pauseHy) < 0.2) this.pauseHy = target;
+    drawMenuRows(ctx, box, this.pauseHy, rows, PAUSE_PITCH, true);
     drawFrameEdges(ctx, box);
-    const tag = `${this.pausedBy + 1}P`;
-    const color = PAUSE_COLORS[this.pausedBy];
-    const top = box.y + h / 2 - ((items.length - 1) * PAUSE_ROW) / 2;
     items.forEach((item, i) => {
-      drawMenuCard(ctx, this.pauseLabel(item), W / 2 + 6, top + i * PAUSE_ROW, i === this.pauseRow, this.pauseT, {
-        w: 120,
-        h: 18,
-        tag,
-        color,
-        tagSide: 'left',
-      });
+      const y = rows[i];
+      const selected = i === this.pauseRow;
+      const color = selected ? '#facc15' : '#a1a1aa';
+      if (i === items.length - 1) {
+        drawText(ctx, PAUSE_LABELS.title, W / 2, y, { size: 7, color, shadow: false });
+        return;
+      }
+      const label = item === 'training' ? 'TREINO' : PAUSE_LABELS[item];
+      drawText(ctx, label, box.x + 24 + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
+      if (item === 'training') {
+        const right = box.x + box.w - 22;
+        drawSegments(ctx, right - PAUSE_VALUE_W, PAUSE_VALUE_W, y, ['NÃO', 'SIM'], training ? 1 : 0, selected);
+      }
     });
-    const arrows = this.game.touch ? '▲ ▼' : '↑ ↓';
-    drawRichText(ctx, `${arrows} escolhe · {P} confirma · {K} volta`, W / 2, H - 22, HINT);
   }
 
   /**
@@ -555,7 +575,7 @@ export class FightScene implements Scene {
     const def = this.defs[side];
     const { w, h } = MOVES_PANEL;
     const box = { x: (W - w) / 2, y: (H - h) / 2 + 8, w, h };
-    drawMenuTitle(ctx, 'GOLPES', box.y - 22);
+    drawMenuTitle(ctx, 'GOLPES', box.y - 15);
     drawFrameBack(ctx, box);
     drawFrameEdges(ctx, box);
     const color = PAUSE_COLORS[side];

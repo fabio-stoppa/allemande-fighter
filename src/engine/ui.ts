@@ -962,16 +962,9 @@ export function drawKey(ctx: Ctx, label: string, x: number, y: number, font: Tex
 
 // ---------- menu identity (title, options, pause) ----------
 
-/** Menu title: yellow, with a short underline. */
+/** Menu title: yellow, with the solid black drop shadow drawText gives it. */
 export function drawMenuTitle(ctx: Ctx, text: string, y: number, size = 14): void {
   drawText(ctx, text, W / 2, y, { size, color: '#facc15' });
-  const k = size / 14;
-  // the same solid black drop shadow as the letters (drawText offsets it by size / 9)
-  const d = Math.max(1, Math.round(size / 9));
-  ctx.fillStyle = '#000';
-  ctx.fillRect(W / 2 - 16 * k + d, y + 13 * k + d, 32 * k, 1.5);
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(W / 2 - 16 * k, y + 13 * k, 32 * k, 1.5);
 }
 
 export interface MenuCardOptions {
@@ -1037,10 +1030,78 @@ interface Box {
   h: number;
 }
 
+/** How far the menu frames' hard shadow is turned (radians), like the fight's life bars'. */
+const FRAME_SHADOW_TILT = (1.5 * Math.PI) / 180;
+
 /** Slanted frame: hard black shadow and background (the outlines go on top, with drawFrameEdges). */
 export function drawFrameBack(ctx: Ctx, b: Box): void {
+  // the shadow, offset down and right, turned a little around the frame's center
+  ctx.save();
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  ctx.translate(cx, cy);
+  ctx.rotate(FRAME_SHADOW_TILT);
+  ctx.translate(-cx, -cy);
   drawSlant(ctx, b.x + 5, b.y + 5, b.w, b.h, { skew: FRAME_SKEW, fill: '#000' });
+  ctx.restore();
   drawSlant(ctx, b.x, b.y, b.w, b.h, { skew: FRAME_SKEW, fill: 'rgba(10,10,14,0.96)' });
+}
+
+/**
+ * Inside a menu frame (options, the fight's pause): the highlight band at height `hy` (eased toward
+ * the selected row by the caller) with the yellow trim on the slanted edge, thin lines between the
+ * rows at `rows` (heights) and, with `lastApart`, a brighter one above the last row (VOLTAR, SAIR).
+ */
+export function drawMenuRows(ctx: Ctx, b: Box, hy: number, rows: number[], pitch: number, lastApart: boolean): void {
+  ctx.save();
+  slantPath(ctx, b.x + 1, b.y + 1, b.w - 2, b.h - 2, FRAME_SKEW);
+  ctx.clip();
+  const g = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
+  g.addColorStop(0, 'rgba(250,204,21,0.18)');
+  g.addColorStop(1, 'rgba(250,204,21,0.02)');
+  ctx.fillStyle = g;
+  ctx.fillRect(b.x, hy - 9, b.w, 18);
+  // yellow trim in front, following the slanted edge
+  const edge = b.x + 1 + ((b.y + b.h - hy) * FRAME_SKEW) / b.h;
+  drawSlant(ctx, edge - (9 * FRAME_SKEW) / b.h, hy - 9, 2.5, 18, { skew: (18 * FRAME_SKEW) / b.h, fill: '#facc15' });
+  const plain = lastApart ? rows.length - 1 : rows.length;
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  for (let i = 1; i < plain; i++) ctx.fillRect(b.x, rows[i] - pitch / 2, b.w, 1);
+  if (lastApart) {
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(b.x, rows[rows.length - 1] - 13, b.w, 1);
+  }
+  ctx.restore();
+}
+
+/** Selector of two (or more) options side by side, `w` wide from `x`; the active one is lit. */
+export function drawSegments(
+  ctx: Ctx,
+  x: number,
+  w: number,
+  y: number,
+  labels: string[],
+  active: number,
+  selected: boolean,
+): void {
+  const h = 12;
+  const sw = w / labels.length;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(x + 2, y - h / 2 + 2, w, h);
+  ctx.fillStyle = '#18181b';
+  ctx.fillRect(x, y - h / 2, w, h);
+  ctx.strokeStyle = selected ? 'rgba(250,204,21,0.6)' : 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y - h / 2 + 0.5, w - 1, h - 1);
+  labels.forEach((label, i) => {
+    const on = i === active;
+    const sx = x + i * sw;
+    if (on) {
+      ctx.fillStyle = selected ? '#facc15' : '#e4e4e7';
+      ctx.fillRect(sx + 1, y - h / 2 + 1, sw - 2, h - 2);
+    }
+    drawText(ctx, label, sx + sw / 2, y + 0.5, { size: 6, color: on ? '#111' : '#71717a', shadow: false });
+  });
 }
 
 /** Frame outlines: thick black border outside, light trim inside and the yellow top. */
@@ -1057,5 +1118,10 @@ export function drawFrameEdges(ctx: Ctx, b: Box): void {
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.restore();
-  drawSlant(ctx, b.x + FRAME_SKEW - 2 * k, b.y - 1, b.w - FRAME_SKEW, 2, { skew: 2 * k, fill: '#facc15' });
+  // yellow top: as wide as the black border's outer edge, its ends slanted like the frame's sides
+  const t = 2;
+  const half = 1.5; // half the black border, which sticks out past the sides
+  const left = b.x + FRAME_SKEW + k - half; // where the left side crosses the yellow's top (b.y - 1)
+  const right = b.x + b.w + k + half;
+  drawSlant(ctx, left - t * k, b.y - 1, right - left + t * k, t, { skew: t * k, fill: '#facc15' });
 }
