@@ -5,7 +5,8 @@ Four images per fighter, in this order (each one is the reference for the next):
 1. `art.png`: full-body character art (character select screen, and the reference for everything else)
 2. `sheet.png`: the 64-frame sprite sheet (all moves, **body only, no effects**), generated in 16 strips
 3. `projectile.png`: the projectile of the first special
-4. `rising-fx.png` and `rush-fx.png` (optional): the effects of the other two specials. Without
+4. `rising-fx.png` and `rush-fx.png` (optional): the effects of the other two specials (filled-in examples
+   and the shared energy strips: `tools/fx-prompt.md`). Without
    them, the game draws its own effects in each special's color.
 
 Fill in the `[brackets]` before sending.

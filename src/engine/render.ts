@@ -5,7 +5,7 @@ import type { Projectile } from '../core/match.ts';
 import type { Pose } from '../core/types.ts';
 import type { LoadedFighter } from '../content/loader.ts';
 import { BODY, DISPLAY, IMPACT } from './fonts.ts';
-import { glowSprite } from './fx.ts';
+import { drawImpactFrame, glowSprite } from './fx.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -1090,29 +1090,10 @@ export function drawProjectile(ctx: Ctx, p: Projectile, owner: LoadedFighter, sc
   ctx.drawImage(glowSprite('#ffffff'), size * 0.22 - head / 2, -head / 2, head, head);
 
   if (p.max) {
-    // crackling arcs: short jagged bolts flashing around the shot, a new set every two frames
-    ctx.strokeStyle = '#ffffff';
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 6;
-    ctx.lineWidth = 1.5;
-    let seed = Math.floor(p.t / 2) * 97 + 13;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let b = 0; b < 3; b++) {
-      const a = rnd() * Math.PI * 2;
-      const r1 = size * 0.35;
-      const r2 = size * (0.75 + rnd() * 0.35);
-      ctx.globalAlpha = 0.6 + rnd() * 0.4;
-      ctx.beginPath();
-      for (let i = 0; i <= 4; i++) {
-        const r = r1 + ((r2 - r1) * i) / 4;
-        const j = i && i < 4 ? (rnd() - 0.5) * 0.5 : 0;
-        const x = Math.cos(a + j) * r;
-        const y = Math.sin(a + j) * r * 0.7;
-        if (i) ctx.lineTo(x, y);
-        else ctx.moveTo(x, y);
-      }
-      ctx.stroke();
-    }
+    // crackling arcs around the shot, a new frame every three game frames
+    ctx.imageSmoothingEnabled = !pixelArt;
+    ctx.globalAlpha = 0.9;
+    drawImpactFrame(ctx, 'arcs', Math.floor(p.t / 3), size * 0.1, 0, size * 1.9, color);
   }
   ctx.restore();
 }

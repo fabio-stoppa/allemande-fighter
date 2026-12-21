@@ -611,14 +611,14 @@ export class FightScene implements Scene {
         this.fx.flare(f.x, chest, specialColor(f), 56, 10);
         this.fx.embers(f.x, chest, specialColor(f), 8, 20);
         this.fx.sparks(f.x, chest, [specialColor(f), '#ffffff'], 18, 3);
-        this.fx.ring(f.x, chest, specialColor(f), 34);
+        this.fx.impact('charge', f.x, chest, 72, f.facing, 18, specialColor(f));
         if (f.specialKind === 'projectile') {
           // muzzle blast where the shot leaves the hands
           const hand = f.x + f.facing * 24;
           const color = specialColor(f);
           this.fx.flare(hand, chest, color, f.maxSpecial ? 64 : 44, 9);
           this.fx.sparks(hand, chest, [color, '#ffffff'], 12, 3.5, f.facing);
-          this.fx.ring(hand, chest, '#ffffff', 22, 9);
+          this.fx.impact('charge', hand, chest, f.maxSpecial ? 56 : 44, f.facing, 10, color);
           this.shake = Math.max(this.shake, f.maxSpecial ? 5 : 2.5);
           this.rumble(f.side, 0.3, 90);
         }
@@ -640,8 +640,7 @@ export class FightScene implements Scene {
         this.fx.flare(f.x, chest, color, 96, 18);
         this.fx.embers(f.x, chest, color, 18, 28);
         this.fx.sparks(f.x, chest, [color, '#ffffff'], 36, 4.5);
-        this.fx.ring(f.x, chest, color, 60, 20);
-        this.fx.ring(f.x, chest, '#ffffff', 36, 14);
+        this.fx.impact('max', f.x, chest, 140, f.facing, 26, color);
         this.superBanner = { text: e.name, side: f.side, color, life: SUPER_BANNER };
         break;
       }
@@ -716,7 +715,6 @@ export class FightScene implements Scene {
         this.fx.impact('heavy', e.target.x, y, 96, this.awayFromAttacker(e.target), 18);
         this.fx.focusLines(e.target.x, y, '#ffffff', 30);
         this.fx.embers(e.target.x, y, '#fb923c', 16, 24);
-        this.fx.smoke(e.target.x, y, 6, this.awayFromAttacker(e.target));
         this.fx.impact('ground', e.target.x, FLOOR, 90, 0, 30);
         this.punchZoom = { k: 1.4, x: e.target.x, y };
         this.invert = 4;
@@ -823,6 +821,8 @@ export class FightScene implements Scene {
         if (hard) {
           this.shake = Math.max(this.shake, 5);
           this.fx.impact('ground', f.x, FLOOR, 64, 0, 24);
+          // the knocked-out body hits the floor: a cloud of smoke rolls the way it was flying
+          if (f.state === 'ko') this.fx.impact('smoke', f.x, FLOOR, 100, (Math.sign(f.vx) || 0) as -1 | 0 | 1, 40);
         }
       }
       if (f.state === 'getup' && was.state !== 'getup') this.dust(f.x, 6, 0, 0.7);

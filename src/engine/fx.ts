@@ -1,12 +1,13 @@
-// Fight effects: pixel-art impacts (hit sparks, heavy hits, guards, ground bursts, dash dust),
-// sparks, embers, smoke, dust, rings, flares and anime focus lines. Browser side only (draws on a
+// Fight effects: pixel-art animations (hit sparks, heavy hits, guards, floor dust, dash dust,
+// special charge and MAX bursts, KO smoke), sparks, embers, dust, flares and anime focus lines. Browser side only (draws on a
 // canvas). The scene decides when to spawn them; this file moves and draws them.
 //
 // Look: the impacts are hand-drawn animations from one atlas (src/assets/impacts.png, cut by
 // tools/cut_impacts.py), solid with dark outlines and no glow of their own: the light comes from
-// the flares, rings and sparks on top ('screen' and 'lighter'), so it can follow the hit's color.
+// the flares and sparks on top ('screen' and 'lighter'), so it can follow the hit's color.
 // They take the stage light like the fighters do: the dust and debris fully (matter), the hot
-// frames only a little (they give off light of their own), and the rim light on both.
+// frames only a little (they give off light of their own), and the rim light on both. The energy
+// animations are drawn in white and gray and recolored with the special's color.
 //
 // Performance: no allocation per frame (dead effects are compacted in place), a hard cap on
 // particles, glows and puffs drawn from small cached gradient sprites (one drawImage each), and
@@ -19,19 +20,41 @@ import impactsUrl from '../assets/impacts.png?url';
 /**
  * The impact animations in the atlas: one strip each, `n` cells of w x h, the anchor (impact point,
  * or floor contact for ground and dash) at (ax, ay) in every cell. Printed by tools/cut_impacts.py.
- * All of them face right (the blow travels to the right).
+ * All of them face right (the blow travels to the right). `from` skips the strip's first cells: the
+ * ground strip opens with a fire burst, wrong for a body hitting the floor, so only its dust cloud plays.
  */
 const IMPACTS = {
-  hit: { y: 0, w: 341, h: 205, ax: 146, ay: 104, n: 6 },
-  heavy: { y: 205, w: 340, h: 247, ax: 196, ay: 101, n: 6 },
-  guard: { y: 452, w: 198, h: 188, ax: 122, ay: 88, n: 6 },
-  ground: { y: 640, w: 274, h: 207, ax: 124, ay: 205, n: 6 },
-  dash: { y: 847, w: 247, h: 90, ax: 125, ay: 88, n: 6 },
+  hit: { y: 0, w: 341, h: 205, ax: 146, ay: 104, from: 0, n: 6 },
+  heavy: { y: 205, w: 340, h: 247, ax: 196, ay: 101, from: 0, n: 6 },
+  guard: { y: 452, w: 198, h: 188, ax: 122, ay: 88, from: 0, n: 6 },
+  ground: { y: 640, w: 274, h: 207, ax: 124, ay: 205, from: 3, n: 3 },
+  dash: { y: 847, w: 247, h: 90, ax: 125, ay: 88, from: 0, n: 6 },
+  charge: { y: 937, w: 191, h: 136, ax: 96, ay: 68, from: 0, n: 6 },
+  max: { y: 1073, w: 236, h: 188, ax: 118, ay: 94, from: 0, n: 6 },
+  arcs: { y: 1261, w: 180, h: 133, ax: 90, ay: 66, from: 0, n: 6 },
+  smoke: { y: 1394, w: 238, h: 125, ax: 97, ay: 123, from: 0, n: 6 },
 } as const;
 export type ImpactKind = keyof typeof IMPACTS;
 
-/** The first frame where each animation is matter (dust, debris), fully lit; the frames before glow. */
-const MATTER_FROM: Record<ImpactKind, number> = { hit: 6, heavy: 6, guard: 6, ground: 3, dash: 0 };
+/** The first played frame where each animation is matter (dust, debris), fully lit; the frames before glow. */
+const MATTER_FROM: Record<ImpactKind, number> = {
+  hit: 6,
+  heavy: 6,
+  guard: 6,
+  ground: 0,
+  dash: 0,
+  charge: 6,
+  max: 6,
+  arcs: 6,
+  smoke: 0,
+};
+/**
+ * Energy drawn in white and grays (charge burst, MAX burst, MAX shot arcs): recolored with the
+ * special's color. Below TINT_KNEE brightness a pixel takes the color, darker toward the outline;
+ * above it, the color whitens, so the core stays white-hot.
+ */
+const TINTED: readonly ImpactKind[] = ['charge', 'max', 'arcs'];
+const TINT_KNEE = 0.92;
 /** How much of the stage light the glowing frames take (0: none, 1: as much as the dust). */
 const GLOW_LIGHT = 0.25;
 /** Lit strips kept (each up to ~2 MB); the least recently used go first. */
@@ -87,6 +110,69 @@ function impactImage(): HTMLImageElement | null {
   return impactSheet.complete && impactSheet.naturalWidth > 0 ? impactSheet : null;
 }
 
+/** The cells of a white energy strip recolored, one canvas per kind and color, built once. */
+const tinted = new Map<string, HTMLCanvasElement>();
+
+function tintedStrip(kind: ImpactKind, color: string, sheet: HTMLImageElement): HTMLCanvasElement {
+  const key = `${kind}|${color}`;
+  let c = tinted.get(key);
+  if (c) return c;
+  const a = IMPACTS[kind];
+  c = document.createElement('canvas');
+  c.width = a.w * a.n;
+  c.height = a.h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(sheet, a.from * a.w, a.y, c.width, c.height, 0, 0, c.width, c.height);
+  const img = g.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  const hex = color.replace('#', '');
+  const rgb = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const l = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+    for (let ch = 0; ch < 3; ch++) {
+      d[i + ch] =
+        l < TINT_KNEE ? rgb[ch] * (l / TINT_KNEE) : rgb[ch] + (255 - rgb[ch]) * ((l - TINT_KNEE) / (1 - TINT_KNEE));
+    }
+  }
+  g.putImageData(img, 0, 0);
+  tinted.set(key, c);
+  return c;
+}
+
+/** Where an animation's played cells are: cell i at (x0 + i * w, y), in the atlas or its tinted copy. */
+function cells(
+  kind: ImpactKind,
+  color: string,
+  sheet: HTMLImageElement,
+): { src: CanvasImageSource; x0: number; y: number } {
+  const a = IMPACTS[kind];
+  if (TINTED.includes(kind) && color) return { src: tintedStrip(kind, color, sheet), x0: 0, y: 0 };
+  return { src: sheet, x0: a.from * a.w, y: a.y };
+}
+
+/**
+ * One frame of an animation drawn straight from the atlas, unlit (for looping effects drawn outside
+ * Effects, like the arcs around the MAX shot): `size` wide, its anchor on (x, y).
+ */
+export function drawImpactFrame(
+  ctx: CanvasRenderingContext2D,
+  kind: ImpactKind,
+  frame: number,
+  x: number,
+  y: number,
+  size: number,
+  color = '',
+): void {
+  const sheet = impactImage();
+  if (!sheet) return;
+  const a = IMPACTS[kind];
+  const { src, x0, y: sy } = cells(kind, color, sheet);
+  const k = size / a.w;
+  const i = ((frame % a.n) + a.n) % a.n;
+  ctx.drawImage(src, x0 + i * a.w, sy, a.w, a.h, x - a.ax * k, y - a.ay * k, a.w * k, a.h * k);
+}
+
 /** Starts loading the impact atlas (the fight scene calls it, so the first hit already has it). */
 export function preloadImpacts(): void {
   impactImage();
@@ -108,7 +194,7 @@ interface Particle {
   grow: number;
   alpha: number;
 }
-type ShapeKind = 'ring' | 'flare' | 'lines' | 'impact';
+type ShapeKind = 'flare' | 'lines' | 'impact';
 interface Shape {
   kind: ShapeKind;
   x: number;
@@ -334,43 +420,17 @@ export class Effects {
     }
   }
 
-  /** Smoke: a few grey puffs left hanging where a heavy hit landed. */
-  smoke(x: number, y: number, count: number, dir: -1 | 0 | 1 = 0): void {
-    for (let i = 0; i < count; i++) {
-      this.add(
-        'dust',
-        x + rand(-4, 4),
-        y + rand(-4, 4),
-        dir * rand(0.3, 1.2) + rand(-0.3, 0.3),
-        rand(-0.6, -0.1),
-        rand(6, 10),
-        i % 2 ? '#6b6470' : '#9a92a0',
-        rand(22, 36),
-        {
-          gravity: -0.01,
-          drag: 0.9,
-          grow: 0.35,
-          alpha: 0.3,
-        },
-      );
-    }
-  }
-
   /**
    * A pixel-art impact from the atlas, played once over `life` frames. size: the cell's width in
    * game pixels (the animation's reach, debris included). dir: which way the blow travels
-   * (0 = either way, picked at random). Hit sparks are also flipped upside down at random.
+   * (0 = either way, picked at random). Hit sparks are also flipped upside down at random. color:
+   * for the white energy animations (charge, max, arcs), the special's color.
    */
-  impact(kind: ImpactKind, x: number, y: number, size: number, dir: -1 | 0 | 1 = 0, life = 12): void {
+  impact(kind: ImpactKind, x: number, y: number, size: number, dir: -1 | 0 | 1 = 0, life = 12, color = ''): void {
     const flipX = dir === 0 ? (Math.random() < 0.5 ? -1 : 1) : dir;
     const flipY = kind === 'hit' || kind === 'heavy' ? (Math.random() < 0.5 ? -1 : 1) : 1;
-    const strip = this.litStrip(kind, x, size, flipX);
-    this.shapes.push({ kind: 'impact', x, y, color: '', size, life, maxLife: life, anim: kind, flipX, flipY, strip });
-  }
-
-  /** Shockwave that opens fast and thins out. */
-  ring(x: number, y: number, color: string, size: number, life = 12): void {
-    this.push('ring', x, y, color, size, life);
+    const strip = this.litStrip(kind, x, size, flipX, color);
+    this.shapes.push({ kind: 'impact', x, y, color, size, life, maxLife: life, anim: kind, flipX, flipY, strip });
   }
 
   /** Short glow at the impact point: white core, colored halo. */
@@ -433,7 +493,6 @@ export class Effects {
     for (const s of this.shapes) {
       const k = 1 - s.life / s.maxLife;
       if (s.kind === 'flare') this.drawFlare(ctx, s, k);
-      else if (s.kind === 'ring') this.drawRing(ctx, s, k);
     }
     ctx.globalCompositeOperation = 'lighter';
     for (const p of this.particles) {
@@ -513,7 +572,7 @@ export class Effects {
    * The lit strip for an impact of `kind` appearing at x, from the cache or a new (still blank) one.
    * Undefined when there's no stage light there.
    */
-  private litStrip(kind: ImpactKind, x: number, size: number, flipX: number): LitStrip | undefined {
+  private litStrip(kind: ImpactKind, x: number, size: number, flipX: number, color: string): LitStrip | undefined {
     const light = this.lighting?.at(x);
     if (!light) return undefined;
     const a = IMPACTS[kind];
@@ -521,7 +580,7 @@ export class Effects {
     const rim = light.rim && flipX < 0 ? { left: light.rim.right, right: light.rim.left } : light.rim;
     // in half steps, so impacts of about the same size share a strip
     const pxPerGame = Math.round((a.w / size) * 2) / 2;
-    const key = `${kind}|${light.ambient}|${rim?.left ?? ''}|${rim?.right ?? ''}|${pxPerGame}`;
+    const key = `${kind}|${color}|${light.ambient}|${rim?.left ?? ''}|${rim?.right ?? ''}|${pxPerGame}`;
     let strip = this.strips.get(key);
     if (strip) {
       this.strips.delete(key); // moved to the end: most recently used
@@ -541,48 +600,40 @@ export class Effects {
     const kind = s.anim!;
     const a = IMPACTS[kind];
     const frame = Math.min(a.n - 1, Math.floor((1 - s.life / s.maxLife) * a.n));
-    let src: CanvasImageSource = sheet;
-    let sy = a.y;
+    const from = cells(kind, s.color, sheet);
+    let src = from.src;
+    let sx = from.x0 + frame * a.w;
+    let sy = from.y;
     const st = s.strip;
     if (st && this.lighting) {
       if (!st.done[frame]) {
         const light = frame < MATTER_FROM[kind] ? weaker(st.ambient, GLOW_LIGHT) : st.ambient;
         const g = st.canvas.getContext('2d')!;
-        this.lighting.draw(g, frame * a.w, 0, sheet, frame * a.w, a.y, a.w, a.h, light, st.rim, st.pxPerGame);
+        this.lighting.draw(
+          g,
+          frame * a.w,
+          0,
+          from.src,
+          from.x0 + frame * a.w,
+          from.y,
+          a.w,
+          a.h,
+          light,
+          st.rim,
+          st.pxPerGame,
+        );
         st.done[frame] = true;
       }
       src = st.canvas;
+      sx = frame * a.w;
       sy = 0;
     }
     const k = s.size / a.w;
     ctx.save();
     ctx.translate(s.x, s.y);
     ctx.scale(k * s.flipX!, k * s.flipY!);
-    ctx.drawImage(src, frame * a.w, sy, a.w, a.h, -a.ax, -a.ay, a.w, a.h);
+    ctx.drawImage(src, sx, sy, a.w, a.h, -a.ax, -a.ay, a.w, a.h);
     ctx.restore();
-  }
-
-  /**
-   * Shockwave: a broken ring (dashes, turned a little each time) with a colored body and a white-hot
-   * core line; it thins as it opens instead of only fading.
-   */
-  private drawRing(ctx: CanvasRenderingContext2D, s: Shape, k: number): void {
-    const r = 3 + s.size * easeOut(k);
-    const thin = 1 - k;
-    ctx.globalAlpha = Math.min(1, thin * 1.8);
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, r, 0, TAU);
-    // dashes get longer as it opens, so it breaks up into arcs
-    const seg = r * 0.5;
-    ctx.setLineDash([seg, seg * 0.18 + k * seg * 0.6, seg * 0.4, seg * 0.12]);
-    ctx.lineDashOffset = -k * r * 0.8;
-    ctx.strokeStyle = s.color;
-    ctx.lineWidth = 4.5 * thin + 0.5;
-    ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(0.4, 1.4 * thin);
-    ctx.stroke();
-    ctx.setLineDash([]);
   }
 
   /** Wedges from far outside the screen toward the point, redrawn at random every frame (the flicker is the look). */
