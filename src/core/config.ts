@@ -44,8 +44,13 @@ export const STAGE_W_RANGE = [W, 1440] as const;
 
 /** Game pixels per centimeter of real height (1.75 m comes out at ~115 px on screen). */
 export const PX_PER_CM = 0.66;
-/** Part of the drawing's height that counts as body for getting hit (hair and tips are left out). */
-export const BODY_RATIO = 0.73;
+/** Part of the drawing's height that counts as body for getting hit: up to the top of the head (the hair is left out). */
+export const BODY_RATIO = 0.92;
+/**
+ * Body height the attack boxes' heights (y, h) are written for. A taller or shorter fighter gets
+ * them scaled (fitAttacksToBody), so each attack stays at the same place on the body.
+ */
+export const BASE_HEIGHT = 80;
 /** Collision body width for each build. */
 export const BUILD_WIDTH: Record<Build, number> = { slim: 24, normal: 28, big: 36 };
 export const HEIGHT_CM_RANGE = [100, 230] as const;
@@ -77,6 +82,22 @@ export function scaleFighter(def: FighterData, k: number): void {
   };
   // jump height = speed² / gravity: speed × √k makes the jump grow k times
   def.stats = { ...def.stats, jump: def.stats.jump * Math.sqrt(k) };
+}
+
+/**
+ * Scales the attack boxes' heights (y, h) and the spinning rush's to the fighter's body: they're
+ * written for a BASE_HEIGHT body. Reach (sideways) stays: it's a balance value, not a drawing one.
+ */
+export function fitAttacksToBody(def: FighterData): void {
+  const k = def.height / BASE_HEIGHT;
+  if (k === 1) return;
+  const attacks = { ...def.attacks };
+  for (const name of Object.keys(attacks) as MoveName[]) {
+    const a = attacks[name];
+    attacks[name] = { ...a, y: Math.round(a.y * k), h: Math.round(a.h * k) };
+  }
+  def.attacks = attacks;
+  def.rush = { ...def.rush, y: Math.round(def.rush.y * k), h: Math.round(def.rush.h * k) };
 }
 
 /**
@@ -144,19 +165,21 @@ export const DEFAULT_FIGHTER: FighterData = {
   name: '???',
   instrument: '',
   inputs: 'motion',
-  height: 80,
+  height: BASE_HEIGHT,
   width: 28,
   spriteHeight: 110,
   colors: { skin: '#e8b48a', hair: '#3b2416', shirt: '#888888', pants: '#333333' },
   stats: { hp: 100, speed: 2, jump: 7 },
   // light: fast and short. heavy: slow, reaches further and deals a lot.
+  // Heights (y, h) for a BASE_HEIGHT body: standing punches at the shoulders, but reaching down
+  // far enough to still hit a crouching opponent; low kicks near the floor, high kicks at the chest.
   attacks: {
-    lp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 30, y: 50, h: 14, push: 1.8 },
-    mp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 36, y: 50, h: 16, push: 2.5 },
-    hp: { startup: 8, active: 4, recovery: 16, damage: 11, reach: 42, y: 48, h: 18, push: 3.5 },
-    lk: { startup: 4, active: 3, recovery: 8, damage: 5, reach: 34, y: 18, h: 14, push: 2 },
-    mk: { startup: 7, active: 4, recovery: 12, damage: 9, reach: 42, y: 24, h: 18, push: 3 },
-    hk: { startup: 11, active: 5, recovery: 19, damage: 14, reach: 50, y: 42, h: 20, push: 4.2 },
+    lp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 30, y: 50, h: 22, push: 1.8 },
+    mp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 36, y: 50, h: 22, push: 2.5 },
+    hp: { startup: 8, active: 4, recovery: 16, damage: 11, reach: 42, y: 48, h: 24, push: 3.5 },
+    lk: { startup: 4, active: 3, recovery: 8, damage: 5, reach: 34, y: 10, h: 16, push: 2 },
+    mk: { startup: 7, active: 4, recovery: 12, damage: 9, reach: 42, y: 22, h: 24, push: 3 },
+    hk: { startup: 11, active: 5, recovery: 19, damage: 14, reach: 50, y: 46, h: 26, push: 4.2 },
     // crouching: punches can be blocked standing or crouching; kicks only crouching (they're low)
     clp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 30, y: 26, h: 14, push: 1.6 },
     cmp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 36, y: 24, h: 16, push: 2.4 },
@@ -331,8 +354,11 @@ export function expandAttacks(raw: unknown): unknown {
       [light, -1],
       [heavy, 1],
     ];
+    // without its own box, each version keeps the default one (where that move's fist or foot is drawn)
+    const ownBox = 'y' in legacy || 'h' in legacy;
     for (const [name, dir] of pairs) {
-      attacks[name] = { ...deriveAttack(mid, dir), ...(isPlain(attacks[name]) ? attacks[name] : {}) };
+      const box = ownBox ? {} : { y: DEFAULT_FIGHTER.attacks[name].y, h: DEFAULT_FIGHTER.attacks[name].h };
+      attacks[name] = { ...deriveAttack(mid, dir), ...box, ...(isPlain(attacks[name]) ? attacks[name] : {}) };
     }
   }
   return { ...raw, attacks };

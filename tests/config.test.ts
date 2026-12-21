@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { DEFAULT_FIGHTER, fighterDefaults, scaleFighter, sizeFromHeight, withDefaults } from '../src/core/config.ts';
+import {
+  BASE_HEIGHT,
+  DEFAULT_FIGHTER,
+  fighterDefaults,
+  fitAttacksToBody,
+  scaleFighter,
+  sizeFromHeight,
+  withDefaults,
+} from '../src/core/config.ts';
 
 describe('withDefaults', () => {
   it('keeps the default values for whatever was not specified', () => {
@@ -61,5 +69,39 @@ describe('scaleFighter', () => {
     scaleFighter(fighterDefaults({ name: 'X' }), 2);
     assert.equal(DEFAULT_FIGHTER.attacks.lp.reach, 30);
     assert.equal(DEFAULT_FIGHTER.special.size, 28);
+  });
+});
+
+describe('fitAttacksToBody', () => {
+  it('scales the attack boxes and the rush to a taller body, but not the reach', () => {
+    const f = fighterDefaults({ name: 'X' });
+    f.height = BASE_HEIGHT * 1.5;
+    fitAttacksToBody(f);
+    assert.equal(f.attacks.mp.y, Math.round(DEFAULT_FIGHTER.attacks.mp.y * 1.5));
+    assert.equal(f.attacks.mp.h, Math.round(DEFAULT_FIGHTER.attacks.mp.h * 1.5));
+    assert.equal(f.attacks.mp.reach, DEFAULT_FIGHTER.attacks.mp.reach);
+    assert.equal(f.rush.h, Math.round(DEFAULT_FIGHTER.rush.h * 1.5));
+    assert.equal(DEFAULT_FIGHTER.attacks.mp.y, 50);
+  });
+
+  it('leaves a body of the base height as it is', () => {
+    const f = fighterDefaults({ name: 'X' });
+    const before = f.attacks;
+    fitAttacksToBody(f);
+    assert.equal(f.attacks, before);
+  });
+});
+
+describe('old "punch" and "kick" entries', () => {
+  it('give each derived version its own default box when they have none', () => {
+    const f = fighterDefaults({ name: 'X', attacks: { kick: { damage: 9 } } });
+    assert.equal(f.attacks.lk.y, DEFAULT_FIGHTER.attacks.lk.y);
+    assert.equal(f.attacks.hk.y, DEFAULT_FIGHTER.attacks.hk.y);
+  });
+
+  it('share their own box with the derived versions when they have one', () => {
+    const f = fighterDefaults({ name: 'X', attacks: { kick: { y: 30, h: 10 } } });
+    assert.equal(f.attacks.lk.y, 30);
+    assert.equal(f.attacks.hk.h, 10);
   });
 });

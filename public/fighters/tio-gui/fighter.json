@@ -2,8 +2,7 @@
   "name": "Tio Gui",
   "instrument": "",
   "nickname": "Burguês Safado",
-  "height": 84,
-  "spriteHeight": 140,
+  "heightCm": 175,
   "sheet": {
     "cols": 8,
     "rows": 8,
@@ -26,8 +25,8 @@
   "colors": { "skin": "#e2aa82", "hair": "#764828", "shirt": "#2a2a36", "pants": "#282c3e" },
   "stats": { "hp": 110, "speed": 1.8, "jump": 6.8 },
   "attacks": {
-    "punch": { "startup": 5, "active": 3, "recovery": 9, "damage": 7, "reach": 36, "y": 52, "h": 16, "push": 3 },
-    "kick": { "startup": 8, "active": 4, "recovery": 13, "damage": 12, "reach": 44, "y": 20, "h": 18, "push": 4 }
+    "punch": { "startup": 5, "active": 3, "recovery": 9, "damage": 7, "reach": 36, "push": 3 },
+    "kick": { "startup": 8, "active": 4, "recovery": 13, "damage": 12, "reach": 44, "push": 4 }
   },
   "special": {
     "name": "Acorde Trovão",

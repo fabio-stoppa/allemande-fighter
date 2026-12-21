@@ -10,6 +10,7 @@ import {
   POSES,
   SHEET_FILE,
   sizeFromHeight,
+  fitAttacksToBody,
   withDefaults,
 } from '../core/config.ts';
 import type { FighterData, Pose, SheetData, SoundKey, StageData } from '../core/types.ts';
@@ -135,6 +136,7 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
   );
 
   applySize(def, raw as Record<string, unknown>, sheetImage, images.idle ?? null);
+  fitAttacksToBody(def);
   scaleFighter(def, FIGHTER_SCALE);
   const tips = def.sheet && sheetImage ? measureTips(def.sheet, sheetImage, def.spriteHeight) : {};
 

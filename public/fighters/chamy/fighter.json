@@ -3,8 +3,7 @@
   "inputs": "charge",
   "instrument": "",
   "nickname": "Viking de Osasco",
-  "height": 80,
-  "spriteHeight": 131,
+  "heightCm": 173,
   "build": "big",
   "sheet": {
     "cols": 8,
@@ -28,8 +27,8 @@
   "colors": { "skin": "#e0a47a", "hair": "#2b1a12", "shirt": "#4a3220", "pants": "#2c2c54" },
   "stats": { "hp": 100, "speed": 2.1, "jump": 7.2 },
   "attacks": {
-    "punch": { "startup": 4, "active": 3, "recovery": 7, "damage": 6, "reach": 34, "y": 50, "h": 16, "push": 2.5 },
-    "kick": { "startup": 6, "active": 4, "recovery": 11, "damage": 9, "reach": 42, "y": 20, "h": 18, "push": 3.5 }
+    "punch": { "startup": 4, "active": 3, "recovery": 7, "damage": 6, "reach": 34, "push": 2.5 },
+    "kick": { "startup": 6, "active": 4, "recovery": 11, "damage": 9, "reach": 42, "push": 3.5 }
   },
   "special": {
     "name": "Onda Sonora",
