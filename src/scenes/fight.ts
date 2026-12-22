@@ -1,6 +1,6 @@
 import { CpuControls } from '../core/ai.ts';
 import { KICKS, PUNCHES, type Pose } from '../core/types.ts';
-import { eyesRect, FLOOR, FPS, H, MAX, METER, W } from '../core/config.ts';
+import { FLOOR, FPS, H, MAX, METER, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
 import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/match.ts';
 import { moveList } from '../core/movelist.ts';
@@ -201,12 +201,11 @@ const SPECIAL_DIM = 26;
 /** How dark the stage gets: a normal special, and a MAX one (dark through the whole freeze). */
 const DIM_ALPHA = 0.5;
 const SUPER_DIM_ALPHA = 0.72;
-/** Frames the MAX special's name stays on screen (the freeze, and a bit more). */
-const SUPER_BANNER = MAX.freeze + 36;
-/** Eye cut-in of a MAX special: the band across the screen (top, height) and how long it stays. */
-const CUT_IN_Y = 58;
-const CUT_IN_H = 60;
-const CUT_IN_LIFE = MAX.freeze + 6;
+/**
+ * MAX special cut-in: a big slanted panel with the attacker's art, behind the fighters during the
+ * freeze. Top, height, width of each row, how far the top leans, and how long it stays (frames).
+ */
+const CUT_IN = { y: 24, h: 200, w: 210, skew: 70, life: MAX.freeze + 8 } as const;
 
 /** The camera rises at most this much (game pixels) following a jump. */
 const CAM_Y_MAX = 32;
@@ -269,7 +268,7 @@ export class FightScene implements Scene {
   /** stage darkened when a special comes out (1 = start, fades to 0) */
   private dim = 0;
   /** name of the MAX special that just came out, across the screen */
-  private superBanner = { text: '', side: 0, color: '#fff', life: 0 };
+  private superCut = { side: 0, color: '#fff', life: 0 };
   /** recent positions of each fighter (for the special-move ghosts) */
   private trails: [Ghost[], Ghost[]] = [[], []];
   /** how each fighter was in the previous frame (to kick up dust on jump, landing...) */
@@ -459,7 +458,7 @@ export class FightScene implements Scene {
     this.punchZoom.k = this.punchZoom.k > 0.02 ? this.punchZoom.k * 0.78 : 0;
     this.kick = Math.abs(this.kick) > 0.25 ? this.kick * -0.62 : 0;
     if (this.dim > 0) this.dim = Math.max(0, this.dim - 1 / SPECIAL_DIM);
-    if (this.superBanner.life > 0) this.superBanner.life--;
+    if (this.superCut.life > 0) this.superCut.life--;
     if (this.flash > 0) this.flash = Math.max(0, this.flash - 0.08);
     this.shake = this.shake > 0.3 ? this.shake * 0.82 : 0;
   }
@@ -700,7 +699,7 @@ export class FightScene implements Scene {
       }
       case 'super': {
         // MAX special: the fight freezes (in the core), the stage goes dark for the whole freeze,
-        // the fighter flares up in the special's color and the move's name crosses the screen
+        // the fighter flares up in the special's color and their art fills a panel behind the fight
         const f = e.fighter;
         const color = specialColor(f);
         playSfx(this.loaded(f).audio, 'special', () => energy());
@@ -715,7 +714,7 @@ export class FightScene implements Scene {
         this.fx.embers(f.x, chest, color, 18, 28);
         this.fx.sparks(f.x, chest, [color, '#ffffff'], 36, 4.5);
         this.fx.impact('max', f.x, chest, 140, f.facing, 26, color);
-        this.superBanner = { text: e.name, side: f.side, color, life: SUPER_BANNER };
+        this.superCut = { side: f.side, color, life: CUT_IN.life };
         break;
       }
       case 'hit': {
@@ -962,6 +961,7 @@ export class FightScene implements Scene {
     ctx.save();
     ctx.setTransform(screen);
     if (zoom) this.drawVictoryBackdrop(ctx, zoom);
+    this.drawSuperCutIn(ctx);
     // the HUD goes right over the stage: the fighters (standing, jumping or in the victory zoom),
     // the banners and the effects all pass in front of the life bars and portraits
     ctx.setTransform(base);
@@ -1014,8 +1014,6 @@ export class FightScene implements Scene {
     ctx.restore();
 
     this.drawCombos(ctx);
-    this.drawSuperCutIn(ctx);
-    this.drawSuperBanner(ctx);
     if (this.invert > 0 && !this.paused) {
       // impact frame: one full-screen 'difference' fill inverts everything
       ctx.save();
@@ -1265,8 +1263,14 @@ export class FightScene implements Scene {
     drawFighterSprite(ctx, this.loaded(f), f.pose, f.x + jitter, this.floorY(f), this.shownFacing(f), {
       ...this.poseTiming(f),
       flash: f.flash > 0 && f.flash % 4 < 2,
-      // the glow behind the body is only for the projectile; the uppercut and spin have their own effects
-      glow: f.state === 'special' && f.specialKind === 'projectile' ? specialColor(f) : undefined,
+      // the glow behind the body: gathering a shot, and through a MAX special's freeze
+      // (the uppercut and spin have their own effects)
+      glow:
+        (f.state === 'special' && f.specialKind === 'projectile') || this.inSuperFreeze(f)
+          ? specialColor(f)
+          : undefined,
+      // the aura keeps burning while the fight (and the pose's clock) is frozen
+      auraT: this.t,
       // the background's color right behind the fighter (on screen), so the light changes as they walk
       // (the winner loses it as the victory zoom comes in: they stand out, lit, from the dimmed scene)
       ambient: this.ambientFor(f),
@@ -1644,92 +1648,95 @@ export class FightScene implements Scene {
     ctx.restore();
   }
 
+  /** Whoever fired the MAX special, while the fight is frozen for it. */
+  private inSuperFreeze(f: Fighter): boolean {
+    const c = this.superCut;
+    return c.life > 0 && c.side === f.side && CUT_IN.life - c.life < MAX.freeze;
+  }
+
   /**
-   * The eyes of whoever fired the MAX special, in a band across the screen during the freeze
-   * (as in the arcades): slides in from their side, drifts slowly and snaps shut at the end.
+   * The art of whoever fired the MAX special, in a big slanted panel behind the fighters during the
+   * freeze: shoots in from their side, drifts slowly, and shuts like a blade at the end.
    */
   private drawSuperCutIn(ctx: CanvasRenderingContext2D): void {
-    const b = this.superBanner;
-    const age = SUPER_BANNER - b.life;
-    if (b.life <= 0 || age >= CUT_IN_LIFE) return;
-    const def = this.defs[b.side];
+    const c = this.superCut;
+    if (c.life <= 0) return;
+    const def = this.defs[c.side];
     const art = def.images.art;
-    const eyes = eyesRect(def);
-    if (!art || !eyes) return;
-    const from = b.side === 0 ? -1 : 1;
-    // opens from the middle line, stays, and closes in the last frames
-    const open = Math.min(1, age / 4, (CUT_IN_LIFE - age) / 4);
-    const h = CUT_IN_H * open;
-    const top = CUT_IN_Y + (CUT_IN_H - h) / 2;
+    if (!art) return;
+    const age = CUT_IN.life - c.life;
+    const from = c.side === 0 ? -1 : 1;
+    const slide = 1 - (1 - Math.min(1, age / 7)) ** 3;
+    const shut = Math.min(1, c.life / 6);
+    // the top leans away from the attacker; the box is wider than a row by the lean
+    const skew = -from * CUT_IN.skew;
+    const bw = CUT_IN.w * shut + CUT_IN.skew;
+    const cx = W / 2 + from * (36 + (1 - slide) * W * 0.8);
+    const x = cx - bw / 2;
+    const { y, h } = CUT_IN;
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, top, W, h);
+    // tilted hard shadow, like the menu frames
+    drawSlant(ctx, x + 6, y + 6, bw, h, { skew, fill: 'rgba(0,0,0,0.85)' });
+    slantPath(ctx, x, y, bw, h, skew);
+    ctx.save();
     ctx.clip();
-    // background: the special's color, dark, with streaks running away from the fighter's side
+    // background: dark, glowing in the special's color from the attacker's side
     ctx.fillStyle = '#0b0712';
-    ctx.fillRect(0, top, W, h);
-    ctx.globalAlpha = 0.5;
-    ctx.fillStyle = b.color;
-    for (let k = 0; k < 14; k++) {
-      const ly = CUT_IN_Y + ((k * 37) % CUT_IN_H);
-      const len = 40 + ((k * 53) % 90);
-      const lx = ((((k * 97 - from * age * 14) % (W + len)) + W + len) % (W + len)) - len;
+    ctx.fillRect(x, y, bw, h);
+    const glow = ctx.createLinearGradient(from < 0 ? x : x + bw, 0, from < 0 ? x + bw : x, 0);
+    glow.addColorStop(0, c.color);
+    glow.addColorStop(1, 'rgba(11,7,18,0)');
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = glow;
+    ctx.fillRect(x, y, bw, h);
+    // streaks running away from the attacker's side
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = c.color;
+    for (let k = 0; k < 18; k++) {
+      const ly = y + ((k * 41) % h);
+      const len = 30 + ((k * 53) % 80);
+      const span = bw + len;
+      const lx = x + ((((k * 97 - from * age * 12) % span) + span) % span) - len;
       ctx.fillRect(lx, ly, len, 1);
     }
     ctx.globalAlpha = 1;
-    // the eyes: fill the band's height, slide in from the fighter's side and drift a bit
-    const scale = CUT_IN_H / eyes.h;
-    const dw = eyes.w * scale;
-    const slide = 1 - Math.min(1, age / 6);
-    const cx = W / 2 + from * (slide * W * 0.7 - age * 0.6);
+    // the art, big: the face in the upper part of the panel, drifting slowly toward the opponent
+    // hudFace is in art.png pixels; images.art may be the half-size copy
+    const k = def.artScale;
+    const face = def.hudFace
+      ? { x: def.hudFace.x * k, y: def.hudFace.y * k, size: def.hudFace.size * k }
+      : { x: art.width * 0.3, y: 0, size: art.width * 0.4 };
+    const s = (h * 0.5) / face.size;
     ctx.save();
-    ctx.translate(cx, CUT_IN_Y);
+    ctx.translate(cx - from * age * 0.5, y + h * 0.36);
     // player 2's art is mirrored, as on the portrait
-    if (b.side === 1) ctx.scale(-1, 1);
-    ctx.drawImage(art, eyes.x, eyes.y, eyes.w, eyes.h, -dw / 2, 0, dw, CUT_IN_H);
+    if (c.side === 1) ctx.scale(-1, 1);
+    ctx.imageSmoothingEnabled = true;
+    const fx = face.x + face.size / 2;
+    const fy = face.y + face.size / 2;
+    ctx.drawImage(art, -fx * s, -fy * s, art.width * s, art.height * s);
     ctx.restore();
-    // the ends of the picture melt into the band
-    for (const dir of [-1, 1]) {
-      const edge = cx + (dir * dw) / 2;
-      const g = ctx.createLinearGradient(edge - dir * 40, 0, edge, 0);
-      g.addColorStop(0, 'rgba(11,7,18,0)');
-      g.addColorStop(1, 'rgba(11,7,18,1)');
-      ctx.fillStyle = g;
-      ctx.fillRect(Math.min(edge, edge - dir * 40), top, 40, h);
+    // the body melts into the dark toward the bottom
+    const fade = ctx.createLinearGradient(0, y + h * 0.55, 0, y + h);
+    fade.addColorStop(0, 'rgba(11,7,18,0)');
+    fade.addColorStop(1, 'rgba(11,7,18,0.95)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(x, y, bw, h);
+    // white flash as it lands
+    if (age < 5) {
+      ctx.fillStyle = `rgba(255,255,255,${0.7 * (1 - age / 5)})`;
+      ctx.fillRect(x, y, bw, h);
     }
     ctx.restore();
-    // trims in the special's color
-    ctx.fillStyle = b.color;
-    ctx.fillRect(0, top - 1, W, 2);
-    ctx.fillRect(0, top + h - 1, W, 2);
-  }
-
-  /** The MAX special's name on a dark band across the screen, sliding in from the attacker's side. */
-  private drawSuperBanner(ctx: CanvasRenderingContext2D): void {
-    const b = this.superBanner;
-    if (b.life <= 0) return;
-    const age = SUPER_BANNER - b.life;
-    const from = b.side === 0 ? -1 : 1;
-    const slide = Math.min(1, age / 7);
-    const fade = Math.min(1, b.life / 10);
-    const y = CUT_IN_Y + CUT_IN_H + 18;
-    ctx.save();
-    ctx.globalAlpha = fade;
-    const g = ctx.createLinearGradient(0, 0, W, 0);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(0.2, 'rgba(0,0,0,0.78)');
-    g.addColorStop(0.8, 'rgba(0,0,0,0.78)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    const bandW = W * slide;
-    drawSlant(ctx, from < 0 ? 0 : W - bandW, y - 13, bandW, 26, { skew: from * -6, fill: g });
-    ctx.fillStyle = b.color;
-    ctx.fillRect(from < 0 ? 0 : W - bandW, y - 13, bandW, 1.5);
-    ctx.fillRect(from < 0 ? 0 : W - bandW, y + 11.5, bandW, 1.5);
-    const x = W / 2 + from * (1 - slide) * W * 0.6;
-    const pop = age < 5 ? 1 + (5 - age) * 0.1 : 1;
-    ctx.translate(x, y);
-    ctx.scale(pop, pop);
-    drawText(ctx, b.text.toUpperCase(), 0, 0, { size: 12, color: b.color, outline: '#111' });
+    // edges: the special's color on the outline, and a thin echo of it a bit further out
+    ctx.strokeStyle = c.color;
+    ctx.lineWidth = 2;
+    slantPath(ctx, x, y, bw, h, skew);
+    ctx.stroke();
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 1;
+    slantPath(ctx, x - 7, y - 7, bw + 14, h + 14, skew);
+    ctx.stroke();
     ctx.restore();
   }
 

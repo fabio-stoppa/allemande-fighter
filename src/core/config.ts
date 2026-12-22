@@ -330,7 +330,7 @@ export const METER = { max: 100, hit: 0.9, block: 0.45, taken: 0.6, guarded: 0.3
  *   rush:       more hits, each stronger, and goes further
  */
 export const MAX = {
-  freeze: 32,
+  freeze: 44,
   projectile: { hits: 5, damage: 0.6, size: 1.5, speed: 1.2, rehit: 6 },
   rising: { damage: 2.6, rise: 1.2 },
   rush: { hits: 2, damage: 1.3, length: 1.4 },

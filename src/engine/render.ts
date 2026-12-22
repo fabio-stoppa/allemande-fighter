@@ -80,6 +80,8 @@ export interface SpriteOptions {
   flash?: boolean;
   /** aura behind the fighter (color), e.g. during the special: their own silhouette, blurred, flaring up */
   glow?: string;
+  /** clock for the aura's flicker, if not the pose's (which stops during a freeze) */
+  auraT?: number;
   /** brightens the colors (1 = unchanged), e.g. the special-move ghosts */
   brightness?: number;
   /** soft colored halo around the figure (color), e.g. the special-move ghosts */
@@ -641,7 +643,7 @@ export function drawFighterSprite(
   ctx.scale(scale, scale);
   if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
   // without a sprite sheet there's no silhouette to make the aura from: plain glow
-  if (o.glow && !(f.sheet && f.sheetImage)) drawGlow(ctx, o.glow, f.height, t);
+  if (o.glow && !(f.sheet && f.sheetImage)) drawGlow(ctx, o.glow, f.height, o.auraT ?? t);
   ctx.scale(facing, 1);
   ctx.imageSmoothingEnabled = !(o.pixelArt ?? true);
   const brightness = o.brightness ?? (o.flash ? FLASH_BRIGHTNESS : pose === 'block' ? BLOCK_BRIGHTNESS : 1);
@@ -675,7 +677,7 @@ export function drawFighterSprite(
     const top = -(ch - sheet.feet) * k;
     if (o.glow) {
       const m = ctx.getTransform();
-      drawAura(ctx, auraCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, o.glow), k, left, top, t);
+      drawAura(ctx, auraCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, o.glow), k, left, top, o.auraT ?? t);
     }
     if (tinted) {
       // pre-filtered copy of this cell (no breathing: flash, block and ghosts are brief)
