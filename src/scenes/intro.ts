@@ -1,6 +1,6 @@
 // Intro: "Escola de Música Allemande apresenta", then the emblem assembles piece by piece —
 // staff, treble clef drawn like a pen, circle, laurels, banner — and FIGHTER drops
-// with a jolt. Once done, the emblem rises a bit and the JOGAR / TREINO / OPÇÕES menu appears
+// with a jolt. Once done, the emblem rises a bit and the JOGAR / TREINO / OPÇÕES / CRÉDITOS menu appears
 // (← → picks, punch/START confirms). During assembly, any button skips to that finished title menu.
 import { H, W } from '../core/config.ts';
 import { PAD_LABELS } from '../core/controls.ts';
@@ -16,6 +16,7 @@ const MENU: { item: TitleItem; label: string }[] = [
   { item: 'play', label: 'JOGAR' },
   { item: 'training', label: 'TREINO' },
   { item: 'options', label: 'OPÇÕES' },
+  { item: 'credits', label: 'CRÉDITOS' },
 ];
 
 // frames (60 per second)
@@ -126,6 +127,7 @@ export class IntroScene implements Scene {
       confirmHit();
       const item = t >= READY ? MENU[this.menu].item : 'play';
       if (item === 'options') this.game.goOptions();
+      else if (item === 'credits') this.game.goCredits();
       else this.game.goSelect({ newGame: true, training: item === 'training' });
     }
   }

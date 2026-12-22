@@ -3,5 +3,6 @@
   "subtitle": "O torneio dos professores",
   "pixelArt": true,
   "music": "menu/music.mp3",
-  "menuVideo": "menu/background.mp4"
+  "menuVideo": "menu/background.mp4",
+  "credits": [{ "title": "Uma produção", "names": ["Escola de Música Allemande"] }]
 }

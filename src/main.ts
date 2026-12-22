@@ -20,6 +20,7 @@ import { view } from './engine/view.ts';
 import { FightScene } from './scenes/fight.ts';
 import { drawSoundHint } from './scenes/help.ts';
 import { OptionsScene } from './scenes/options.ts';
+import { CreditsScene } from './scenes/credits.ts';
 import type { Game, Mode, Scene, TitleItem } from './scenes/scene.ts';
 import { SelectScene } from './scenes/select.ts';
 import { IntroScene } from './scenes/intro.ts';
@@ -358,6 +359,10 @@ class App implements Game {
 
   goOptions(): void {
     this.go(() => new OptionsScene(this));
+  }
+
+  goCredits(): void {
+    this.go(() => new CreditsScene(this));
   }
 
   goSelect(o: { newGame?: boolean; training?: boolean } = {}): void {

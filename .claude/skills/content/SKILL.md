@@ -44,6 +44,8 @@ Validation messages are in Portuguese on purpose (the content authors read them)
 
 `background.mp4` in the stage folder plays in a loop instead of the image. Keep the still (jpg or png) as the fallback.
 The menu video is `"menuVideo"` in `public/game.json` (`menu/background.mp4`).
+The CRÉDITOS screen rolls `"credits"` from `public/game.json` (`[{ "title": "…", "names": ["…"] }]`), then the
+teachers' and stages' names, read from the content on their own.
 Stages: 16:9, 1920 × 1080, a static camera and no audio, made with `tools/bg_frames.py frames` from about 8
 AI frames, or from a video generator (see `tools/background-prompt.md`). It's scaled to cover the stage width
 and anchored at the bottom: the top quarter is hidden and shows during jumps. The menu video is 16:9 too.

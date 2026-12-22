@@ -3,7 +3,7 @@ import type { Input } from '../engine/input.ts';
 
 /** cpu: 1 player against the CPU; versus: 2 players; training: 1 player against a CPU that stands still or fires its specials */
 export type Mode = 'cpu' | 'versus' | 'training';
-export type TitleItem = 'play' | 'training' | 'options';
+export type TitleItem = 'play' | 'training' | 'options' | 'credits';
 
 export interface Scene {
   update(): void;
@@ -16,10 +16,12 @@ export interface Game {
   readonly content: Content;
   readonly touch: boolean;
   mode: Mode;
-  /** Returns to the opening, already done (emblem, controls and the JOGAR / TREINO / OPÇÕES menu). focus: the item already selected in the menu */
+  /** Returns to the opening, already done (emblem, controls and the JOGAR / TREINO / OPÇÕES / CRÉDITOS menu). focus: the item already selected in the menu */
   goTitle(o?: { focus?: TitleItem }): void;
   /** Options screen: TV filter and volumes. */
   goOptions(): void;
+  /** Credits screen: the names rolling up. */
+  goCredits(): void;
   goSplash(): void;
   /** Plays the screen transition and runs `change` while the screen is covered (a change inside one screen). */
   transition(change: () => void): void;

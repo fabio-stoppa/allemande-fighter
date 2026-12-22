@@ -30,7 +30,7 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
 - `src/content/`: `loader.ts` (browser loading), `validate.ts` (JSON checks, Portuguese messages).
 - `src/engine/`: browser side: `input.ts`, `audio.ts`, `sfx.ts` (synth), `announcer.ts`,
   `render.ts`, `fx.ts` (fight sparks, dust, rings, flares), `ui.ts` (shared UI kit), `stage.ts`, `video.ts`, `crt.ts` (WebGL filter), `logo.ts`.
-- `src/scenes/`: one file per screen. **`fight.ts` (~1350 lines) and `select.ts` (~960) are big: grep
+- `src/scenes/`: one file per screen (`credits.ts`: the CRÉDITOS roll). **`fight.ts` (~1350 lines) and `select.ts` (~960) are big: grep
   for the method you need and read a range instead of the whole file.**
 - `tests/helpers.ts` has `fighter()`, `fightingMatch()`, `run()`, `tap()`, `placeClose()`: reuse them in new tests.
 - Core emits events (`match.step()` returns `MatchEvent[]`); scenes turn them into sound and effects.

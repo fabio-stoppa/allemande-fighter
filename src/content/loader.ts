@@ -31,6 +31,23 @@ export interface GameInfo {
   music: string;
   /** looping video behind the title and options, relative to public/ (no sound), e.g. menu/background.mp4 */
   menuVideo: string;
+  /** extra sections for the credits screen, before the teachers and stages (which come from the content) */
+  credits: CreditSection[];
+}
+
+export interface CreditSection {
+  title: string;
+  names: string[];
+}
+
+/** Keeps the well-formed credits sections from game.json (a title and a list of names); drops the rest. */
+function creditSections(raw: unknown): CreditSection[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((s: unknown) => {
+    const { title, names } = (s ?? {}) as { title?: unknown; names?: unknown };
+    if (typeof title !== 'string' || !Array.isArray(names)) return [];
+    return [{ title, names: names.filter((n): n is string => typeof n === 'string') }];
+  });
 }
 
 export interface LoadedFighter extends FighterData {
@@ -339,7 +356,9 @@ export async function loadContent(
     pixelArt: true,
     music: '',
     menuVideo: '',
+    credits: [] as CreditSection[],
   });
+  info.credits = creditSections(info.credits);
   return {
     game: info,
     menuMusic: info.music ? loadAudio(info.music) : null,
