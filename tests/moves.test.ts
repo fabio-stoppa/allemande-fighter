@@ -202,6 +202,56 @@ describe('throw', () => {
     assert.ok(b.x < a.x);
   });
 
+  it('the thrower reaches, grips while holding, heaves, then recovers to idle', () => {
+    const sheet = withDefaults({ frames: { idle: 0, throw: [21, 22, 23] } }, DEFAULT_SHEET);
+    const frame = (f: typeof a) => sheetFrame(sheet, f.pose, f.animTime.t, f.animTime.progress).frame;
+    const { match, a } = fightingMatch();
+    placeClose(match);
+    run(match, 1, { lp: true, lk: true });
+    assert.equal(a.throwPhase, 'reach');
+    assert.equal(frame(a), 21);
+    run(match, THROW.startup);
+    // past the grab's freeze, in the hold
+    run(match, 8);
+    assert.equal(a.throwPhase, 'hold');
+    assert.equal(frame(a), 22);
+    while (a.throwPhase === 'hold') run(match, 1);
+    assert.equal(a.throwPhase, 'heave');
+    assert.equal(frame(a), 23);
+    run(match, THROW.heave);
+    assert.equal(a.throwPhase, 'done');
+    assert.equal(a.state, 'throw');
+    assert.equal(a.pose, 'idle');
+  });
+
+  it('a whiffed throw keeps reaching (never shows the grip or the heave)', () => {
+    const { match, a } = fightingMatch();
+    placeClose(match, 90);
+    grab(match);
+    run(match, 10);
+    assert.equal(a.throwPhase, 'reach');
+    assert.equal(a.pose, 'throw');
+    assert.equal(a.attackProgress, 0);
+  });
+
+  it('on a back throw, the thrower turns around for the heave', () => {
+    const { match, a } = fightingMatch();
+    placeClose(match);
+    grab(match, { left: true });
+    assert.equal(a.facing, 1);
+    while (a.throwPhase === 'hold') run(match, 1);
+    while (a.throwPhase !== 'heave') run(match, 1);
+    assert.equal(a.facing, -1);
+  });
+
+  it('a forward throw keeps the thrower facing the same way', () => {
+    const { match, a } = fightingMatch();
+    placeClose(match);
+    grab(match);
+    run(match, LAND);
+    assert.equal(a.facing, 1);
+  });
+
   it('a throw that empties the bar knocks out on the slam', () => {
     const { match, b } = fightingMatch();
     placeClose(match);

@@ -924,7 +924,7 @@ export class FightScene implements Scene {
   private hasGhosts(f: Fighter): boolean {
     return (
       (f.state === 'special' && f.specialKind !== 'projectile' && f.t > 2) ||
-      f.state === 'throw' ||
+      (f.state === 'throw' && f.throwPhase !== 'done') ||
       (f.state === 'thrown' && f.t > THROW.hold)
     );
   }

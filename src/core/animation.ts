@@ -73,7 +73,8 @@ export function pickPose(pose: Pose, has: (p: Pose) => boolean): { used: Pose; m
 
 /**
  * @param t frames (game frames, 60 per second) since the pose started
- * @param progress 0 during the attack's windup, 1 once it's active; in a jump, the jump phase (0 to 1)
+ * @param progress 0 during the attack's windup, 1 once it's active; in a jump, the jump phase (0 to 1);
+ *   in a throw that grabbed, 0.5 while holding (the grip frame) and 1 in the heave
  */
 export function sheetFrame(sheet: SheetData, pose: Pose, t: number, progress = 1): SheetFrame {
   const { used, missing, squash } = pickPose(pose, p => sheet.frames[p] !== undefined);
@@ -87,6 +88,9 @@ export function sheetFrame(sheet: SheetData, pose: Pose, t: number, progress = 1
   else if (pose === 'jump') i = jumpIndex(n, progress);
   // uppercut: progress 0 winding up, 0.5 rising, 1 falling
   else if (pose === 'rising' && used === 'rising') i = Math.min(n - 1, Math.round(progress * (n - 1)));
+  // throw with its own frames: progress 0 reaching, 0.5 the grip (holding), 1 the heave
+  // (a whiff keeps reaching: windup frames, below)
+  else if (pose === 'throw' && used === 'throw' && n >= 3 && progress > 0) i = Math.round(progress * (n - 1));
   // spinning rush with spin frames: the first is the windup; while advancing, it cycles through the others
   else if (pose === 'rush' && used === 'rush' && n >= 3)
     i = progress >= 1 ? 1 + (Math.floor(t / RUSH_SPIN) % (n - 1)) : 0;

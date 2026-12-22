@@ -48,6 +48,8 @@ export const GETUP_FRAMES = 18;
  * the floor), then flies in an arc (flight frames) and slams down: the damage lands on the slam.
  * Backward, the arc goes over the thrower's head (its top at `over` of the thrower's height);
  * forward, a lower toss (`toss` of the height) that lands `ahead` px past where it was held.
+ * The thrower shows the grip while holding, the heave for `heave` frames as the body leaves its
+ * hands (turning around first on a back throw), then stands in its idle pose until the throw ends.
  */
 export const THROW = {
   range: 14,
@@ -63,6 +65,7 @@ export const THROW = {
   over: 0.8,
   toss: 0.35,
   ahead: 56,
+  heave: 10,
 } as const;
 export const ROUND_TIME = 60; // seconds
 export const ROUNDS_TO_WIN = 2;

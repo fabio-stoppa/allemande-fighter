@@ -170,6 +170,9 @@ export class Fighter {
         return this.crouching ? 'crouchBlock' : 'block';
       case 'hit':
         return this.crouching ? 'crouchHit' : 'hit';
+      // the body is out of the thrower's hands: the thrower recovers
+      case 'throw':
+        return this.throwPhase === 'done' ? 'idle' : 'throw';
       // held: hurt; flying: the falling body
       case 'thrown':
         return this.t <= THROW.hold ? 'hit' : 'knockdown';
@@ -225,8 +228,8 @@ export class Fighter {
   /** 0 during the attack's "windup", 1 once it's active. */
   get attackProgress(): number {
     if (this.state === 'attack' && this.attack) return this.t > this.attack.startup ? 1 : 0;
-    // throw: reaching out and pulling; the throwing frame only shows if it grabbed
-    if (this.state === 'throw') return this.throwHit ? 1 : 0;
+    // throw: reaching out (0); if it grabbed, the grip while holding (0.5) and the heave (1)
+    if (this.state === 'throw') return this.throwPhase === 'reach' ? 0 : this.throwPhase === 'hold' ? 0.5 : 1;
     if (this.state === 'special') {
       switch (this.specialKind) {
         case 'projectile':
@@ -373,6 +376,16 @@ export class Fighter {
 
   /** the current throw grabbed (otherwise, it whiffed and stays open for a while) */
   throwHit = false;
+  /** which way the current throw flings the opponent */
+  throwDir: 1 | -1 = 1;
+
+  /** Where the thrower is in the throw: reaching, holding the opponent up, heaving them, or done. */
+  get throwPhase(): 'reach' | 'hold' | 'heave' | 'done' {
+    if (!this.throwHit || this.t <= THROW.startup) return 'reach';
+    const t = this.t - THROW.startup;
+    if (t <= THROW.hold) return 'hold';
+    return t <= THROW.hold + THROW.heave ? 'heave' : 'done';
+  }
 
   startThrow(): void {
     this.throwHit = false;
@@ -519,8 +532,11 @@ export class Fighter {
           // holding back, throws backward; otherwise, forward
           const h = this.controls.held;
           const back = this.facing === 1 ? h.left && !h.right : h.right && !h.left;
-          this.throwHit = arena.tryThrow(this, opponent, (back ? -this.facing : this.facing) as 1 | -1);
+          this.throwDir = (back ? -this.facing : this.facing) as 1 | -1;
+          this.throwHit = arena.tryThrow(this, opponent, this.throwDir);
         }
+        // the heave starts: on a back throw, turns around to toss the body over toward the other side
+        if (this.throwHit && this.t === THROW.startup + THROW.hold + 1) this.facing = this.throwDir;
         if (this.t >= (this.throwHit ? THROW.frames : THROW.whiff)) this.setState('idle');
         break;
       case 'special':
