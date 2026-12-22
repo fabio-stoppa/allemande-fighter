@@ -27,7 +27,9 @@ With --pick PICKS.txt, the strip order doesn't matter: the file says, frame by f
 strip and figure it comes from (3.2 = strip 3, second figure) or old:N (frame N of the
 --fill sheet). Useful when the AI swapped the pose order or forgot the idle pose in a strip.
 The first strip must start with the idle pose: it sets the scale for all of them. A line
-"scale 11 1.25" enlarges only strip 11 (when the AI drew that strip smaller).
+"scale 11 1.25" enlarges only strip 11 (when the AI drew that strip smaller). A line
+"ref 2-17 20" scales those strips by their own idle pose (their first figure) instead of the first
+strip's: for strips that each came with the idle drawn next to the pose, at whatever size the AI chose.
 """
 import argparse
 from collections import deque
@@ -198,16 +200,22 @@ if args.pick:
         text = re.sub(r'#.*', '', fh.read())
     # "scale STRIP FACTOR": the strip came with the figure smaller (or larger) than the others
     extra = {int(s): float(f) for s, f in re.findall(r'^\s*scale\s+(\d+)\s+([\d.]+)', text, re.M)}
-    tokens = re.sub(r'^\s*scale\s.*$', '', text, flags=re.M).replace(',', ' ').split()
+    # "ref 2-17 20": these strips start with their own idle pose, which sets their scale
+    own = set()
+    for spec in re.findall(r'^\s*ref\s+(.*)$', text, re.M):
+        for part in spec.replace(',', ' ').split():
+            a, _, b = part.partition('-')
+            own.update(range(int(a), int(b or a) + 1))
+    tokens = re.sub(r'^\s*(scale|ref)\s.*$', '', text, flags=re.M).replace(',', ' ').split()
     pool, k = {}, None
     for n, path in enumerate(args.strips, 1):
-        figs = figures(path, args.poses + 1)
+        figs = figures(path, (2 if n in own else 1) if args.poses == 0 else args.poses + 1)
         if k is None:
             k = args.height / solid_height(figs[0][0])
-        ks = k * extra.get(n, 1.0)
+        ks = (args.height / solid_height(figs[0][0]) if n in own else k) * extra.get(n, 1.0)
         pool[n] = [(img.resize((max(1, round(img.width * ks)), max(1, round(img.height * ks))), Image.LANCZOS), cx * ks)
                    for img, cx in figs]
-        print(f'{path}: strip {n}, {len(figs)} figures')
+        print(f'{path}: strip {n}, {len(figs)} figures, scale {ks:.3f}')
     old = old_frames()[0] if args.fill else None
     for i, t in enumerate(tokens):
         if t.startswith('old:'):

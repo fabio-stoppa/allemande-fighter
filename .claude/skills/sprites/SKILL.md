@@ -17,6 +17,12 @@ description: Make or fix a teacher's sprite sheet (sheet.png), art.png, portrait
      `old:N` = frame N of `--fill OLD.png`). A `scale 11 1.25` line enlarges a strip drawn too small.
      Existing examples: `tools/picks/chamy.txt`, `tools/picks/tio-gui.txt`.
    - `--fill OLD_SHEET.png`: frames not covered yet come from the old sheet (gradual replacement).
+   - One image per frame (idle + that pose, file named `24._Light_punch_….png`): `tools/frames_to_picks.py`
+     reads the frame numbers from the names, links the strips in order and writes the picks file
+     (with `ref`: each strip is scaled by its own idle). Usage in its docstring.
+   - Full-size + SD (Chamy): build `sheet.png` with `--height 720` (keeps it under 8192 px wide) and make
+     `sheet-sd.png` exactly half of it (Pillow LANCZOS, `w//2, h//2`); `feet` is in sheet.png pixels (18 at 720).
+     The SD one loads on phones, 16-BIT, 480p, 720p and BAIXA; the test checks it's exactly half.
 3. **fighter.json**: paste the `sheet` block from the end of `tools/sprite-prompt.md` (8×8, fps 8, feet 10).
 4. `npm test` checks that the grid divides evenly and that the frame numbers exist.
 
