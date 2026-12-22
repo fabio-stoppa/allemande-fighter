@@ -73,10 +73,12 @@ interface ComboShow {
 }
 type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
 
-// Pause menu (START or Esc during the fight); the CPU row only in training
-const PAUSE_ITEMS = ['continue', 'moves', 'dummy', 'restart', 'options', 'title'] as const;
+// Pause menu (START or Esc during the fight); the CPU and HITBOX rows only in training
+const PAUSE_ITEMS = ['continue', 'moves', 'dummy', 'boxes', 'restart', 'options', 'title'] as const;
 type PauseItem = (typeof PAUSE_ITEMS)[number];
-const PAUSE_LABELS: Record<Exclude<PauseItem, 'dummy'>, string> = {
+/** rows only in training */
+const TRAINING_ITEMS: readonly PauseItem[] = ['dummy', 'boxes'];
+const PAUSE_LABELS: Record<Exclude<PauseItem, 'dummy' | 'boxes'>, string> = {
   continue: 'CONTINUAR',
   restart: 'RECOMEÇAR',
   moves: 'GOLPES',
@@ -96,6 +98,8 @@ const DUMMY_LABELS: Record<TrainingCpu, string> = {
   specials: 'ESPEC.',
   max: 'MAX',
 };
+/** the training HITBOX row's NÃO/SIM switch (as wide as the options' switches) */
+const BOXES_VALUE_W = 104;
 /** the last row (SAIR) sits apart, under a brighter line, like VOLTAR in the options */
 const pauseBox = (n: number, w = PAUSE_W) => {
   const h = 18 + n * PAUSE_PITCH;
@@ -106,9 +110,11 @@ const pauseRowY = (b: { y: number }, i: number, n: number) => b.y + 17 + i * PAU
  * Training (TREINO in the main menu): against a CPU that stands still pressing nothing, fights as
  * usual, or fires its specials in turn, normal or MAX, to watch their animations (pause → CPU). Both life bars refill
  * whenever the fighter is back on their feet, and the clock doesn't run. For trying moves and
- * checking the hit boxes (?hitboxes). The CPU setting is kept for the next training fights.
+ * checking the hit boxes (pause → HITBOX). Both settings are kept for the next training fights.
  */
 let trainingCpu: TrainingCpu = 'still';
+/** Training: the hit boxes drawn over the fight (pause → HITBOX). */
+let showBoxes = false;
 /** Move list (pause → GOLPES): the panel and the height of each row. */
 const MOVES_PANEL = { w: 380, h: 176 };
 const MOVES_ROW = 13;
@@ -141,8 +147,6 @@ const HUD_DROP = 6;
  * sprites' rim light: its strength and line width (game px).
  */
 const HUD_LIGHT_STEP = 16;
-/** Debug: open the game with ?hitboxes to see the hit boxes in the fight. */
-const SHOW_BOXES = new URLSearchParams(location.search).has('hitboxes');
 /** How far (game pixels) a shot in flight and a special's column or whirlwind light the fighters' edges. */
 const SHOT_LIGHT = 110;
 const SPECIAL_LIGHT = 90;
@@ -545,8 +549,12 @@ export class FightScene implements Scene {
     if (input.keyPressed('Escape') || input.anyPressed(...KICKS)) return this.setPaused(false);
     if (input.anyPressed('up')) this.movePause(-1);
     if (input.anyPressed('down')) this.movePause(1);
-    // ← → flip the TREINO switch, like the options' NÃO/SIM rows
     const side = input.anyPressed('left') ? false : input.anyPressed('right') ? true : null;
+    // ← → flip the HITBOX switch, like the options' NÃO/SIM rows
+    if (side !== null && this.pauseItems[this.pauseRow] === 'boxes' && showBoxes !== side) {
+      showBoxes = side;
+      blip();
+    }
     // ← → pick what the training CPU does
     if (side !== null && this.pauseItems[this.pauseRow] === 'dummy') {
       const i = TRAINING_CPU.indexOf(trainingCpu) + (side ? 1 : -1);
@@ -558,9 +566,9 @@ export class FightScene implements Scene {
     if (input.anyPressed(...PUNCHES, 'start')) this.choosePause(this.pauseItems[this.pauseRow]);
   }
 
-  /** The pause menu's rows: the CPU row only in training. */
+  /** The pause menu's rows: the CPU and HITBOX rows only in training. */
   private get pauseItems(): readonly PauseItem[] {
-    return this.training ? PAUSE_ITEMS : PAUSE_ITEMS.filter(i => i !== 'dummy');
+    return this.training ? PAUSE_ITEMS : PAUSE_ITEMS.filter(i => !TRAINING_ITEMS.includes(i));
   }
 
   private movePause(d: number): void {
@@ -578,6 +586,11 @@ export class FightScene implements Scene {
     if (item === 'continue') return this.setPaused(false);
     if (item === 'dummy') {
       trainingCpu = TRAINING_CPU[(TRAINING_CPU.indexOf(trainingCpu) + 1) % TRAINING_CPU.length];
+      confirmHit(0.3);
+      return;
+    }
+    if (item === 'boxes') {
+      showBoxes = !showBoxes;
       confirmHit(0.3);
       return;
     }
@@ -645,12 +658,15 @@ export class FightScene implements Scene {
         drawText(ctx, PAUSE_LABELS.title, W / 2, y, { size: 7, color, shadow: false });
         return;
       }
-      const label = item === 'dummy' ? 'CPU' : PAUSE_LABELS[item];
+      const label = item === 'dummy' ? 'CPU' : item === 'boxes' ? 'HITBOX' : PAUSE_LABELS[item];
       drawText(ctx, label, box.x + 24 + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
       const right = box.x + box.w - 22;
       if (item === 'dummy') {
         const labels = TRAINING_CPU.map(m => DUMMY_LABELS[m]);
         drawSegments(ctx, right - DUMMY_VALUE_W, DUMMY_VALUE_W, y, labels, TRAINING_CPU.indexOf(trainingCpu), selected);
+      }
+      if (item === 'boxes') {
+        drawSegments(ctx, right - BOXES_VALUE_W, BOXES_VALUE_W, y, ['NÃO', 'SIM'], showBoxes ? 1 : 0, selected);
       }
     });
   }
@@ -908,7 +924,7 @@ export class FightScene implements Scene {
     return { x: facing > 0 ? Math.min(reach, target.x) : Math.max(reach, target.x), y: this.floorY(a) - tip.up };
   }
 
-  /** Debug view (?hitboxes): where each fighter can be hit (cyan) and their attack while it's active (red). */
+  /** Training view (pause → HITBOX): where each fighter can be hit (cyan) and their attack while it's active (red). */
   private drawBoxes(ctx: CanvasRenderingContext2D): void {
     ctx.save();
     ctx.lineWidth = 1;
@@ -1104,7 +1120,7 @@ export class FightScene implements Scene {
 
     for (const p of m.projectiles) drawProjectile(ctx, p, this.loaded(p.owner), FLOOR - p.y);
     this.fx.draw(ctx);
-    if (SHOW_BOXES) this.drawBoxes(ctx);
+    if (this.training && showBoxes) this.drawBoxes(ctx);
     ctx.restore();
     ctx.restore();
 

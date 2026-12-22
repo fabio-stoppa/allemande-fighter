@@ -39,7 +39,7 @@ Needs only Pillow (`pip install pillow`). Run the scripts with `python3`, outsid
   where it can be hit is `BODY_PARTS` of that box (legs, torso, narrower head); attack boxes (`y`, `h`) are
   written for an 80 px body and scaled to it (`fitAttacksToBody`); `reach` and the attack's hittable limb
   (`LIMB_SHORTER`) come from fighter.json. Only the hit sparks use the drawing (the loaded fighter's `tips`).
-- Open the game with `?hitboxes` to see the boxes (cyan: can be hit, red: attack). When a fist or foot is drawn
+- In TREINO, pause → HITBOX: SIM shows the boxes (cyan: can be hit, red: attack). When a fist or foot is drawn
   outside its red box, redraw that frame to match; don't change the box to fit the art.
 - `feet` = image pixels between the soles and the cell bottom. 10 at `--height 400` sinks the soles about 3 game px
   into the floor so the fighter stands in their shadow.
