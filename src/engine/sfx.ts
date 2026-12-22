@@ -1,6 +1,6 @@
 // Sound effects. Everything plays the recordings in public/sfx/ (sfx.json); a kind without files
 // stays silent, except punch() and swing(), which synthesize an arcade hit and an air sweep then.
-// The menu blip, confirm and cancel are synthesized on purpose. Everything goes through a compressor
+// The menu blip, confirm and cancel, and the parry, are synthesized on purpose. Everything goes through a compressor
 // (the "bus"), so the hits sound strong without clipping.
 import { audioContext, mixOutput } from './audio.ts';
 import { onSettingsChange, sfxLevel } from './settings.ts';
@@ -313,6 +313,39 @@ export function swing(power = 0.5, vol = 0.16, delay = 0): void {
 /** Block (recorded). */
 export function guard(vol = 0.6): void {
   sample('block', vol);
+}
+
+/**
+ * Parry (synthesized): a bright glassy ring, a few detuned bells fading with echo, over a dry tick and
+ * a soft thud, so it reads as "caught" and not as a hit or a block.
+ */
+export function parryRing(vol = 0.5): void {
+  const ac = audioContext();
+  if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, 'highpass', 7000, 0.8, 0.025, vol * 0.5);
+  thump(ac, t, 320, 140, 0.09, vol * 0.4);
+  for (const [f, v, dur] of [
+    [1760, 1, 0.55],
+    [2637, 0.6, 0.45],
+    [3520, 0.35, 0.35],
+    [5274, 0.18, 0.25],
+  ] as const) {
+    const osc = ac.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(vary(f, 0.01), t);
+    // a slight wobble, like a struck glass
+    const lfo = ac.createOscillator();
+    const depth = ac.createGain();
+    lfo.frequency.value = 7;
+    depth.gain.value = f * 0.004;
+    lfo.connect(depth).connect(osc.frequency);
+    osc.connect(env(ac, t, vol * 0.35 * v, dur, 0.002, true));
+    osc.start(t);
+    lfo.start(t);
+    osc.stop(t + dur + 0.05);
+    lfo.stop(t + dur + 0.05);
+  }
 }
 
 /** Two attacks clashing, or a throw broken (recorded). */

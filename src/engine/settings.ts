@@ -1,5 +1,6 @@
 // Player options (OPÇÕES screen): TV filter, graphics and volumes. Saved in the browser.
 import { H } from '../core/config.ts';
+import { DEFAULT_SETUP, sanitizeSetup, type MatchSetup } from '../core/setup.ts';
 
 /**
  * Drawing resolution. 16bit draws at the game's own 480 x 270 and scales up in blocks, like a console;
@@ -65,13 +66,24 @@ export interface Settings {
   voice: number;
   /** FPS counter in the corner (F3, or R3 + Y on the gamepad) */
   fps: boolean;
+  /** the match options last picked after the stage (rounds, clock, life, meter, CPU) */
+  match: MatchSetup;
 }
 
 export const VOLUME_STEPS = 10;
 const KEY = 'options';
 
 function load(): Settings {
-  const s: Settings = { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false };
+  const s: Settings = {
+    crt: true,
+    resolution: '16bit',
+    quality: 'auto',
+    music: 8,
+    sfx: 8,
+    voice: 8,
+    fps: false,
+    match: { ...DEFAULT_SETUP, life: [...DEFAULT_SETUP.life] },
+  };
   try {
     // the old 'crt' key came from the C key, before the options screen existed
     if (localStorage.getItem('crt') === 'off') s.crt = false;
@@ -82,6 +94,7 @@ function load(): Settings {
     if (isResolution(saved.resolution)) s.resolution = saved.resolution;
     if (isQuality(saved.quality)) s.quality = saved.quality;
     if (typeof saved.fps === 'boolean') s.fps = saved.fps;
+    if (saved.match !== undefined) s.match = sanitizeSetup(saved.match);
     // before its own row, the announcer followed the effects volume
     if (saved.voice === undefined && typeof saved.sfx === 'number') saved.voice = saved.sfx;
     for (const k of ['music', 'sfx', 'voice'] as const) {

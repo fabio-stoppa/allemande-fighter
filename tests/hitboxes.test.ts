@@ -64,7 +64,7 @@ describe('the attacking limb can be hit', () => {
   it('a whiffed heavy kick gets punished on the leg, out of reach of the body', () => {
     const { match, a, b } = fightingMatch();
     // the kick falls short of B, and B's jab can't reach A's body, only the leg
-    const d = 70;
+    const d = 90;
     placeClose(match, d);
     assert.ok(d - a.def.width / 2 > b.def.attacks.lp.reach);
     assert.ok(d - b.def.width / 2 > a.def.attacks.hk.reach);

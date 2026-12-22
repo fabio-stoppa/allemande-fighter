@@ -1,5 +1,6 @@
 import type { Content, LoadedFighter, LoadedStage } from '../content/loader.ts';
 import type { Input } from '../engine/input.ts';
+import type { MatchSetup } from '../core/setup.ts';
 
 /** cpu: 1 player against the CPU; versus: 2 players; training: 1 player against a CPU that stands still or fires its specials */
 export type Mode = 'cpu' | 'versus' | 'training';
@@ -33,5 +34,6 @@ export interface Game {
    * with `training` (alone: nobody joins)
    */
   goSelect(o?: { newGame?: boolean; training?: boolean }): void;
-  goFight(fighters: [LoadedFighter, LoadedFighter], stage: LoadedStage): void;
+  /** setup: rounds and CPU level picked after the stage (DEFAULT_SETUP when left out) */
+  goFight(fighters: [LoadedFighter, LoadedFighter], stage: LoadedStage, setup?: MatchSetup): void;
 }

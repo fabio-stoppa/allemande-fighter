@@ -67,6 +67,16 @@ export const THROW = {
   ahead: 56,
   heave: 10,
 } as const;
+/**
+ * Parry (APARO): tap forward (→, or ↘ against low attacks) just before a hit lands. The tap opens
+ * `window` frames in which a parryable hit (normals, the plain shot and uppercut; not the spinning
+ * rush or any MAX) does nothing: no damage, no chip. A tap starts `lockout` frames in which another
+ * tap doesn't open a new window (mashing → doesn't work); a parry clears it, so hits in a row can
+ * all be parried. While tapping forward you aren't blocking: a wrong read takes the whole hit.
+ *   stagger extra frames the parried attacker stays stuck (recovery, or landing lag in the air)
+ *   hitstop the freeze on the parry
+ */
+export const PARRY = { window: 7, lockout: 22, stagger: 6, hitstop: 10 } as const;
 export const ROUND_TIME = 60; // seconds
 export const ROUNDS_TO_WIN = 2;
 export const MARGIN = 20; // minimum distance from the edges
@@ -239,26 +249,26 @@ export const DEFAULT_FIGHTER: FighterData = {
   // Heights (y, h) for a BASE_HEIGHT body: standing punches at the shoulders, but reaching down
   // far enough to still hit a crouching opponent; low kicks near the floor, high kicks at the chest.
   attacks: {
-    lp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 30, y: 50, h: 22, push: 1.8 },
-    mp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 36, y: 50, h: 22, push: 2.5 },
-    hp: { startup: 8, active: 4, recovery: 16, damage: 11, reach: 42, y: 48, h: 24, push: 3.5 },
-    lk: { startup: 4, active: 3, recovery: 8, damage: 5, reach: 34, y: 10, h: 16, push: 2 },
-    mk: { startup: 7, active: 4, recovery: 12, damage: 9, reach: 42, y: 22, h: 24, push: 3 },
-    hk: { startup: 11, active: 5, recovery: 19, damage: 14, reach: 50, y: 46, h: 26, push: 4.2 },
+    lp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 52, y: 50, h: 22, push: 1.8 },
+    mp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 58, y: 50, h: 22, push: 2.5 },
+    hp: { startup: 8, active: 4, recovery: 16, damage: 11, reach: 64, y: 48, h: 24, push: 3.5 },
+    lk: { startup: 4, active: 3, recovery: 8, damage: 5, reach: 54, y: 10, h: 16, push: 2 },
+    mk: { startup: 7, active: 4, recovery: 12, damage: 9, reach: 64, y: 22, h: 24, push: 3 },
+    hk: { startup: 11, active: 5, recovery: 19, damage: 14, reach: 72, y: 46, h: 26, push: 4.2 },
     // crouching: punches can be blocked standing or crouching; kicks only crouching (they're low)
-    clp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 30, y: 26, h: 14, push: 1.6 },
-    cmp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 36, y: 24, h: 16, push: 2.4 },
+    clp: { startup: 3, active: 2, recovery: 6, damage: 4, reach: 48, y: 26, h: 14, push: 1.6 },
+    cmp: { startup: 5, active: 3, recovery: 9, damage: 7, reach: 56, y: 24, h: 16, push: 2.4 },
     // the crouching heavy punch goes up: it's the "anti-air", hits whoever comes jumping
-    chp: { startup: 6, active: 5, recovery: 20, damage: 11, reach: 32, y: 28, h: 58, push: 3 },
-    clk: { startup: 3, active: 2, recovery: 7, damage: 4, reach: 36, y: 0, h: 12, push: 1.6, level: 'low' },
-    cmk: { startup: 6, active: 3, recovery: 12, damage: 8, reach: 46, y: 0, h: 14, push: 2.6, level: 'low' },
+    chp: { startup: 6, active: 5, recovery: 20, damage: 11, reach: 44, y: 28, h: 58, push: 3 },
+    clk: { startup: 3, active: 2, recovery: 7, damage: 4, reach: 52, y: 0, h: 12, push: 1.6, level: 'low' },
+    cmk: { startup: 6, active: 3, recovery: 12, damage: 8, reach: 62, y: 0, h: 14, push: 2.6, level: 'low' },
     // sweep: reaches far and knocks down, but whoever whiffs stays open for a long time
     chk: {
       startup: 9,
       active: 4,
       recovery: 24,
       damage: 10,
-      reach: 54,
+      reach: 72,
       y: 0,
       h: 12,
       push: 2,
@@ -268,12 +278,12 @@ export const DEFAULT_FIGHTER: FighterData = {
     // in the air: can only be blocked standing. The punches go out at the jumper's chest (the heavy
     // one angled a bit down), so they pass over a standing opponent at the top of a jump and land on
     // the way down; the kicks reach below the feet: they're the jump-ins.
-    jlp: { startup: 3, active: 8, recovery: 4, damage: 5, reach: 30, y: 34, h: 24, push: 1.8, level: 'overhead' },
-    jmp: { startup: 5, active: 6, recovery: 6, damage: 8, reach: 34, y: 30, h: 28, push: 2.4, level: 'overhead' },
-    jhp: { startup: 7, active: 5, recovery: 8, damage: 12, reach: 38, y: 22, h: 34, push: 3.2, level: 'overhead' },
-    jlk: { startup: 4, active: 10, recovery: 4, damage: 5, reach: 34, y: -24, h: 34, push: 1.8, level: 'overhead' },
-    jmk: { startup: 6, active: 6, recovery: 6, damage: 9, reach: 42, y: -28, h: 38, push: 2.6, level: 'overhead' },
-    jhk: { startup: 8, active: 5, recovery: 8, damage: 13, reach: 46, y: -30, h: 40, push: 3.4, level: 'overhead' },
+    jlp: { startup: 3, active: 8, recovery: 4, damage: 5, reach: 46, y: 34, h: 24, push: 1.8, level: 'overhead' },
+    jmp: { startup: 5, active: 6, recovery: 6, damage: 8, reach: 52, y: 30, h: 28, push: 2.4, level: 'overhead' },
+    jhp: { startup: 7, active: 5, recovery: 8, damage: 12, reach: 56, y: 22, h: 34, push: 3.2, level: 'overhead' },
+    jlk: { startup: 4, active: 10, recovery: 4, damage: 5, reach: 44, y: -24, h: 34, push: 1.8, level: 'overhead' },
+    jmk: { startup: 6, active: 6, recovery: 6, damage: 9, reach: 58, y: -28, h: 38, push: 2.6, level: 'overhead' },
+    jhk: { startup: 8, active: 5, recovery: 8, damage: 13, reach: 64, y: -30, h: 40, push: 3.4, level: 'overhead' },
   },
   special: {
     name: 'Especial',
@@ -293,7 +303,7 @@ export const DEFAULT_FIGHTER: FighterData = {
     rise: 8,
     forward: 1.2,
     damage: 14,
-    reach: 30,
+    reach: 46,
     recovery: 18,
     cooldown: 30,
     push: 3,
@@ -306,7 +316,7 @@ export const DEFAULT_FIGHTER: FighterData = {
     speed: 3.2,
     hits: 3,
     damage: 5,
-    reach: 34,
+    reach: 56,
     y: 30,
     h: 26,
     recovery: 14,
@@ -346,8 +356,9 @@ export const RUSH_LENGTH: Record<'lk' | 'mk' | 'hk', number> = { lk: 0.7, mk: 1,
  * spends it all on the MAX version (see trySpecials in fighter.ts). It carries over between rounds (as in Street Fighter).
  *   hit / block     meter per point of damage dealt: on a hit, on a blocked attack
  *   taken / guarded meter per point of damage taken or blocked (whoever is losing fills faster)
+ *   parry           meter per point of damage parried (the parried attacker gets none)
  */
-export const METER = { max: 100, hit: 0.9, block: 0.45, taken: 0.6, guarded: 0.35 } as const;
+export const METER = { max: 100, hit: 0.9, block: 0.45, taken: 0.6, guarded: 0.35, parry: 0.5 } as const;
 
 /**
  * Every MAX special hit lands as MAX_SPLIT hits, each with its share of the damage (the total
@@ -430,6 +441,7 @@ export function expandAttacks(raw: unknown): unknown {
     const legacy = attacks[old];
     delete attacks[old];
     if (!isPlain(legacy)) continue;
+    const ownReach = 'reach' in legacy || (isPlain(attacks[medium]) && 'reach' in attacks[medium]);
     const mid = withDefaults(
       { ...legacy, ...(isPlain(attacks[medium]) ? attacks[medium] : {}) },
       DEFAULT_FIGHTER.attacks[medium],
@@ -439,10 +451,13 @@ export function expandAttacks(raw: unknown): unknown {
       [light, -1],
       [heavy, 1],
     ];
-    // without its own box, each version keeps the default one (where that move's fist or foot is drawn)
+    // without its own box or reach, each version keeps the default one (the shared table of boxes)
     const ownBox = 'y' in legacy || 'h' in legacy;
     for (const [name, dir] of pairs) {
-      const box = ownBox ? {} : { y: DEFAULT_FIGHTER.attacks[name].y, h: DEFAULT_FIGHTER.attacks[name].h };
+      const box = {
+        ...(ownBox ? {} : { y: DEFAULT_FIGHTER.attacks[name].y, h: DEFAULT_FIGHTER.attacks[name].h }),
+        ...(ownReach ? {} : { reach: DEFAULT_FIGHTER.attacks[name].reach }),
+      };
       attacks[name] = { ...deriveAttack(mid, dir), ...box, ...(isPlain(attacks[name]) ? attacks[name] : {}) };
     }
   }
@@ -464,3 +479,45 @@ export function withDefaults<T>(data: unknown, defaults: T): T {
   }
   return out as T;
 }
+
+/**
+ * Cancels: a light or medium normal on the ground that connected (hit or blocked; not parried) turns
+ * into a special (or a MAX one) if its command comes before the attack ends. Presses and directions
+ * made during the hit's freeze count, and a press stays good for `buffer` frames.
+ */
+export const CANCEL = {
+  moves: ['lp', 'mp', 'lk', 'mk', 'clp', 'cmp', 'clk', 'cmk'] as readonly MoveName[],
+  buffer: 6,
+} as const;
+
+/**
+ * Combo damage: the moves of a combo (a multi-hit move counts once) after the first two do less
+ * and less: the 3rd 80%, the 4th 70%... never under `floor`.
+ */
+export const COMBO_SCALING = { full: 2, step: 0.1, floor: 0.4 } as const;
+
+/** Share of its damage the `n`th move of a combo does (0 = the first). */
+export function comboScale(n: number): number {
+  if (n < COMBO_SCALING.full) return 1;
+  return Math.max(COMBO_SCALING.floor, 1 - COMBO_SCALING.step * n);
+}
+
+/**
+ * Dash: tap → twice (or ← twice: the backdash) within `window` frames. A fixed burst of `frames`
+ * frames at `speed`; can't block or attack during it. The backdash is untouchable for its first
+ * `invuln` frames (to get out of pressure).
+ */
+export const DASH = {
+  window: 12,
+  forward: { frames: 16, speed: 4.2 },
+  back: { frames: 18, speed: 3.6, invuln: 6 },
+} as const;
+
+/** Throw break: holding light punch + light kick in the first frames after being grabbed (while held up). */
+export const THROW_TECH = THROW.hold;
+
+/**
+ * Punish counter: a hit on someone recovering (an attack or special that missed or was blocked, or
+ * landing) does `damage` times more and stuns `stun` frames longer. The screen says "PUNIÇÃO!".
+ */
+export const PUNISH = { damage: 1.2, stun: 6 } as const;

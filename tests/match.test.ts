@@ -99,7 +99,7 @@ describe('six buttons', () => {
   it('the heavy punch reaches further than the light one', () => {
     const reachOf = (name: 'lp' | 'hp') => {
       const { match, b } = fightingMatch();
-      placeClose(match, 52);
+      placeClose(match, 72);
       tap(match, 0, name);
       run(match, 40);
       return b.hp < 100;

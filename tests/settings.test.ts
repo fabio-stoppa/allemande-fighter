@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, vi } from 'vitest';
 import type * as SettingsModuleNS from '../src/engine/settings.ts';
+import { DEFAULT_SETUP } from '../src/core/setup.ts';
 
 type SettingsModule = typeof SettingsModuleNS;
 
@@ -35,7 +36,7 @@ describe('settings', () => {
     const s = await load(fakeStorage());
     assert.deepEqual(
       { ...s.settings },
-      { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false },
+      { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false, match: DEFAULT_SETUP },
     );
     assert.equal(s.musicLevel(), 0.8);
     assert.equal(s.sfxLevel(), 0.8 * s.SFX_MAX);
@@ -55,7 +56,16 @@ describe('settings', () => {
     const s = await load(fakeStorage({ options: saved }));
     assert.deepEqual(
       { ...s.settings },
-      { crt: false, resolution: '1440p', quality: 'low', music: s.VOLUME_STEPS, sfx: 3, voice: 0, fps: true },
+      {
+        crt: false,
+        resolution: '1440p',
+        quality: 'low',
+        music: s.VOLUME_STEPS,
+        sfx: 3,
+        voice: 0,
+        fps: true,
+        match: DEFAULT_SETUP,
+      },
     );
   });
 
@@ -78,8 +88,14 @@ describe('settings', () => {
     const s = await load(fakeStorage({ options: saved }));
     assert.deepEqual(
       { ...s.settings },
-      { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false },
+      { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false, match: DEFAULT_SETUP },
     );
+  });
+
+  it('brings back the match options picked last time, fixing the ones not among the choices', async () => {
+    const match = { rounds: 5, time: 0, life: [150, 33], meter: 'infinite', cpu: 'hard', control: 'nobody' };
+    const s = await load(fakeStorage({ options: JSON.stringify({ match }) }));
+    assert.deepEqual(s.settings.match, { ...match, life: [150, 100], control: 'p1-cpu' });
   });
 
   it('turns the old 16-BIT / HD choice into a resolution', async () => {

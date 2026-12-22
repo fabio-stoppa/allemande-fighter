@@ -7,8 +7,8 @@
   "colors": { "skin": "#e8b48a", "hair": "#3b2416", "shirt": "#2f9e44", "pants": "#333333" },
   "stats": { "hp": 100, "speed": 2, "jump": 7 },
   "attacks": {
-    "punch": { "startup": 4, "active": 3, "recovery": 8, "damage": 6, "reach": 34, "y": 50, "h": 16, "push": 2.5 },
-    "kick": { "startup": 7, "active": 4, "recovery": 12, "damage": 10, "reach": 42, "y": 20, "h": 18, "push": 3.5 }
+    "punch": { "startup": 4, "active": 3, "recovery": 8, "damage": 6, "y": 50, "h": 16, "push": 2.5 },
+    "kick": { "startup": 7, "active": 4, "recovery": 12, "damage": 10, "y": 20, "h": 18, "push": 3.5 }
   },
   "special": {
     "name": "Nome do Especial",
@@ -19,12 +19,12 @@
   "rising": {
     "name": "Nome do Gancho",
     "startup": 3, "invuln": 8, "rise": 8, "forward": 1.2,
-    "damage": 14, "reach": 30, "recovery": 18, "cooldown": 30, "color": "#ff8a3d"
+    "damage": 14, "recovery": 18, "cooldown": 30, "color": "#ff8a3d"
   },
   "rush": {
     "name": "Nome do Giro",
     "startup": 6, "duration": 36, "speed": 3.2, "hits": 3,
-    "damage": 5, "reach": 34, "recovery": 14, "cooldown": 45, "color": "#7dd3fc"
+    "damage": 5, "recovery": 14, "cooldown": 45, "color": "#7dd3fc"
   },
   "quotes": { "win": "Frase de vitória!" },
   "sounds": {

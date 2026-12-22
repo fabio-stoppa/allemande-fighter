@@ -67,7 +67,7 @@ describe('scaleFighter', () => {
 
   it('does not modify the original default values', () => {
     scaleFighter(fighterDefaults({ name: 'X' }), 2);
-    assert.equal(DEFAULT_FIGHTER.attacks.lp.reach, 30);
+    assert.equal(DEFAULT_FIGHTER.attacks.lp.reach, 52);
     assert.equal(DEFAULT_FIGHTER.special.size, 28);
   });
 });
@@ -103,5 +103,17 @@ describe('old "punch" and "kick" entries', () => {
     const f = fighterDefaults({ name: 'X', attacks: { kick: { y: 30, h: 10 } } });
     assert.equal(f.attacks.lk.y, 30);
     assert.equal(f.attacks.hk.h, 10);
+  });
+
+  it('without a reach, every version takes the table of reaches', () => {
+    const f = fighterDefaults({ name: 'X', attacks: { punch: { damage: 6 } } });
+    for (const m of ['lp', 'mp', 'hp'] as const) assert.equal(f.attacks[m].reach, DEFAULT_FIGHTER.attacks[m].reach);
+  });
+
+  it('with a reach (on the entry or on the medium move), the light and heavy ones are derived from it', () => {
+    const own = fighterDefaults({ name: 'X', attacks: { punch: { reach: 40 } } });
+    assert.ok(own.attacks.lp.reach < 40 && own.attacks.hp.reach > 40);
+    const medium = fighterDefaults({ name: 'X', attacks: { punch: {}, mp: { reach: 40 } } });
+    assert.ok(medium.attacks.lp.reach < 40 && medium.attacks.hp.reach > 40);
   });
 });

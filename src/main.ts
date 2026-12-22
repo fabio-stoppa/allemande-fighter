@@ -10,6 +10,7 @@ import { loadContent, type Content } from './content/loader.ts';
 import { initAudio, playMusic } from './engine/audio.ts';
 import { onMenuSound, setSamples } from './engine/sfx.ts';
 import { Crt } from './engine/crt.ts';
+import { activeRipples, drawRippleFallback } from './engine/ripple.ts';
 import { Input, type Shortcut } from './engine/input.ts';
 import { toggleFullscreen } from './engine/fullscreen.ts';
 import { loadFonts } from './engine/fonts.ts';
@@ -43,9 +44,19 @@ if (canvas !== screen) {
 // opaque: every screen paints the whole frame, and an opaque canvas is cheaper to show and to upload
 const ctx = canvas.getContext('2d', { alpha: false })!;
 
-/** The canvas the page shows: the WebGL one only while the filter is on. */
+/** A ripple (ripple.ts) is bending the frame: it goes through WebGL even with the filter off. */
+let bending = false;
+
+/** The canvas the page shows: the WebGL one only while the filter is on (or a ripple bends the frame). */
 function shown(): HTMLCanvasElement {
-  return crtFilter && settings.crt ? screen : canvas;
+  return crtFilter && (settings.crt || bending) ? screen : canvas;
+}
+
+/** Shows the canvas `shown()` names and hides the other one. */
+function showCanvas(): void {
+  if (canvas === screen) return;
+  screen.style.display = shown() === screen ? '' : 'none';
+  canvas.style.display = shown() === canvas ? '' : 'none';
 }
 
 /** new game frames shown per second (the game steps at 60) */
@@ -129,10 +140,7 @@ const LITE_SCREEN_MAX = 3;
 
 function resize(): void {
   view.lite = lowQuality(settings.quality, touch, slowWatch.slow);
-  if (canvas !== screen) {
-    screen.style.display = shown() === screen ? '' : 'none';
-    canvas.style.display = shown() === canvas ? '' : 'none';
-  }
+  showCanvas();
   const cssWidth = shown().getBoundingClientRect().width || W * 2;
   const real = Math.max(1, (cssWidth * (window.devicePixelRatio || 1)) / W);
   // below the screen's resolution, the WebGL filter (or, without it, the browser) scales the frame up
@@ -147,17 +155,29 @@ function resize(): void {
   // blocky for 16-bit and for exact multiples (1080p on a 4K screen: exactly 2×); smooth otherwise
   const stretch = real / view.scale;
   const blocky = settings.resolution === '16bit' || Math.abs(stretch - Math.round(stretch)) < 0.01;
-  shown().style.imageRendering = blocky ? 'pixelated' : '';
+  // both: a ripple can show the WebGL canvas for a moment with the filter off
+  for (const c of new Set([screen, canvas])) c.style.imageRendering = blocky ? 'pixelated' : '';
   redraw = true; // changing the canvas size wiped it
   crt = null;
 }
 
-/** Shows the drawn frame: through the WebGL filter or, without it, with simple scanlines on top. */
+/**
+ * Shows the drawn frame: through the WebGL filter or, without it, with simple scanlines on top.
+ * Live ripples bend it: in WebGL (switching to the WebGL canvas for their short life when the filter
+ * is off), or, without WebGL, with the cheap strip wobble.
+ */
 function present(now: number): void {
+  const live = activeRipples(now);
   if (crtFilter) {
-    if (settings.crt) crtFilter.render(canvas, now);
+    const bend = !settings.crt && live.length > 0;
+    if (bend !== bending) {
+      bending = bend;
+      showCanvas();
+    }
+    if (settings.crt || bending) crtFilter.render(canvas, now, live, settings.crt);
     return; // filter off: the 2D canvas is already on the page
   }
+  drawRippleFallback(ctx, live, view.scale);
   if (!settings.crt) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(crtOverlay(), 0, 0);
@@ -376,8 +396,8 @@ class App implements Game {
     });
   }
 
-  goFight(fighters: Parameters<Game['goFight']>[0], stage: Parameters<Game['goFight']>[1]): void {
-    this.go(() => new FightScene(this, fighters, stage));
+  goFight(...[fighters, stage, setup]: Parameters<Game['goFight']>): void {
+    this.go(() => new FightScene(this, fighters, stage, setup));
   }
 
   /** Is the gamepad in a menu (A confirms, B goes back) or fighting (six buttons)? */

@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { CpuControls, SpecialSpammer } from '../src/core/ai.ts';
 import { Controls } from '../src/core/controls.ts';
-import { INTRO_FRAMES, Match } from '../src/core/match.ts';
-import { fighter, fightingMatch } from './helpers.ts';
+import { INTRO_FRAMES, Match, type MatchEvent } from '../src/core/match.ts';
+import type { ButtonState } from '../src/core/types.ts';
+import { fighter, fightingMatch, types } from './helpers.ts';
+
+/** A die roll that blocks but doesn't parry at level 1 (block chance 0.7, parry 0.25). */
+const BLOCK_ROLL = 0.3;
 
 /** Predictable "random" generator, so the tests always give the same result. */
 function seeded(seed = 1): () => number {
@@ -63,10 +67,12 @@ describe('CPU', () => {
 });
 
 describe('CPU reactions', () => {
-  /** A CPU whose dice always roll 0 (it always takes the reaction). */
-  function alwaysMatch() {
+  /**
+   * A CPU whose dice always roll `roll`: 0 takes every reaction (parries first); BLOCK_ROLL blocks.
+   */
+  function alwaysMatch(roll = 0) {
     const human = new Controls();
-    const cpu = new CpuControls({ level: 1, random: () => 0 });
+    const cpu = new CpuControls({ level: 1, random: () => roll });
     const match = new Match([fighter(), fighter()], [human, cpu]);
     for (let i = 0; i < INTRO_FRAMES; i++) match.step();
     const [p, c] = match.fighters;
@@ -78,7 +84,7 @@ describe('CPU reactions', () => {
   }
 
   it('blocks standing against a nearby attack', () => {
-    const { match, cpu, p, c, human } = alwaysMatch();
+    const { match, cpu, p, c, human } = alwaysMatch(BLOCK_ROLL);
     human.set({ mp: true });
     match.step();
     assert.equal(p.state, 'attack');
@@ -88,13 +94,56 @@ describe('CPU reactions', () => {
   });
 
   it('blocks low against a low attack', () => {
-    const { match, cpu, p, c, human } = alwaysMatch();
+    const { match, cpu, p, c, human } = alwaysMatch(BLOCK_ROLL);
     human.set({ down: true, lk: true });
     match.step();
     assert.equal(p.attack?.level, 'low');
     cpu.think(c, p, match);
     assert.equal(cpu.plan, 'lowBlock');
     assert.deepEqual(cpu.held, { right: true, down: true });
+  });
+
+  it('parries: lets go of the stick, then taps forward just before the attack lands', () => {
+    const { match, cpu, p, c, human } = alwaysMatch();
+    human.set({ hk: true });
+    match.step();
+    cpu.think(c, p, match);
+    assert.deepEqual(cpu.held, {}, 'waits with the stick released');
+    const events: MatchEvent[] = [];
+    for (let i = 0; i < 20 && p.state === 'attack'; i++) {
+      human.set({});
+      cpu.think(c, p, match);
+      events.push(...match.step());
+    }
+    assert.ok(types(events).includes('parry'));
+    assert.equal(c.hp, 100);
+  });
+
+  it('parries a low attack with ↘', () => {
+    const { match, cpu, p, c, human } = alwaysMatch();
+    human.set({ down: true, mk: true });
+    match.step();
+    const held: ButtonState[] = [];
+    for (let i = 0; i < 20 && p.state === 'attack'; i++) {
+      human.set({ down: true });
+      cpu.think(c, p, match);
+      held.push(cpu.held);
+      match.step();
+    }
+    assert.ok(
+      held.some(h => h.left && h.down),
+      'tapped ↘ (forward is ← for the CPU on the right)',
+    );
+    assert.equal(c.hp, 100);
+  });
+
+  it('never parries while holding a charge', () => {
+    const { match, cpu, p, c, human } = alwaysMatch();
+    cpu.plan = 'charge';
+    human.set({ mp: true });
+    match.step();
+    cpu.think(c, p, match);
+    assert.equal(cpu.plan, 'block');
   });
 
   it('anti-airs an incoming jump', () => {

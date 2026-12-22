@@ -87,6 +87,19 @@ export class MotionBuffer {
     return true;
   }
 
+  /**
+   * A fresh second tap of → (6) or ← (4), with only neutral (5) since the first one, all within
+   * `within` frames (the dash). The neutral gap keeps ↓ ↘ → ↓ ↘ → from dashing.
+   */
+  doubleTap(dir: 4 | 6, within: number): boolean {
+    const c = this.codes;
+    const last = c.length - 1;
+    if (last < 2 || c[last] !== dir || c[last - 1] !== 5) return false;
+    let i = last - 1;
+    while (i >= 0 && c[i] === 5) i--;
+    return i >= 0 && c[i] === dir && last - i <= within;
+  }
+
   /** ↓ ↘ → ↓ ↘ → (the ↘ can be skipped). */
   doubleQuarterCircleForward(): boolean {
     return this.sequence([[2, 3], [6], [2, 3], [6]], DOUBLE_WINDOW);

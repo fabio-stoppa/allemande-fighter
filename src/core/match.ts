@@ -6,16 +6,19 @@ import {
   MARGIN,
   MAX,
   METER,
+  PARRY,
+  PUNISH,
   ROUND_TIME,
   ROUNDS_TO_WIN,
   THROW,
   W,
+  comboScale,
   hitSplit,
   splitDamage,
 } from './config.ts';
 import type { Controls } from './controls.ts';
 import { Fighter, type Arena } from './fighter.ts';
-import { type AttackData, type FighterData, type HitLevel, type SpecialData } from './types.ts';
+import { type AttackData, type Box, type FighterData, type HitLevel, type SpecialData } from './types.ts';
 
 export type Phase = 'intro' | 'fight' | 'ko' | 'end';
 
@@ -29,6 +32,10 @@ export type MatchEvent =
   | { type: 'meterFull'; fighter: Fighter }
   | { type: 'hit'; target: Fighter; x: number; y: number; damage: number }
   | { type: 'block'; target: Fighter; x: number; y: number }
+  /** the target parried the hit (tapped forward on time): nothing went through */
+  | { type: 'parry'; target: Fighter; x: number; y: number }
+  /** the target got hit while recovering (see Fighter.recovering): extra damage and stun */
+  | { type: 'punish'; target: Fighter; x: number; y: number }
   | { type: 'throw'; fighter: Fighter; target: Fighter }
   | { type: 'tech'; x: number; y: number }
   | { type: 'ko'; target: Fighter }
@@ -75,6 +82,18 @@ export interface HitInfo {
   knockdown?: boolean;
   /** who hit (fills their meter) */
   by?: Fighter;
+  /** a forward tap on time parries it (normals, the plain shot and uppercut) */
+  parryable?: boolean;
+  /** a shot: parrying it doesn't stagger its owner (far away) */
+  shot?: boolean;
+  /** the move this hit belongs to (the attack's data, the shot): a multi-hit move counts once in a combo */
+  source?: object;
+}
+
+/** Where a shot hits: its core (the drawing has tips and a trail around it). */
+export function shotBox(p: Projectile): Box {
+  const r = p.special.size * 0.3;
+  return { x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r };
 }
 
 /** States in which you can't be thrown. */
@@ -99,10 +118,17 @@ export class Match implements Arena {
   time = 0;
   /** short pause when an attack hits, for impact */
   hitstop = 0;
+  /** frames a forward tap keeps the parry window open (training can widen it) */
+  parryWindow: number = PARRY.window;
   roundWinner: Fighter | null = null;
   matchWinner: Fighter | null = null;
   roundEndReason: 'ko' | 'time' = 'ko';
   events: MatchEvent[] = [];
+  /** the combo each side is taking: the last move that hit them and how many moves so far */
+  private combos: [{ source?: object; moves: number }, { source?: object; moves: number }] = [
+    { moves: 0 },
+    { moves: 0 },
+  ];
   /** each one's position in the previous frame (to know who is moving away) */
   private lastX: [number, number] = [0, 0];
   /** who threw each side (while that side is in the air) */
@@ -146,6 +172,8 @@ export class Match implements Arena {
     if (!(this.holdPhase && this.phase === 'ko')) this.phaseT++;
     if (this.hitstop > 0) {
       this.hitstop--;
+      // the freeze doesn't eat inputs: a cancel typed during it still counts
+      for (const f of this.fighters) f.readInput();
       return this.events;
     }
 
@@ -188,7 +216,7 @@ export class Match implements Arena {
       attacker.x,
       target.x - attacker.facing * (target.def.width / 2),
       y,
-      { ...attack, by: attacker },
+      { ...attack, by: attacker, parryable: attacker.parryableHit, source: attack },
     );
   }
 
@@ -200,14 +228,8 @@ export class Match implements Arena {
     const reach = (attacker.def.width + target.def.width) / 2 + THROW.range;
     if (Math.abs(target.x - attacker.x) > reach) return false;
     if (target.state === 'throw' && !target.throwHit && target.t <= THROW.startup) {
-      // both threw: they break free and get pushed away from each other
-      for (const f of [attacker, target]) {
-        f.setState('block');
-        f.stun = 12;
-        f.vx = (f.x < (attacker === f ? target.x : attacker.x) ? -1 : 1) * THROW.tech;
-      }
-      this.hitstop = 4;
-      this.emit({ type: 'tech', x: (attacker.x + target.x) / 2, y: attacker.def.height * 0.6 });
+      // both threw: they break free
+      this.breakThrow(attacker, target);
       return false;
     }
     if (target.airborne || UNTHROWABLE.includes(target.state)) return false;
@@ -224,6 +246,25 @@ export class Match implements Arena {
     this.hitstop = GRAB_STOP;
     this.emit({ type: 'throw', fighter: attacker, target });
     return true;
+  }
+
+  throwTeched(target: Fighter): void {
+    const attacker = this.thrower[target.side] ?? this.fighters[1 - target.side];
+    this.thrower[target.side] = null;
+    target.throwPath = null;
+    target.y = 0;
+    this.breakThrow(attacker, target);
+  }
+
+  /** A broken throw: both let go and get pushed away from each other. */
+  private breakThrow(a: Fighter, b: Fighter): void {
+    for (const f of [a, b]) {
+      f.setState('block');
+      f.stun = 12;
+      f.vx = (f.x < (a === f ? b.x : a.x) ? -1 : 1) * THROW.tech;
+    }
+    this.hitstop = 4;
+    this.emit({ type: 'tech', x: (a.x + b.x) / 2, y: a.def.height * 0.6 });
   }
 
   throwLanded(target: Fighter, dir: 1 | -1): void {
@@ -279,6 +320,16 @@ export class Match implements Arena {
     info: HitInfo = {},
   ): void {
     const dir = fromX < target.x ? 1 : -1;
+    // caught recovering: a punish counter (decided before the hit changes the target's state)
+    const punish = target.recovering;
+    if (info.parryable && target.isParrying(fromX, info.level)) {
+      this.fill(target, damage * METER.parry);
+      target.parried();
+      if (info.by && !info.shot) info.by.staggered(PARRY.stagger);
+      this.hitstop = PARRY.hitstop;
+      this.emit({ type: 'parry', target, x, y });
+      return;
+    }
     const blocked = target.isBlocking(fromX, info.level);
     if (info.by) this.fill(info.by, damage * (blocked ? METER.block : METER.hit));
     this.fill(target, damage * (blocked ? METER.guarded : METER.taken));
@@ -294,9 +345,18 @@ export class Match implements Arena {
       return;
     }
 
+    // in a combo, each move after the first two does less (see comboScale); a punish counter, more
+    const combo = this.combos[target.side];
+    if (target.state !== 'hit') combo.moves = 0;
+    if (combo.moves === 0 || combo.source !== info.source) {
+      combo.source = info.source;
+      combo.moves++;
+    }
+    damage = Math.max(1, Math.round(damage * comboScale(combo.moves - 1) * (punish ? PUNISH.damage : 1)));
     target.hp = Math.max(0, target.hp - damage);
     target.flash = 8;
     this.hitstop = HITSTOP;
+    if (punish) this.emit({ type: 'punish', target, x, y });
     this.emit({ type: 'hit', target, x, y, damage });
     if (target.hp === 0) {
       this.knockOut(target, dir);
@@ -305,7 +365,7 @@ export class Match implements Arena {
       target.knockDown(dir * Math.max(1.5, push * 0.8), target.airborne ? 3 : 2.5);
     } else {
       target.setState('hit');
-      target.stun = 16 + damage;
+      target.stun = 16 + damage + (punish ? PUNISH.stun : 0);
       target.vx = dir * push;
     }
   }
@@ -387,14 +447,15 @@ export class Match implements Arena {
       else p.x += p.vx;
       p.t++;
       const target = this.fighters.find(f => f !== p.owner)!;
-      const r = p.special.size * 0.3; // the drawing has tips and a trail: the hit area is the core
-      const box = { x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r };
+      const box = shotBox(p);
       if (!p.dead && p.wait === 0 && target.state !== 'ko' && !target.invulnerable && target.hurtBy(box)) {
         p.hits--;
         p.dead = p.hits <= 0;
         if (!p.dead) p.wait = MAX.projectile.rehit;
         // the MAX one doesn't fill its owner's meter; its last hit knocks down
-        const info: HitInfo = p.max ? { knockdown: p.dead } : { by: p.owner };
+        const info: HitInfo = p.max
+          ? { knockdown: p.dead, source: p }
+          : { by: p.owner, parryable: true, shot: true, source: p };
         this.applyHit(target, p.special.damage, p.max && !p.dead ? 1 : 2.5, p.x - p.vx * 10, p.x, p.y, info);
         this.emit({ type: 'shotLanded', owner: p.owner, x: p.x, y: p.y, max: p.max });
       }

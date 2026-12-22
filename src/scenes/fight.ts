@@ -2,8 +2,21 @@ import { CpuControls, SpecialSpammer, TRAINING_CPU, type TrainingCpu } from '../
 import { KICKS, PUNCHES, type Pose } from '../core/types.ts';
 import { FLOOR, FPS, H, MAX, METER, THROW, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
-import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/match.ts';
+import { INTRO_FRAMES, Match, WIN_POSE_FRAME, shotBox, type MatchEvent } from '../core/match.ts';
 import { moveList } from '../core/movelist.ts';
+import {
+  CPU_LEVELS,
+  DEFAULT_SETUP,
+  cpuLevel,
+  cpuSides,
+  refillMeter,
+  roundTime,
+  roundsToWin,
+  startMeter,
+  withLife,
+  type CpuLevel,
+  type MatchSetup,
+} from '../core/setup.ts';
 import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
 import { pauseMusic, playMusic, playSfx, stopMusic } from '../engine/audio.ts';
 import { announce, roundCall, silenceAnnouncer, type Call } from '../engine/announcer.ts';
@@ -19,9 +32,11 @@ import {
   fightHit,
   guard,
   knockout,
+  parryRing,
   punch,
   swing,
 } from '../engine/sfx.ts';
+import { spawnRipple } from '../engine/ripple.ts';
 import { hasSpinFrames, sheetFrame } from '../core/animation.ts';
 import {
   drawFighterShadow,
@@ -75,11 +90,11 @@ interface ComboShow {
 type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
 
 // Pause menu (START or Esc during the fight); the CPU and HITBOX rows only in training
-const PAUSE_ITEMS = ['continue', 'moves', 'dummy', 'boxes', 'restart', 'options', 'title'] as const;
+const PAUSE_ITEMS = ['continue', 'moves', 'dummy', 'level', 'boxes', 'restart', 'options', 'title'] as const;
 type PauseItem = (typeof PAUSE_ITEMS)[number];
 /** rows only in training */
-const TRAINING_ITEMS: readonly PauseItem[] = ['dummy', 'boxes'];
-const PAUSE_LABELS: Record<Exclude<PauseItem, 'dummy' | 'boxes'>, string> = {
+const TRAINING_ITEMS: readonly PauseItem[] = ['dummy', 'level', 'boxes'];
+const PAUSE_LABELS: Record<Exclude<PauseItem, 'dummy' | 'level' | 'boxes'>, string> = {
   continue: 'CONTINUAR',
   restart: 'RECOMEÇAR',
   moves: 'GOLPES',
@@ -110,6 +125,8 @@ const pauseRowY = (b: { y: number }, i: number, n: number) => b.y + 17 + i * PAU
  * checking the hit boxes (pause → HITBOX). Both settings are kept for the next training fights.
  */
 let trainingCpu: TrainingCpu = 'still';
+/** Training: how well the CPU fights when set to NORMAL (pause → NÍVEL), kept like the rest. */
+let trainingLevel: CpuLevel = 'normal';
 /** Training: the hit boxes drawn over the fight (pause → HITBOX). */
 let showBoxes = false;
 /** Move list (pause → GOLPES): the panel and the height of each row. */
@@ -174,12 +191,18 @@ const METER_POP = 36;
 const METER_POP_SHAKE = 3;
 const METER_POP_GLOW = 14;
 const COMBO_LIFE = 70;
+/** frames the "PUNIÇÃO!" plate stays (a hit on someone recovering), under the combo counter */
+const PUNISH_LIFE = 60;
+const PUNISH_Y = 100;
 /** combo count from which "COMBO MONSTRO!" shows up; the announcer shouts at every multiple of it */
 const MONSTER_COMBO = 5;
 /** announcer recordings for the monster combo (public/announcer/announcer.json) */
 const MONSTER_SHOUTS = ['eita', 'oloko'];
 const HIT_COLORS = ['#facc15', '#f97316', '#fff7d6'];
 const BLOCK_COLORS = ['#38bdf8', '#e0f2fe'];
+const PARRY_COLORS = ['#ffffff', '#a5f3fc', '#e0f2fe'];
+/** Frames the parrying fighter glows (halo and a brighter body). */
+const PARRY_GLOW = 14;
 // warm dust, leaning toward the wood color: blends into the floor instead of looking like a glitch
 const DUST_COLORS = ['#d8b48a', '#b88c64', '#ecd2b0'];
 /** Color steps of the light read for dust, so nearby puffs share their cached sprites. */
@@ -265,7 +288,10 @@ export class FightScene implements Scene {
   private readonly stage: LoadedStage;
   private readonly defs: [LoadedFighter, LoadedFighter];
   private readonly match: Match;
-  private readonly cpu: CpuControls | null;
+  /** the CPU driving each side, or null where a player is */
+  private readonly cpus: [CpuControls | null, CpuControls | null];
+  /** the teachers as picked (RECOMEÇAR starts from these: the life and colors are applied again) */
+  private readonly picked: [LoadedFighter, LoadedFighter];
   /** training mode (TREINO in the main menu) */
   private readonly training: boolean;
   /** the training CPU firing its specials (null: it stands still or fights as usual); remade when the setting changes */
@@ -285,6 +311,8 @@ export class FightScene implements Scene {
     { hits: 0, life: 0, shake: 0 },
     { hits: 0, life: 0, shake: 0 },
   ];
+  /** frames left of each side's "PUNIÇÃO!" plate (that side landed a punish counter) */
+  private punishShow: [number, number] = [0, 0];
   /** full-screen white flash (LUTEM!, K.O.) */
   private flash = 0;
   /** consecutive hits per side (without the other recovering) */
@@ -292,6 +320,8 @@ export class FightScene implements Scene {
   private shake = 0;
   /** shake of each side's life bar and portrait when that fighter gets hit */
   private hudShake: [number, number] = [0, 0];
+  /** frames each side keeps glowing after a parry */
+  private parryGlow: [number, number] = [0, 0];
   /** frames left of each side's "meter full" shake and glow (METER_POP down to 0) */
   private meterPop: [number, number] = [0, 0];
   /** stage darkened when a special comes out (1 = start, fades to 0) */
@@ -354,17 +384,34 @@ export class FightScene implements Scene {
   /** the frozen, blurred fight, made once on pause (the fight doesn't advance) */
   private frozen: HTMLCanvasElement | null = null;
 
-  constructor(game: Game, defs: [LoadedFighter, LoadedFighter], stage: LoadedStage) {
+  /** rounds and CPU level picked after the stage (RECOMEÇAR keeps them) */
+  private readonly setup: MatchSetup;
+
+  constructor(game: Game, defs: [LoadedFighter, LoadedFighter], stage: LoadedStage, setup = DEFAULT_SETUP) {
     this.game = game;
-    // mirror match: player 2 in the second color (sprites, portrait and the MAX cut-in art)
-    this.defs = defs[0].id === defs[1].id ? [defs[0], altColors(defs[1])] : defs;
-    this.stage = stage;
-    this.cpu = game.mode === 'versus' ? null : new CpuControls();
     this.training = game.mode === 'training';
-    const [p1, p2] = game.input.players;
-    this.match = new Match(this.defs, [p1, this.cpu ?? p2], { width: stage.width, screen: W });
+    // training has its own rules (no clock, life refilled): the match options don't apply
+    this.setup = this.training ? DEFAULT_SETUP : setup;
+    this.picked = defs;
+    // mirror match: player 2 in the second color (sprites, portrait and the MAX cut-in art)
+    const colored: [LoadedFighter, LoadedFighter] = defs[0].id === defs[1].id ? [defs[0], altColors(defs[1])] : defs;
+    // each side's life (VIDA), as a share of the teacher's own
+    this.defs = [withLife(colored[0], this.setup.life[0]), withLife(colored[1], this.setup.life[1])];
+    this.stage = stage;
+    const level = cpuLevel(this.setup.cpu);
+    const sides = cpuSides(game.mode, this.setup.control);
+    this.cpus = [sides[0] ? new CpuControls({ level }) : null, sides[1] ? new CpuControls({ level }) : null];
+    const players = game.input.players;
+    const controls = ([0, 1] as const).map(i => this.cpus[i] ?? players[this.playerOf(i) ?? 0]);
+    this.match = new Match(this.defs, [controls[0], controls[1]], {
+      width: stage.width,
+      screen: W,
+      roundsToWin: roundsToWin(this.setup.rounds),
+      roundTime: roundTime(this.setup.time),
+    });
+    for (const f of this.match.fighters) f.meter = startMeter(this.setup.meter);
     this.camX = this.cameraTarget();
-    this.shownHp = [defs[0].stats.hp, defs[1].stats.hp];
+    this.shownHp = [this.defs[0].stats.hp, this.defs[1].stats.hp];
     playMusic(stage.musicAudio);
   }
 
@@ -373,10 +420,19 @@ export class FightScene implements Scene {
     return this.paused || this.match.phase === 'end';
   }
 
+  /**
+   * The player (0 = 1P, 1 = 2P) on this side, or null for the CPU. Alone, player 1 is whichever side
+   * isn't the CPU's (CPU × 1P puts them on the right).
+   */
+  private playerOf(side: 0 | 1): number | null {
+    if (this.cpus[side]) return null;
+    return this.game.mode === 'versus' ? side : 0;
+  }
+
   /** Rumbles the gamepad of whoever is on this side (the CPU has no gamepad). */
   private rumble(side: 0 | 1, strength: number, ms: number): void {
-    if (side === 1 && this.cpu) return;
-    this.game.input.rumble(side, strength, ms);
+    const player = this.playerOf(side);
+    if (player !== null) this.game.input.rumble(player, strength, ms);
   }
 
   private loaded(f: Fighter): LoadedFighter {
@@ -449,11 +505,13 @@ export class FightScene implements Scene {
       if (f.state !== 'hit' && f.state !== 'knockdown') this.combo[1 - i] = 0;
     });
     this.hudShake = this.hudShake.map(v => (v > 0.3 ? v * 0.85 : 0)) as [number, number];
+    this.parryGlow = this.parryGlow.map(v => Math.max(0, v - 1)) as [number, number];
     this.meterPop = this.meterPop.map(v => Math.max(0, v - 1)) as [number, number];
     for (const c of this.comboShow) {
       if (c.life > 0) c.life--;
       c.shake = c.shake > 0.3 ? c.shake * 0.85 : 0;
     }
+    for (const i of [0, 1] as const) if (this.punishShow[i] > 0) this.punishShow[i]--;
 
     if (m.phase === 'end' && m.phaseT > 40 && this.game.input.anyInput()) {
       stopMusic();
@@ -482,17 +540,21 @@ export class FightScene implements Scene {
   /** One fight frame: fighters, particles, shakes and flashes. */
   private tick(): void {
     const m = this.match;
-    if (this.cpu && this.training) {
+    const dummy = this.cpus[1];
+    if (dummy && this.training) {
       if (this.spammerMode !== trainingCpu) {
         this.spammerMode = trainingCpu;
         const spams = trainingCpu === 'specials' || trainingCpu === 'max';
         this.spammer = spams ? new SpecialSpammer(trainingCpu === 'max') : null;
       }
-      if (trainingCpu === 'normal') this.cpu.think(m.fighters[1], m.fighters[0], m);
-      else this.cpu.set(this.spammer ? this.spammer.buttons(m.fighters[1], m) : {});
+      dummy.level = cpuLevel(trainingLevel);
+      if (trainingCpu === 'normal') dummy.think(m.fighters[1], m.fighters[0], m);
+      else dummy.set(this.spammer ? this.spammer.buttons(m.fighters[1], m) : {});
       this.keepTraining();
-    } else if (this.cpu) this.cpu.think(m.fighters[1], m.fighters[0], m);
+    } else this.cpus.forEach((cpu, i) => cpu?.think(m.fighters[i], m.fighters[1 - i], m));
     for (const e of m.step()) this.onEvent(e);
+    // ESPECIAL INFINITO: the meter fills back up after every frame
+    refillMeter(m.fighters, this.setup.meter);
     this.fighterEffects();
     this.projectileWakes();
 
@@ -560,6 +622,14 @@ export class FightScene implements Scene {
         blip();
       }
     }
+    // ← → the training CPU's level
+    if (side !== null && this.pauseItems[this.pauseRow] === 'level') {
+      const i = CPU_LEVELS.findIndex(c => c.id === trainingLevel) + (side ? 1 : -1);
+      if (i >= 0 && i < CPU_LEVELS.length) {
+        trainingLevel = CPU_LEVELS[i].id;
+        blip();
+      }
+    }
     if (input.anyPressed(...PUNCHES, 'start')) this.choosePause(this.pauseItems[this.pauseRow]);
   }
 
@@ -586,6 +656,11 @@ export class FightScene implements Scene {
       confirmHit(0.3);
       return;
     }
+    if (item === 'level') {
+      trainingLevel = CPU_LEVELS[(CPU_LEVELS.findIndex(c => c.id === trainingLevel) + 1) % CPU_LEVELS.length].id;
+      confirmHit(0.3);
+      return;
+    }
     if (item === 'boxes') {
       showBoxes = !showBoxes;
       confirmHit(0.3);
@@ -605,7 +680,7 @@ export class FightScene implements Scene {
     this.leaving = true;
     stopMusic();
     silenceAnnouncer();
-    if (item === 'restart') this.game.goFight(this.defs, this.stage);
+    if (item === 'restart') this.game.goFight(this.picked, this.stage, this.setup);
     else this.game.goTitle();
   }
 
@@ -655,13 +730,19 @@ export class FightScene implements Scene {
         drawText(ctx, PAUSE_LABELS.title, W / 2, y, { size: 7, color, shadow: false });
         return;
       }
-      const label = item === 'dummy' ? 'CPU' : item === 'boxes' ? 'HITBOX' : PAUSE_LABELS[item];
+      const label =
+        item === 'dummy' ? 'CPU' : item === 'level' ? 'NÍVEL' : item === 'boxes' ? 'HITBOX' : PAUSE_LABELS[item];
       drawText(ctx, label, box.x + 24 + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
       const right = box.x + box.w - 22;
       if (item === 'dummy') {
         const i = TRAINING_CPU.indexOf(trainingCpu);
         const last = i === TRAINING_CPU.length - 1;
         drawPicker(ctx, right - PAUSE_VALUE_W, PAUSE_VALUE_W, y, DUMMY_LABELS[trainingCpu], i === 0, last, selected);
+      }
+      if (item === 'level') {
+        const i = CPU_LEVELS.findIndex(c => c.id === trainingLevel);
+        const last = i === CPU_LEVELS.length - 1;
+        drawPicker(ctx, right - PAUSE_VALUE_W, PAUSE_VALUE_W, y, CPU_LEVELS[i].label, i === 0, last, selected);
       }
       if (item === 'boxes') {
         drawSegments(ctx, right - PAUSE_VALUE_W, PAUSE_VALUE_W, y, ['NÃO', 'SIM'], showBoxes ? 1 : 0, selected);
@@ -707,6 +788,15 @@ export class FightScene implements Scene {
     y += 16;
     drawText(ctx, 'Agarrão', left, y, { size: 7, font: 'body', color: '#f4f4f5', align: 'left', shadow: false });
     drawRichText(ctx, 'de perto: {P} + {K} fracos', right, y, {
+      size: 7,
+      color: '#d4d4d8',
+      align: 'right',
+      shadow: false,
+    });
+    // the parry: same for everyone
+    y += MOVES_ROW;
+    drawText(ctx, 'Aparar', left, y, { size: 7, font: 'body', color: '#f4f4f5', align: 'left', shadow: false });
+    drawRichText(ctx, 'toque → na hora do golpe (↘ contra baixo)', right, y, {
       size: 7,
       color: '#d4d4d8',
       align: 'right',
@@ -829,6 +919,21 @@ export class FightScene implements Scene {
           this.kick = dir;
           break;
         }
+      case 'parry': {
+        // caught on time: a glassy ring, a white flash and a liquid shockwave bending the screen
+        this.hudShake[e.target.side] = Math.max(this.hudShake[e.target.side], 2);
+        this.parryGlow[e.target.side] = PARRY_GLOW;
+        parryRing();
+        this.rumble(e.target.side, 0.35, 90);
+        const { x, y } = this.hitPoint(e.target, e.x, e.y);
+        const dir = this.awayFromAttacker(e.target);
+        this.fx.flare(x, y, '#ffffff', 40, 9);
+        this.fx.flare(x, y, '#67e8f9', 26, 12);
+        this.fx.sparks(x, y, PARRY_COLORS, 10, 2.4, -dir as -1 | 1);
+        // the ripple works in screen pixels: past the camera's pan and rise
+        spawnRipple(x - Math.round(this.camX), y + Math.round(this.camY));
+        break;
+      }
       case 'throw': {
         // grab: impact on the grabbed fighter's chest, no text (the hit comes with the slam)
         punch(0.25, 0.5);
@@ -838,8 +943,14 @@ export class FightScene implements Scene {
         this.fx.sparks(e.target.x, y, HIT_COLORS, 12, 2.6);
         break;
       }
+      case 'punish': {
+        // caught recovering: the attacker's corner says so, with a short flash
+        this.punishShow[1 - e.target.side] = PUNISH_LIFE;
+        this.flash = Math.max(this.flash, 0.2);
+        break;
+      }
       case 'tech':
-        // both grabbed at the same time and broke free
+        // the throw broke (both grabbed at once, or the grabbed one held light punch + light kick)
         clang();
         this.fx.flare(e.x, FLOOR - e.y, '#e0f2fe', 34);
         this.fx.guardSpark(e.x, FLOOR - e.y, 80);
@@ -929,14 +1040,23 @@ export class FightScene implements Scene {
     const box = (b: { x1: number; x2: number; y1: number; y2: number }) =>
       ctx.strokeRect(b.x1, FLOOR - b.y2, b.x2 - b.x1, b.y2 - b.y1);
     for (const f of this.match.fighters) {
+      // cyan: the body (can be hit); purple: the attack's arm or leg while it's out (can be hit too)
       ctx.strokeStyle = '#22d3ee';
-      for (const b of f.hurtboxes()) box(b);
-      const a = f.state === 'attack' ? f.attack : null;
-      if (a && f.t > a.startup && f.t <= a.startup + a.active) {
+      for (const b of f.bodyBoxes()) box(b);
+      const limb = f.limbBox();
+      if (limb) {
+        ctx.strokeStyle = '#c084fc';
+        box(limb);
+      }
+      // red: what hits now (attacks, the uppercut and the spin, the throw's reach)
+      const hit = f.activeHitbox;
+      if (hit) {
         ctx.strokeStyle = '#ef4444';
-        box(f.hitbox(a));
+        box(hit);
       }
     }
+    ctx.strokeStyle = '#ef4444';
+    for (const p of this.match.projectiles) if (!p.dead) box(shotBox(p));
     ctx.restore();
   }
 
@@ -994,6 +1114,12 @@ export class FightScene implements Scene {
         }
       }
       if (f.state === 'getup' && was.state !== 'getup') this.dust(f.x, 6, 0, 0.7);
+      // a dash kicks dust and a streak back from where it pushes off
+      if (f.state === 'dash' && was.state !== 'dash') {
+        const behind = (-f.facing * f.dashDir) as -1 | 1;
+        this.dust(f.x, 6, behind, 0.9);
+        this.cloud('dash', f.x, 40, behind, 16);
+      }
       // the spin kicks up dust behind; the sweep, where the foot scrapes the floor
       if (f.rushing && this.t % 4 === 0) this.dust(f.x - f.facing * 10, 2, -f.facing as -1 | 1, 0.9);
       if (f.state === 'attack' && f.attackName === 'chk' && f.attack && f.t === f.attack.startup + 1) {
@@ -1123,6 +1249,7 @@ export class FightScene implements Scene {
     ctx.restore();
 
     this.drawCombos(ctx);
+    this.drawPunish(ctx);
     if (this.invert > 0 && !this.paused) {
       // impact frame: one full-screen 'difference' fill inverts everything
       ctx.save();
@@ -1339,6 +1466,15 @@ export class FightScene implements Scene {
   }
 
   /** Where in the animation the fighter is (the same for the sprite and the shadow). */
+  /**
+   * Just parried and still standing or crouching free: drawn in the guard pose (only the drawing; the
+   * fighter can already act, and any attack, jump or special shows at once).
+   */
+  private parryGuard(f: Fighter): boolean {
+    const free = f.state === 'idle' || f.state === 'walk' || f.state === 'crouch';
+    return this.parryGlow[f.side] > 0 && free && !f.airborne;
+  }
+
   private poseTiming(f: Fighter): { t: number; progress: number } {
     // the same timing the hit boxes are picked with, so what's drawn is what gets hit
     return f.animTime;
@@ -1376,9 +1512,16 @@ export class FightScene implements Scene {
     const jitter = this.match.hitstop > 0 && f.flash > 0 ? (this.t % 2 ? 2 : -2) : 0;
     // the uppercut leaves the trail behind the body; the rush ring wraps around it (far half behind)
     if (fx) drawSpecialFx(ctx, fx, f.x, this.floorY(f), f.facing, 'back');
-    drawFighterSprite(ctx, this.loaded(f), f.pose, f.x + jitter, this.floorY(f), this.shownFacing(f), {
-      ...this.poseTiming(f),
+    const guarding = this.parryGuard(f);
+    const pose = guarding ? (f.crouching ? 'crouchBlock' : 'block') : f.pose;
+    drawFighterSprite(ctx, this.loaded(f), pose, f.x + jitter, this.floorY(f), this.shownFacing(f), {
+      // the parry's guard plays from its start
+      ...(guarding ? { t: PARRY_GLOW - this.parryGlow[f.side], progress: 1 } : this.poseTiming(f)),
       flash: f.flash > 0 && f.flash % 4 < 2,
+      // just parried: a cool halo and a brighter body, fading
+      ...(this.parryGlow[f.side] > 0
+        ? { halo: '#a5f3fc', brightness: 1 + 0.5 * (this.parryGlow[f.side] / PARRY_GLOW) }
+        : {}),
       // the glow behind the body: gathering a shot, and through a MAX special's freeze
       // (the uppercut and spin have their own effects)
       glow:
@@ -1532,7 +1675,8 @@ export class FightScene implements Scene {
 
       // name on a tab below the bar, with the player tag
       const name = def.name.toUpperCase();
-      const tag = !left && this.cpu ? (this.training ? 'TREINO' : 'CPU') : `${i + 1}P`;
+      const player = this.playerOf(i as 0 | 1);
+      const tag = player === null ? (this.training ? 'TREINO' : 'CPU') : `${player + 1}P`;
       const tagW = textWidth(ctx, tag, 5) + 8;
       const nameW = textWidth(ctx, name, 7) + 14;
       const tabW = tagW + nameW;
@@ -1614,7 +1758,8 @@ export class FightScene implements Scene {
     ctx.font = `18px ${SLAB}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const text = String(secs).padStart(2, '0');
+    // no clock (TEMPO ∞): the shield shows the sign instead of the seconds
+    const text = secs === Infinity ? '∞' : String(secs).padStart(2, '0');
     ctx.fillStyle = PALETTE.wine;
     ctx.fillText(text, cx + 1.2, 19.5 + 1.6);
     ctx.fillStyle = low ? PALETTE.gold : PALETTE.cream;
@@ -1871,6 +2016,29 @@ export class FightScene implements Scene {
   }
 
   /** Combo counter that slides in from the attacker's side. */
+  /** "PUNIÇÃO!" on a slanted plate in the corner of whoever landed the punish counter, under the combo counter. */
+  private drawPunish(ctx: CanvasRenderingContext2D): void {
+    this.punishShow.forEach((life, i) => {
+      if (life <= 0) return;
+      const left = i === 0;
+      const age = PUNISH_LIFE - life;
+      const slide = 1 - (1 - Math.min(1, age / 6)) ** 3;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, life / 12);
+      ctx.translate((1 - slide) * 50 * (left ? -1 : 1), 0);
+      const bw = 86;
+      const bx = left ? -10 : W - bw + 10;
+      drawSlant(ctx, bx, PUNISH_Y - 8, bw, 16, { skew: left ? 6 : -6, fill: '#b91c1c' });
+      ctx.fillStyle = SIDE_COLORS[i];
+      ctx.fillRect(left ? 0 : W - 3, PUNISH_Y - 8, 3, 16);
+      const pop = age < 4 ? 1 + (4 - age) * 0.1 : 1;
+      ctx.translate(left ? 10 : W - 10, PUNISH_Y);
+      ctx.scale(pop, pop);
+      drawText(ctx, 'PUNIÇÃO!', 0, 0, { size: 8, color: '#fff7ed', outline: '#111', align: left ? 'left' : 'right' });
+      ctx.restore();
+    });
+  }
+
   private drawCombos(ctx: CanvasRenderingContext2D): void {
     this.comboShow.forEach((c, i) => {
       if (c.life <= 0) return;

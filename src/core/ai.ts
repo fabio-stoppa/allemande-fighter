@@ -1,18 +1,25 @@
-// Simple CPU: walks, attacks when close, sometimes blocks (crouching against low attacks),
-// knocks jumpers down with the crouching heavy punch, sweeps, throws and fires specials from afar.
-import { METER } from './config.ts';
+// The CPU: walks, attacks when close, blocks (crouching against low attacks) or parries, knocks
+// jumpers down, sweeps, throws and fires specials from afar. The sharper play grows with the level
+// (see `skill`): punishing openings (with specials too), linking hits into combos, hitting landings,
+// reading the opponent's habits, keeping its distance to poke, and mixing up after a blocked attack.
+import { GRAVITY, MAX, METER, PARRY, THROW_TECH } from './config.ts';
 import { Controls } from './controls.ts';
 import { CHARGE } from './motion.ts';
 import type { Fighter } from './fighter.ts';
 import type { Match } from './match.ts';
-import type { AttackName, ButtonState, SpecialKind } from './types.ts';
+import { ATTACKS, type AttackName, type ButtonState, type SpecialKind } from './types.ts';
 
 type Plan =
   | 'idle'
   | 'approach'
+  | 'dash'
+  | 'backdash'
   | 'retreat'
+  | 'space'
   | 'block'
   | 'lowBlock'
+  | 'parry'
+  | 'lowParry'
   | 'jump'
   | 'special'
   | 'rising'
@@ -45,7 +52,140 @@ const TAPS: readonly Plan[] = [
   'maxRush',
   'jump',
   'throw',
+  'parry',
+  'lowParry',
 ];
+
+/** Ground attacks the CPU hits openings with (normals; the specials are added when it may use them). */
+const NORMALS = ['lp', 'mp', 'hp', 'lk', 'mk', 'hk', 'clp', 'cmp', 'chp', 'clk', 'cmk', 'chk'] as const;
+type Normal = (typeof NORMALS)[number];
+/** What the CPU can hit an opening with. */
+export type Punisher = Normal | 'rising' | 'rush' | 'maxRising' | 'maxRush';
+/** frames between deciding and the button counting: the hit has to land before the opening closes */
+const PUNISH_DELAY = 2;
+/** px of room before the CPU trusts an attack to fall short (it doesn't back off from it) */
+const WHIFF_MARGIN = 6;
+/** px beyond an attack's reach (from the attacker's middle to this one's front) where it still feels threatened */
+const THREAT_MARGIN = 10;
+/** never feels threatened by an attack only from closer than this (px between middles) */
+const THREAT_MIN = 75;
+/** follow-up hits a combo can have after the first one (stops endless light-punch chains) */
+const MAX_LINKS = 2;
+/** px the spacing CPU keeps beyond the opponent's longest reach */
+const SPACING = 8;
+/** how fast a habit's share follows the opponent's latest actions (0..1) */
+const HABIT_RATE = 0.2;
+/** actions seen before the habits count in full (a single jump isn't a habit yet) */
+const HABIT_TRUST = 6;
+/** frames a dash's input takes: → · → (the plan's countdown picks the frame) */
+const DASH_INPUT = 4;
+/** The CPU taps forward this many frames before the attack's first active frame (inside the parry window). */
+const PARRY_LEAD = 3;
+
+/**
+ * How much of the sharp play a level gets (punishes, combos, reads, spacing, mix-ups, habits, faster
+ * reactions): none on FÁCIL (0), a little on NORMAL (0.5 → 1/8), all of it on DIFÍCIL (1).
+ */
+export const skill = (level: number): number => Math.max(0, Math.min(1, level)) ** 3;
+
+/** How often the CPU punishes an opening (a recovering or landing opponent). */
+export const punishChance = (level: number): number => 0.9 * skill(level);
+
+/**
+ * Frames from now in which `f` can neither block nor act: the recovery of a ground attack or special
+ * that is over (missed or blocked), landing lag (after a jump or a missed uppercut), or hit stun (a
+ * combo can go on). 0: no opening.
+ */
+export function opening(f: Fighter): number {
+  if (f.state === 'hit') return f.stun;
+  if (!f.airborne && f.landLag > 0) return f.landLag;
+  if (f.airborne) return 0;
+  const a = f.attack;
+  if (f.state === 'attack' && a && f.t > a.startup + a.active) return a.startup + a.active + a.recovery - f.t;
+  if (f.state === 'special') {
+    if (f.specialKind === 'projectile') {
+      const sp = f.def.special;
+      return f.t > sp.startup ? sp.startup + sp.recovery - f.t : 0;
+    }
+    if (f.specialKind === 'rush') {
+      const r = f.def.rush;
+      const end = r.startup + f.rushDuration;
+      return f.t >= end ? end + r.recovery - f.t : 0;
+    }
+  }
+  return 0;
+}
+
+/** Frames until an airborne fighter lands (0 on the ground). */
+export function framesToLand(f: Fighter): number {
+  let { y, vy } = f;
+  let n = 0;
+  while (y > 0 && n < 120) {
+    vy -= GRAVITY;
+    y += vy;
+    n++;
+  }
+  return n;
+}
+
+interface Option {
+  move: Punisher;
+  startup: number;
+  reach: number;
+  damage: number;
+}
+
+/** The ground attacks `me` has ready, with when they hit, how far and how hard. */
+function options(me: Fighter, specials: boolean): Option[] {
+  const list: Option[] = NORMALS.map(move => {
+    const a = me.def.attacks[move];
+    return { move, startup: a.startup, reach: a.reach, damage: a.damage };
+  });
+  if (!specials) return list;
+  const charge = me.def.inputs === 'charge';
+  const { rising, rush } = me.def;
+  const upReady = !charge || me.motion.downCharged;
+  const spinReady = !charge || me.motion.backCharged;
+  // the spin travels: it reaches a few frames' run further than its spin
+  const spinReach = rush.reach + rush.speed * 4;
+  const spinDamage = rush.damage * rush.hits;
+  if (upReady && me.cooldowns.rising === 0)
+    list.push({ move: 'rising', startup: rising.startup, reach: rising.reach, damage: rising.damage });
+  if (spinReady && me.cooldowns.rush === 0)
+    list.push({ move: 'rush', startup: rush.startup, reach: spinReach, damage: spinDamage });
+  if (me.meterFull) {
+    const up = rising.damage * MAX.rising.damage;
+    if (upReady) list.push({ move: 'maxRising', startup: rising.startup, reach: rising.reach, damage: up });
+    const spin = spinDamage * MAX.rush.hits * MAX.rush.damage;
+    if (spinReady) list.push({ move: 'maxRush', startup: rush.startup, reach: spinReach, damage: spin });
+  }
+  return list;
+}
+
+/**
+ * The strongest ground attack of `me` that hits `opponent` within `frames` frames from now, or null
+ * (none is fast enough, or none reaches). `specials`: the uppercut and spin count too (and their MAX
+ * versions with the meter full).
+ */
+export function punishWith(me: Fighter, opponent: Fighter, frames: number, specials = false): Punisher | null {
+  const dist = Math.abs(opponent.x - me.x);
+  let best: Option | null = null;
+  for (const o of options(me, specials)) {
+    const fits = o.startup + PUNISH_DELAY < frames && o.reach + opponent.def.width / 2 > dist;
+    if (fits && (!best || o.damage > best.damage)) best = o;
+  }
+  return best?.move ?? null;
+}
+
+/** The opponent's recent habits: the share of their latest actions that were each kind (0..1). */
+export interface Habits {
+  jump: number;
+  shot: number;
+  throw: number;
+  low: number;
+  attack: number;
+}
+type Habit = keyof Habits;
 
 export interface CpuOptions {
   /** 0 = easy, 1 = hard */
@@ -59,13 +199,56 @@ export class CpuControls extends Controls {
   private planT = 0;
   private reacted = false;
   private antiAired = false;
-  private readonly level: number;
+  /** decided to parry the attack coming: taps forward when it's about to land */
+  private parryPending = false;
+  /** 0 = easy, 1 = hard; can change mid-fight (training's pause → NÍVEL) */
+  level: number;
   private readonly random: () => number;
+  /** the opponent's current opening: not rolled yet, going for it, or let go (one roll each) */
+  private punish: 'unrolled' | 'go' | 'skip' = 'unrolled';
+  /** the opponent's state and frame when last seen (a new state, or a restarted one, is a new opening) */
+  private seenState = '';
+  private seenT = 0;
+  /** hits linked onto the opponent since they were last free */
+  private links = 0;
+  /** going for a hit timed on the opponent's landing (rolled once per jump) */
+  private landing: 'unrolled' | 'go' | 'skip' = 'unrolled';
+  /** grabbed: whether it breaks this throw (rolled once per grab) */
+  private tech: 'unrolled' | 'go' | 'skip' = 'unrolled';
+  /** our light or medium attack connected: whether it cancels into a special (rolled once per attack) */
+  private cancel: 'unrolled' | 'go' | 'skip' = 'unrolled';
+  /** the opponent blocked our attack: once out of block stun, a low attack or a throw */
+  private mixup: 'none' | 'pending' | 'done' = 'none';
+  /** was in block stun last frame (see escape) */
+  private blockedLast = false;
+  /** something is coming (an attack nearby, a shot): holding back now would block it */
+  private threatened = false;
+  /** what the opponent tends to do (see Habits) */
+  private readonly shares: Habits = { jump: 0, shot: 0, throw: 0, low: 0, attack: 0 };
+  /** the opponent's actions counted so far */
+  private seen = 0;
 
   constructor(options: CpuOptions = {}) {
     super();
     this.level = options.level ?? 0.5;
     this.random = options.random ?? Math.random;
+  }
+
+  private get skill(): number {
+    return skill(this.level);
+  }
+
+  /** What the opponent tends to do, trusted more the more has been seen (0..1 each). */
+  get habits(): Habits {
+    const trust = Math.min(1, this.seen / HABIT_TRUST);
+    const s = this.shares;
+    return {
+      jump: s.jump * trust,
+      shot: s.shot * trust,
+      throw: s.throw * trust,
+      low: s.low * trust,
+      attack: s.attack * trust,
+    };
   }
 
   /** Decides this frame's buttons. Call before match.step(). */
@@ -74,46 +257,246 @@ export class CpuControls extends Controls {
       this.set({});
       return;
     }
+    // grabbed: holds light punch + light kick to break free (or doesn't), nothing else
+    if (me.state === 'thrown') {
+      if (this.tech === 'unrolled') this.tech = this.random() < 0.3 * this.level + 0.6 * this.skill ? 'go' : 'skip';
+      this.set(this.tech === 'go' && me.t <= THROW_TECH ? { lp: true, lk: true } : {});
+      return;
+    }
+    this.tech = 'unrolled';
+    // our light or medium attack connected: cancels it into a special (on a hit, the combo goes on)
+    if (!me.cancelable) this.cancel = 'unrolled';
+    else {
+      if (this.cancel === 'unrolled') {
+        const hit = opponent.state === 'hit';
+        this.cancel = this.random() < this.skill * (hit ? 0.9 : 0.3) + (hit ? 0.1 * this.level : 0) ? 'go' : 'skip';
+      }
+      if (this.cancel === 'go') {
+        this.cancel = 'skip';
+        const dist = Math.abs(opponent.x - me.x);
+        const move = punishWith(me, opponent, Infinity, true);
+        // up close the strongest special that reaches; otherwise the shot
+        this.set(
+          this.buttonsFor(
+            me,
+            opponent,
+            move === 'rising' || move === 'rush' || move?.startsWith('max') ? move : dist > 40 ? 'special' : null,
+          ),
+        );
+        return;
+      }
+    }
+    const restarted = opponent.state !== this.seenState || opponent.t < this.seenT;
+    if (restarted) this.watch(opponent);
+    this.seenState = opponent.state;
+    this.seenT = opponent.t;
 
     const dist = Math.abs(opponent.x - me.x);
-    const threatened =
-      (opponent.state === 'attack' && dist < 75) ||
-      match.projectiles.some(
-        p => p.owner === opponent && Math.abs(p.x - me.x) < 90 && Math.sign(p.vx) === Math.sign(me.x - p.x),
-      );
+    this.defend(me, opponent, match, dist);
+    this.hitOpenings(me, opponent, restarted);
+    this.hitLanding(me, opponent);
+    this.antiAir(me, opponent, dist);
+    this.mixUp(me, opponent, dist);
+    this.poke(me, opponent, dist);
+    this.escape(me, opponent, dist);
+
+    if (--this.planT <= 0) this.choosePlan(me, opponent, dist);
+    this.set(this.holdCharge(me, opponent, this.buttonsFor(me, opponent)));
+
+    // attack buttons are "taps": they count for one frame and then the CPU waits (less on the harder levels)
+    if (TAPS.includes(this.plan)) {
+      const pause = 14 - Math.round(this.level * 8 + this.skill * 4) + Math.floor(this.random() * 10);
+      // after a parry tap it waits the window out (an attack now would drop the parry)
+      const parried = this.plan === 'parry' || this.plan === 'lowParry';
+      this.setPlan('idle', parried ? Math.max(pause, PARRY.window) : pause);
+    }
+  }
+
+  /** Counts what the opponent just started doing, for their habits. */
+  private watch(opponent: Fighter): void {
+    let habit: Habit | null = null;
+    if (opponent.state === 'jump') habit = 'jump';
+    else if (opponent.state === 'throw') habit = 'throw';
+    else if (opponent.state === 'special' && opponent.specialKind === 'projectile') habit = 'shot';
+    else if (opponent.state === 'attack' && !opponent.airborne)
+      habit = opponent.attack?.level === 'low' ? 'low' : 'attack';
+    if (!habit) return;
+    for (const k of Object.keys(this.shares) as Habit[]) this.shares[k] *= 1 - HABIT_RATE;
+    this.shares[habit] += HABIT_RATE;
+    this.seen++;
+  }
+
+  /** Blocks, parries or (reading a whiff) stands its ground against what's coming. */
+  private defend(me: Fighter, opponent: Fighter, match: Match, dist: number): void {
+    const shot = match.projectiles.find(
+      p => p.owner === opponent && Math.sign(p.vx) === Math.sign(me.x - p.x) && Math.abs(p.x - me.x) < 150,
+    );
+    const shotClose = !!shot && Math.abs(shot.x - me.x) < 90;
+    // a long arm or leg is a threat from further out
+    const reach = opponent.attack ? opponent.attack.reach + me.def.width / 2 + THREAT_MARGIN : 0;
+    const threatened = (opponent.state === 'attack' && dist < Math.max(THREAT_MIN, reach)) || shotClose;
+    this.threatened = threatened;
+    const attacking = opponent.state === 'attack' && !!opponent.attack;
 
     if (threatened && !this.reacted) {
       this.reacted = true;
+      const h = this.habits;
       // low attacks are blocked crouching; the rest (including high ones) standing
-      const low = opponent.state === 'attack' && opponent.attack?.level === 'low';
-      if (this.random() < 0.3 + this.level * 0.4) this.setPlan(low ? 'lowBlock' : 'block', 22);
+      const low = attacking && opponent.attack?.level === 'low';
+      // now and then reads the attack and parries it instead (never while holding a charge); more
+      // often against someone who keeps attacking up close
+      const canParry = attacking && me.canAct && !me.airborne && this.plan !== 'charge';
+      // a ground attack that falls short: holding back would only walk away, so it stays put, close
+      // enough to punish the recovery
+      const short = attacking && !opponent.airborne && opponent.attack!.reach + me.def.width / 2 + WHIFF_MARGIN < dist;
+      // someone who keeps firing shots: jumps over this one, coming in
+      const jumpShot = shotClose && me.canAct && !me.airborne && dist > 110;
+      if (short && me.canAct && this.random() < punishChance(this.level)) this.setPlan('idle', 6);
+      else if (jumpShot && this.random() < this.skill * (0.2 + h.shot)) this.setPlan('jump', 2);
+      else if (canParry && this.random() < 0.05 + this.level * 0.2 + this.skill * h.attack * 0.3) {
+        // lets go of the stick while waiting, so the tap is a fresh press
+        this.parryPending = true;
+        this.setPlan('idle', 40);
+      } else if (this.random() < 0.3 + this.level * 0.4 + this.skill * (0.15 + (low ? h.low * 0.2 : 0)))
+        this.setPlan(low ? 'lowBlock' : 'block', 22);
     }
     if (!threatened) this.reacted = false;
+    if (!attacking) this.parryPending = false;
+    if (this.parryPending && opponent.attack!.startup - opponent.t <= PARRY_LEAD) {
+      this.parryPending = false;
+      // 2 frames: the countdown in think takes one this same frame
+      this.setPlan(opponent.attack!.level === 'low' ? 'lowParry' : 'parry', 2);
+    }
+  }
 
-    // coming in with a jump: crouching heavy punch (anti-air)
+  /**
+   * The opponent can't block for a while (see `opening`): hits them with the strongest attack that
+   * lands in time, walking in while none reaches yet. In hit stun that's a combo (a few links at most).
+   */
+  private hitOpenings(me: Fighter, opponent: Fighter, restarted: boolean): void {
+    const open = opening(opponent);
+    const stunned = opponent.state === 'hit';
+    if (!stunned) this.links = 0;
+    if (open <= 0) {
+      this.punish = 'unrolled';
+      return;
+    }
+    if (restarted) this.punish = 'unrolled';
+    if (!me.canAct || me.airborne) return;
+    if (this.punish === 'unrolled') {
+      const chance = stunned ? (this.links < MAX_LINKS ? 0.85 * this.skill : 0) : punishChance(this.level);
+      this.punish = this.random() < chance ? 'go' : 'skip';
+    }
+    if (this.punish !== 'go') return;
+    this.parryPending = false;
+    // the specials (and the meter) too, more surely the harder it plays
+    const move = punishWith(me, opponent, open, this.random() < this.skill);
+    if (move) {
+      this.punish = 'skip';
+      if (stunned) this.links++;
+    }
+    // 2 frames: the countdown in think takes one this same frame; a combo doesn't chase
+    if (move || !stunned) this.setPlan(move ?? 'approach', 2);
+  }
+
+  /** The opponent is coming down nearby: an attack timed to hit as they land (one roll per jump). */
+  private hitLanding(me: Fighter, opponent: Fighter): void {
+    if (!opponent.airborne) {
+      this.landing = 'unrolled';
+      return;
+    }
+    if (opponent.vy > 0 || !me.canAct || me.airborne || this.landing === 'skip') return;
+    if (this.landing === 'unrolled') this.landing = this.random() < this.skill * 0.8 ? 'go' : 'skip';
+    if (this.landing !== 'go') return;
+    const land = framesToLand(opponent);
+    const a = me.def.attacks.cmk;
+    const where = Math.abs(opponent.x + opponent.vx * land - me.x);
+    // a crouching medium kick, pressed so its first active frame meets the landing
+    if (where < a.reach + opponent.def.width / 2 && land <= a.startup + PUNISH_DELAY) {
+      this.landing = 'skip';
+      this.setPlan('cmk', 2);
+    }
+  }
+
+  /** Coming in with a jump: crouching heavy punch or the uppercut (more often against a jumper). */
+  private antiAir(me: Fighter, opponent: Fighter, dist: number): void {
     const incoming = opponent.airborne && opponent.vy < 0 && dist < 70 && me.canAct && !me.airborne;
-    if (incoming && !this.antiAired) {
-      this.antiAired = true;
-      // sometimes the rising uppercut (if not on cooldown), otherwise the crouching heavy punch
-      // 2 frames: the countdown below takes one this same frame, and the tap must still go out
-      // with the meter full, sometimes the MAX uppercut (invincible all the way up)
-      // a charge teacher only has the uppercut if down was held long enough
-      const upReady = me.def.inputs !== 'charge' || me.motion.downCharged;
-      if (this.random() < this.level * 0.7) {
-        if (upReady && me.meterFull && this.random() < 0.5) this.setPlan('maxRising', 2);
-        else this.setPlan(upReady && me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 2);
-      }
-    }
     if (!opponent.airborne) this.antiAired = false;
-
-    if (--this.planT <= 0) this.choosePlan(me, dist);
-    this.set(this.buttonsFor(me, opponent));
-
-    // attack buttons are "taps": they count for one frame and then the CPU waits
-    if (TAPS.includes(this.plan)) {
-      const pause = 14 - Math.round(this.level * 8) + Math.floor(this.random() * 10);
-      this.setPlan('idle', pause);
+    if (!incoming || this.antiAired) return;
+    this.antiAired = true;
+    // 2 frames: the countdown in think takes one this same frame, and the tap must still go out
+    // with the meter full, sometimes the MAX uppercut (invincible all the way up)
+    // a charge teacher only has the uppercut if down was held long enough
+    const upReady = me.def.inputs !== 'charge' || me.motion.downCharged;
+    if (this.random() < this.level * 0.7 + this.skill * (0.15 + this.habits.jump * 0.5)) {
+      if (upReady && me.meterFull && this.random() < 0.5) this.setPlan('maxRising', 2);
+      else this.setPlan(upReady && me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 2);
     }
+  }
+
+  /**
+   * Our attack was blocked: as the opponent comes out of block stun, a throw (they're still holding
+   * back) or, against a standing guard, a low attack. One roll per blocked attack.
+   */
+  private mixUp(me: Fighter, opponent: Fighter, dist: number): void {
+    if (opponent.state === 'block') {
+      if (this.mixup === 'none') this.mixup = this.random() < this.skill * 0.8 ? 'pending' : 'done';
+      return;
+    }
+    if (this.mixup !== 'pending') {
+      this.mixup = 'none';
+      return;
+    }
+    if (!me.canAct || me.airborne) return;
+    this.mixup = 'none';
+    const grab = (me.def.width + opponent.def.width) / 2 + 10;
+    if (dist < grab && (opponent.crouching || this.random() < 0.5)) this.setPlan('throw', 2);
+    else if (dist < me.def.attacks.clk.reach + opponent.def.width / 2) this.setPlan('clk', 2);
+  }
+
+  /** Keeping its distance: the opponent steps into its longest poke, it fires the poke. */
+  private poke(me: Fighter, opponent: Fighter, dist: number): void {
+    if (this.plan !== 'space' || !me.canAct || me.airborne) return;
+    const toward = Math.sign(opponent.vx) === Math.sign(me.x - opponent.x) && opponent.state === 'walk';
+    const move = this.longestPoke(me);
+    if (toward && dist < me.def.attacks[move].reach + opponent.def.width / 2) this.setPlan(move, 2);
+  }
+
+  /** Just out of block stun with the opponent right on top: sometimes backdashes out (untouchable at first). */
+  private escape(me: Fighter, opponent: Fighter, dist: number): void {
+    const free = this.blockedLast && me.state !== 'block' && me.canAct && !me.airborne;
+    this.blockedLast = me.state === 'block';
+    const close = dist < (me.def.width + opponent.def.width) / 2 + 30;
+    if (free && close && this.random() < 0.1 * this.level + 0.3 * this.skill) this.setPlan('backdash', DASH_INPUT);
+  }
+
+  /**
+   * A charge teacher keeps its charge: whenever the plan leaves the stick alone, it holds ↙ (only ←
+   * under a standing attack or a throw, so they stay standing). Walking in, jumping, a dash's taps and
+   * the special itself let go.
+   */
+  private holdCharge(me: Fighter, opponent: Fighter, b: ButtonState): ButtonState {
+    if (me.def.inputs !== 'charge' || this.plan === 'dash' || this.plan === 'backdash') return b;
+    const back = opponent.x > me.x ? 'left' : 'right';
+    const forward = back === 'left' ? 'right' : 'left';
+    if (b[forward] || b.up || b.special) return b;
+    const standing = ATTACKS.some(a => b[a]) && !b.down;
+    // with something coming, holding back would block it: only if the level's roll chose to block
+    // (otherwise it keeps just ↓; the back charge survives a moment, see CHARGE.buffer)
+    const guarding = this.plan === 'block' || this.plan === 'lowBlock';
+    if (this.threatened && !guarding) return standing ? b : { ...b, down: true };
+    return standing ? { ...b, [back]: true } : { ...b, [back]: true, down: true };
+  }
+
+  /** The ground normal that reaches furthest. */
+  private longestPoke(me: Fighter): Normal {
+    return NORMALS.reduce((a, b) => (me.def.attacks[b].reach > me.def.attacks[a].reach ? b : a));
+  }
+
+  /** Where the spacing CPU stands: just beyond the opponent's longest ground reach. */
+  private spacing(me: Fighter, opponent: Fighter): number {
+    const reach = Math.max(...NORMALS.map(n => opponent.def.attacks[n].reach));
+    return reach + me.def.width / 2 + SPACING;
   }
 
   private setPlan(plan: Plan, frames: number): void {
@@ -121,7 +504,7 @@ export class CpuControls extends Controls {
     this.planT = frames;
   }
 
-  private choosePlan(me: Fighter, dist: number): void {
+  private choosePlan(me: Fighter, opponent: Fighter, dist: number): void {
     const r = this.random();
     const a = me.def.attacks;
     const close = Math.max(a.lp.reach, a.lk.reach) + 14;
@@ -136,7 +519,12 @@ export class CpuControls extends Controls {
       if (dist > 140) return this.setPlan('maxSpecial', 1);
       if (dist > close && dist < 130) return this.setPlan('maxRush', 1);
     }
+    // at mid range, sometimes holds its distance to poke whoever steps in (see poke)
+    const mid = dist > close && dist < this.spacing(me, opponent) + 50;
+    if (mid && this.random() < this.skill * 0.5) return this.setPlan('space', 30 + Math.floor(this.random() * 30));
     if (dist <= close) {
+      // against someone who likes to throw: throws first or steps out
+      if (this.random() < this.skill * this.habits.throw) return this.setPlan(r < 0.5 ? 'throw' : 'retreat', 12);
       // up close: quick attacks, sometimes a heavy one
       if (r < 0.2) this.setPlan('lp', 1);
       else if (r < 0.38) this.setPlan('lk', 1);
@@ -160,6 +548,8 @@ export class CpuControls extends Controls {
       // charge teacher: crouches holding back (also blocks low) to have the specials ready
       this.setPlan('charge', CHARGE.frames + 2 + Math.floor(this.random() * 20));
     } else if (r < 0.78) {
+      // from afar, sometimes dashes in instead of walking (more on the harder levels)
+      if (dist > 150 && this.random() < 0.15 + 0.35 * this.level) return this.setPlan('dash', DASH_INPUT);
       this.setPlan('approach', 18 + Math.floor(this.random() * 24));
     } else if (r < 0.86) {
       this.setPlan('jump', 1);
@@ -168,15 +558,34 @@ export class CpuControls extends Controls {
     }
   }
 
-  private buttonsFor(me: Fighter, opponent: Fighter): ButtonState {
+  /** The buttons for `plan` (by default the current one). */
+  private buttonsFor(me: Fighter, opponent: Fighter, plan: Plan | null = this.plan): ButtonState {
     const forward = opponent.x > me.x ? 'right' : 'left';
     const back = forward === 'right' ? 'left' : 'right';
-    switch (this.plan) {
+    const p = plan ?? 'idle';
+    switch (p) {
       case 'approach':
         return { [forward]: true };
+      // → · → (or ← · ←): the countdown runs 3, 2, 1 over the three frames
+      case 'dash':
+        return this.planT === 2 ? {} : { [forward]: true };
+      case 'backdash':
+        return this.planT === 2 ? {} : { [back]: true };
+      case 'space': {
+        // walks to its spot and waits there (holding back while at it also guards)
+        const gap = Math.abs(opponent.x - me.x) - this.spacing(me, opponent);
+        if (gap > 4) return { [forward]: true };
+        if (gap < -4) return { [back]: true };
+        return {};
+      }
       case 'retreat':
       case 'block':
         return { [back]: true };
+      // a fresh tap forward (↘ against a low attack): the CPU holds nothing the frame before
+      case 'parry':
+        return { [forward]: true };
+      case 'lowParry':
+        return { [forward]: true, down: true };
       case 'lowBlock':
       case 'charge':
         return { [back]: true, down: true };
@@ -203,14 +612,14 @@ export class CpuControls extends Controls {
       case 'lk':
       case 'mk':
       case 'hk':
-        return { [this.plan]: true };
+        return { [p]: true };
       case 'clp':
       case 'cmp':
       case 'chp':
       case 'clk':
       case 'cmk':
       case 'chk':
-        return { down: true, [this.plan.slice(1)]: true };
+        return { down: true, [p.slice(1)]: true };
       case 'idle':
         return {};
     }

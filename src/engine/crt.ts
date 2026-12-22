@@ -2,7 +2,9 @@
 // The game draws on a hidden canvas; here that frame becomes a texture and goes through a shader
 // that imitates an arcade monitor: curved screen, RGB phosphor mask, scanlines,
 // smeared colors at the edges, bleeding glow, noise, jitter and a band that scrolls down slowly.
+// It also bends the image for the liquid shockwaves (ripple.ts), with the filter on or off.
 import { H, W } from '../core/config.ts';
+import { MAX_RIPPLES, RIPPLE_REACH, type RippleState } from './ripple.ts';
 import { settings, updateSettings } from './settings.ts';
 
 const VERTEX = `
@@ -22,6 +24,8 @@ uniform vec2 u_out;    // canvas size on screen, in real pixels
 uniform vec2 u_game;   // game size, in game pixels (480 x 270)
 uniform float u_time;  // seconds
 uniform float u_on;    // 0 = clean image, 1 = CRT
+uniform vec4 u_rip[${MAX_RIPPLES}]; // shockwaves: center (0..1), age (0..1), strength (0 = none)
+uniform float u_ripReach; // how far a ring spreads by the end, in game pixels
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
@@ -35,10 +39,41 @@ vec2 curve(vec2 uv) {
 
 vec3 tap(vec2 uv) { return texture2D(u_tex, uv).rgb; }
 
-void main() {
-  if (u_on < 0.5) { gl_FragColor = vec4(tap(v_uv), 1.0); return; }
+// A liquid shockwave: the ring's crests push the image out and pull it in behind, and the water
+// inside still sloshes a little; all of it calms down as the ring spreads. "ring" adds up how much
+// of a crest this pixel sits on (for the colored fringe).
+vec2 ripple(vec2 uv, vec4 r, inout float ring) {
+  if (r.w <= 0.0) return vec2(0.0);
+  vec2 d = (uv - r.xy) * u_game; // in game pixels, so the ring is round
+  float dist = length(d);
+  float radius = r.z * u_ripReach;
+  float x = dist - radius;
+  float width = 9.0 + r.z * 16.0;
+  float calm = (1.0 - r.z) * (1.0 - r.z);
+  float env = exp(-x * x / (width * width)) * calm * r.w;
+  vec2 dir = dist > 0.001 ? d / dist : vec2(0.0);
+  ring += env;
+  vec2 crest = dir * sin(x * 0.32) * env * 7.0;
+  float inside = smoothstep(radius, 0.0, dist) * calm * r.w;
+  vec2 slosh = vec2(sin(d.y * 0.14 + r.z * 16.0), cos(d.x * 0.14 + r.z * 16.0)) * inside * 1.6;
+  return (crest + slosh) / u_game;
+}
 
-  vec2 uv = curve(v_uv);
+void main() {
+  float ring = 0.0;
+  vec2 bent = v_uv;
+  for (int i = 0; i < ${MAX_RIPPLES}; i++) bent += ripple(v_uv, u_rip[i], ring);
+  // the crest splits the colors a little, like light through water
+  vec2 fringe = vec2(min(ring, 1.0) * 1.8 / u_game.x, 0.0);
+
+  if (u_on < 0.5) {
+    if (ring < 0.001) { gl_FragColor = vec4(tap(bent), 1.0); return; }
+    vec3 c = vec3(tap(bent + fringe).r, tap(bent).g, tap(bent - fringe).b);
+    gl_FragColor = vec4(c + min(ring, 1.0) * 0.06, 1.0);
+    return;
+  }
+
+  vec2 uv = curve(bent);
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
   vec2 px = 1.0 / u_game; // one game pixel, in texture coordinates
@@ -53,7 +88,7 @@ void main() {
 
   // separated colors, more at the edges (chromatic aberration)
   vec2 fromCenter = uv - 0.5;
-  vec2 ca = fromCenter * px * 1.6 + vec2(px.x * 0.35, 0.0);
+  vec2 ca = fromCenter * px * 1.6 + vec2(px.x * 0.35, 0.0) + fringe;
   vec3 col;
   col.r = tap(uv + ca).r;
   col.g = tap(uv).g;
@@ -114,7 +149,8 @@ export class Crt {
   /** size the texture was last allocated at */
   private texW = 0;
   private texH = 0;
-  private readonly u: Record<'out' | 'game' | 'time' | 'on', WebGLUniformLocation | null>;
+  private readonly u: Record<'out' | 'game' | 'time' | 'on' | 'rip' | 'ripReach', WebGLUniformLocation | null>;
+  private readonly rip = new Float32Array(MAX_RIPPLES * 4);
 
   /** Returns null if the browser has no WebGL (then the game draws directly, without the filter). */
   static create(canvas: HTMLCanvasElement): Crt | null {
@@ -161,6 +197,8 @@ export class Crt {
       game: gl.getUniformLocation(prog, 'u_game'),
       time: gl.getUniformLocation(prog, 'u_time'),
       on: gl.getUniformLocation(prog, 'u_on'),
+      rip: gl.getUniformLocation(prog, 'u_rip'),
+      ripReach: gl.getUniformLocation(prog, 'u_ripReach'),
     };
   }
 
@@ -173,8 +211,11 @@ export class Crt {
     updateSettings({ crt: !settings.crt });
   }
 
-  /** Runs the game frame (the hidden canvas) through the filter and shows it on screen. */
-  render(source: HTMLCanvasElement, timeMs: number): void {
+  /**
+   * Runs the game frame (the hidden canvas) through the filter and shows it on screen, bent by the
+   * live `ripples`. `crt` false: only the bending, on the clean image.
+   */
+  render(source: HTMLCanvasElement, timeMs: number, ripples: readonly RippleState[] = [], crt = this.enabled): void {
     const gl = this.gl;
     const out = gl.canvas as HTMLCanvasElement;
     gl.viewport(0, 0, out.width, out.height);
@@ -195,7 +236,11 @@ export class Crt {
     gl.uniform2f(this.u.out, out.width, out.height);
     gl.uniform2f(this.u.game, W, H);
     gl.uniform1f(this.u.time, timeMs / 1000);
-    gl.uniform1f(this.u.on, this.enabled ? 1 : 0);
+    gl.uniform1f(this.u.on, crt ? 1 : 0);
+    this.rip.fill(0);
+    ripples.slice(0, MAX_RIPPLES).forEach((r, i) => this.rip.set([r.u, r.v, r.age, r.strength], i * 4));
+    gl.uniform4fv(this.u.rip, this.rip);
+    gl.uniform1f(this.u.ripReach, RIPPLE_REACH);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }

@@ -11,14 +11,30 @@ import {
   drawArt,
   drawBlurredShadow,
   drawBand,
+  drawFrameBack,
+  drawFrameEdges,
+  drawMenuRows,
   drawMenuTitle,
   drawShakenScene,
   drawMenuVideo,
+  drawPicker,
+  drawRichText,
+  drawSegments,
   drawSlant,
   drawSlantPortrait,
   slantPath,
 } from '../engine/ui.ts';
 import type { LoadedStage } from '../content/loader.ts';
+import {
+  CONTROL_MODES,
+  CPU_LEVELS,
+  LIFE_CHOICES,
+  METER_MODES,
+  ROUND_CHOICES,
+  TIME_CHOICES,
+  type MatchSetup,
+} from '../core/setup.ts';
+import { settings, updateSettings } from '../engine/settings.ts';
 import type { Game, Scene } from './scene.ts';
 import { altColors } from '../engine/palette.ts';
 
@@ -60,6 +76,33 @@ const LORE_SIZE = 7;
 const LORE_LEAD = 10;
 const LORE_LINES = 3;
 const RANDOM_LORE = 'Não sabe onde lutar? Deixe a roleta escolher o palco.';
+/**
+ * Match options (REGRAS), once the stage is locked: a framed panel in the cover strip's place, laid
+ * out like the pause menu: width, row pitch, the value column's width and the button hint at the bottom
+ */
+const SETUP_W = 236;
+const SETUP_PITCH = 16;
+const SETUP_VALUE_W = 100;
+const SETUP_HINT_Y = H - 26;
+/** the panel's middle, halfway between the screen title and the button hint (the stage name is hidden) */
+const SETUP_CY = 136;
+type SetupRow = 'control' | 'rounds' | 'time' | 'life0' | 'life1' | 'meter' | 'cpu' | 'go';
+const SETUP_LABELS: Record<Exclude<SetupRow, 'life0' | 'life1'>, string> = {
+  control: 'CONTROLE',
+  rounds: 'RODADAS',
+  time: 'TEMPO',
+  meter: 'ESPECIAL',
+  cpu: 'CPU',
+  go: 'LUTAR!',
+};
+/** rows shown as side-by-side segments (short values); the rest are ◀ value ▶ pickers */
+const SEGMENT_ROWS: readonly SetupRow[] = ['rounds'];
+const setupBox = (n: number) => {
+  const h = 18 + n * SETUP_PITCH + 6;
+  return { x: (W - SETUP_W) / 2, y: SETUP_CY - h / 2, w: SETUP_W, h };
+};
+/** the last row (LUTAR!) sits apart, under a brighter line */
+const setupRowY = (b: { y: number }, i: number, n: number) => b.y + 17 + i * SETUP_PITCH + (i === n - 1 ? 6 : 0);
 /** screen title, at the top */
 const STAGE_HEAD_Y = 22;
 const STAGE_HEAD_SIZE = 10;
@@ -75,7 +118,13 @@ export class SelectScene implements Scene {
   private readonly game: Game;
   private cursor: [number, number];
   private locked: [boolean, boolean] = [false, false];
-  private phase: 'fighters' | 'stage' = 'fighters';
+  /** setup: stage locked, picking the match options (rounds, CPU level) */
+  private phase: 'fighters' | 'stage' | 'setup' = 'fighters';
+  /** row selected in the match options, and frames since they showed up */
+  private setupRow = 0;
+  private setupT = 99;
+  /** the highlight band's height in the options panel (eased toward the selected row) */
+  private setupHy = NaN;
   /** selected slot in the stage grid; the last one (= number of stages) is "random" */
   private stageIndex = 0;
   /** frames of the random-stage roulette after confirming; -1 = no roulette */
@@ -122,6 +171,7 @@ export class SelectScene implements Scene {
     }
     this.stageT++;
     this.shownT++;
+    this.setupT++;
     if (this.challenger > 0) this.challenger--;
     // against the CPU, player 2 joins any time by pressing their START
     // (the same press can't also confirm their teacher, so the frame stops here)
@@ -129,7 +179,8 @@ export class SelectScene implements Scene {
     // the random slot shuffles through the teachers while the cursor sits on it
     for (const p of [0, 1] as const) if (this.isRandom(p) && !this.locked[p] && this.t % 8 === 0) this.artT[p] = 3;
     if (this.phase === 'fighters') this.updateFighters();
-    else this.updateStage();
+    else if (this.phase === 'stage') this.updateStage();
+    else this.updateSetup();
   }
 
   private updateFighters(): void {
@@ -254,7 +305,7 @@ export class SelectScene implements Scene {
       } else if (this.stageRoll < ROLL_LAND && this.rollIndex(this.stageRoll) !== this.rollIndex(this.stageRoll - 1)) {
         blip();
       }
-      if (this.stageRoll >= ROLL_END) this.fight(this.stageResult);
+      if (this.stageRoll >= ROLL_END) this.toSetup();
       return;
     }
 
@@ -282,7 +333,10 @@ export class SelectScene implements Scene {
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (this.stageIndex < n) {
         confirmHit();
-        this.fight(this.stageIndex);
+        // locked as if the roulette had landed on it
+        this.stageResult = this.stageIndex;
+        this.stageRoll = ROLL_END;
+        this.toSetup();
       } else {
         this.stageResult = Math.floor(Math.random() * n);
         this.stageRoll = 0;
@@ -290,10 +344,113 @@ export class SelectScene implements Scene {
     }
   }
 
+  /** Stage locked: on to the match options (training has none: straight to the fight). */
+  private toSetup(): void {
+    if (this.game.mode === 'training') return this.fight(this.stageResult);
+    this.phase = 'setup';
+    // starts on LUTAR!: the options are the ones picked last time, so one press fights again
+    this.setupRow = this.setupRows.length - 1;
+    this.setupT = 0;
+    this.setupHy = NaN;
+  }
+
+  /** The option rows: who controls each side and the CPU's level only against the CPU. */
+  private get setupRows(): SetupRow[] {
+    const cpu = this.game.mode === 'cpu';
+    const rows: SetupRow[] = cpu ? ['control'] : [];
+    rows.push('rounds', 'time', 'life0', 'life1', 'meter');
+    if (cpu) rows.push('cpu');
+    rows.push('go');
+    return rows;
+  }
+
+  /** Who is on each side, for the VIDA rows: 1P, 2P or CPU. */
+  private sideTags(): [string, string] {
+    if (this.game.mode !== 'cpu') return ['1P', '2P'];
+    const c = settings.match.control;
+    return c === 'p1-cpu' ? ['1P', 'CPU'] : c === 'cpu-p1' ? ['CPU', '1P'] : ['CPU 1', 'CPU 2'];
+  }
+
+  private rowLabel(row: SetupRow): string {
+    if (row === 'life0' || row === 'life1') return `VIDA ${this.sideTags()[row === 'life0' ? 0 : 1]}`;
+    return SETUP_LABELS[row];
+  }
+
+  /** A row's choices (as shown) and which one is on. */
+  private rowChoices(row: SetupRow): { labels: string[]; index: number } {
+    const m = settings.match;
+    switch (row) {
+      case 'control':
+        return { labels: CONTROL_MODES.map(c => c.label), index: CONTROL_MODES.findIndex(c => c.id === m.control) };
+      case 'rounds':
+        return { labels: ROUND_CHOICES.map(String), index: ROUND_CHOICES.indexOf(m.rounds) };
+      case 'time':
+        return { labels: TIME_CHOICES.map(t => (t ? `${t} SEG` : 'SEM LIMITE')), index: TIME_CHOICES.indexOf(m.time) };
+      case 'life0':
+      case 'life1':
+        return { labels: LIFE_CHOICES.map(l => `${l}%`), index: LIFE_CHOICES.indexOf(m.life[row === 'life0' ? 0 : 1]) };
+      case 'meter':
+        return { labels: METER_MODES.map(c => c.label), index: METER_MODES.findIndex(c => c.id === m.meter) };
+      case 'cpu':
+        return { labels: CPU_LEVELS.map(c => c.label), index: CPU_LEVELS.findIndex(c => c.id === m.cpu) };
+      case 'go':
+        return { labels: [], index: 0 };
+    }
+  }
+
+  /** Puts choice `i` on a row (saved with the options, for next time). */
+  private setChoice(row: SetupRow, i: number): void {
+    const m: MatchSetup = { ...settings.match, life: [...settings.match.life] };
+    if (row === 'control') m.control = CONTROL_MODES[i].id;
+    else if (row === 'rounds') m.rounds = ROUND_CHOICES[i];
+    else if (row === 'time') m.time = TIME_CHOICES[i];
+    else if (row === 'life0') m.life[0] = LIFE_CHOICES[i];
+    else if (row === 'life1') m.life[1] = LIFE_CHOICES[i];
+    else if (row === 'meter') m.meter = METER_MODES[i].id;
+    else if (row === 'cpu') m.cpu = CPU_LEVELS[i].id;
+    updateSettings({ match: m });
+  }
+
+  /** ↑ ↓ pick a row, ← → change it, punch or START fights (from any row), kick unlocks the stage. */
+  private updateSetup(): void {
+    const { input } = this.game;
+    const rows = this.setupRows;
+    const row = Math.min(this.setupRow, rows.length - 1);
+    if (input.anyPressed('up')) {
+      this.setupRow = (row - 1 + rows.length) % rows.length;
+      blip();
+    }
+    if (input.anyPressed('down')) {
+      this.setupRow = (row + 1) % rows.length;
+      blip();
+    }
+    const delta = (input.anyPressed('right') ? 1 : 0) - (input.anyPressed('left') ? 1 : 0);
+    const { labels, index } = this.rowChoices(rows[row]);
+    const next = Math.max(0, Math.min(labels.length - 1, index + delta));
+    if (delta && labels.length && next !== index) {
+      this.setChoice(rows[row], next);
+      blip();
+    }
+    if (input.anyPressed(...PUNCHES, 'start')) {
+      confirmHit();
+      this.fight(this.stageResult);
+    } else if (input.anyPressed(...KICKS)) {
+      cancelHit();
+      this.phase = 'stage';
+      this.stageRoll = -1;
+    }
+  }
+
   private fight(stage: number): void {
     const { content } = this.game;
     const f = content.fighters;
-    this.game.goFight([f[this.pick[0]], f[this.pick[1]]], content.stages[stage]);
+    const mine = f[this.pick[0]];
+    const other = f[this.pick[1]];
+    const { mode } = this.game;
+    if (mode === 'training') return this.game.goFight([mine, other], content.stages[stage]);
+    // CPU × 1P: player 1's teacher starts on the right
+    const swap = mode === 'cpu' && settings.match.control === 'cpu-p1';
+    this.game.goFight(swap ? [other, mine] : [mine, other], content.stages[stage], settings.match);
   }
 
   /** Which stage the roulette shows on a given frame: switches fast at first and slower and slower. */
@@ -315,7 +472,7 @@ export class SelectScene implements Scene {
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
-    if (this.phase === 'stage') this.drawStagePick(ctx);
+    if (this.phase !== 'fighters') this.drawStagePick(ctx);
     else this.drawFighters(ctx);
     if (this.challenger > 0) this.drawChallenger(ctx);
   }
@@ -794,16 +951,17 @@ export class SelectScene implements Scene {
       ctx.fillRect(0, 0, W, H);
     }
 
-    drawMenuTitle(ctx, 'ESCOLHA O CENÁRIO', STAGE_HEAD_Y, STAGE_HEAD_SIZE);
+    const setup = this.phase === 'setup';
+    drawMenuTitle(ctx, setup ? 'REGRAS DA LUTA' : 'ESCOLHA O CENÁRIO', STAGE_HEAD_Y, STAGE_HEAD_SIZE);
 
     // stage name and a paragraph with its story, sliding in from the side on each change
     const enter = 1 - (1 - Math.min(1, this.stageT / 10)) ** 3;
     const title = random && this.stageRoll < 0 ? '???' : stage.name.toUpperCase();
     ctx.save();
     ctx.globalAlpha = enter;
-    this.drawName(ctx, title, W / 2 + (1 - enter) * 14, STAGE_TITLE_Y, 'center', 0, STAGE_TITLE_SIZE);
+    if (!setup) this.drawName(ctx, title, W / 2 + (1 - enter) * 14, STAGE_TITLE_Y, 'center', 0, STAGE_TITLE_SIZE);
     const lore = random && !landed ? RANDOM_LORE : stage.lore;
-    if (lore && !(random && this.stageRoll >= 0 && !landed)) {
+    if (!setup && lore && !(random && this.stageRoll >= 0 && !landed)) {
       // the text arrives a little after the name
       const late = 1 - (1 - Math.max(0, Math.min(1, (this.stageT - 4) / 10))) ** 3;
       ctx.globalAlpha = late;
@@ -819,7 +977,51 @@ export class SelectScene implements Scene {
     }
     ctx.restore();
 
-    this.drawStageStrip(ctx, shown);
+    if (setup) this.drawSetup(ctx);
+    else this.drawStageStrip(ctx, shown);
+  }
+
+  /** The match options panel: label on the left, value on the right, LUTAR! apart at the bottom. */
+  private drawSetup(ctx: CanvasRenderingContext2D): void {
+    const items = this.setupRows;
+    const n = items.length;
+    const sel = Math.min(this.setupRow, n - 1);
+    const late = 1 - (1 - Math.min(1, this.setupT / 10)) ** 3;
+    ctx.save();
+    ctx.globalAlpha = late;
+    ctx.translate(0, (1 - late) * 10);
+    const box = setupBox(n);
+    const rows = items.map((_, i) => setupRowY(box, i, n));
+    drawFrameBack(ctx, box);
+    const target = rows[sel];
+    this.setupHy = Number.isNaN(this.setupHy) ? target : this.setupHy + (target - this.setupHy) * 0.35;
+    if (Math.abs(target - this.setupHy) < 0.2) this.setupHy = target;
+    drawMenuRows(ctx, box, this.setupHy, rows, SETUP_PITCH, true);
+    drawFrameEdges(ctx, box);
+    items.forEach((row, i) => {
+      const y = rows[i];
+      const selected = i === sel;
+      const color = selected ? '#facc15' : '#a1a1aa';
+      if (row === 'go') {
+        drawText(ctx, SETUP_LABELS.go, W / 2, y, { size: 7, color, shadow: false });
+        return;
+      }
+      drawText(ctx, this.rowLabel(row), box.x + 22 + (selected ? 3 : 0), y, {
+        size: 7,
+        align: 'left',
+        color,
+        shadow: false,
+      });
+      const x = box.x + box.w - 20 - SETUP_VALUE_W;
+      const { labels, index } = this.rowChoices(row);
+      if (SEGMENT_ROWS.includes(row)) drawSegments(ctx, x, SETUP_VALUE_W, y, labels, index, selected);
+      else drawPicker(ctx, x, SETUP_VALUE_W, y, labels[index], index === 0, index === labels.length - 1, selected);
+    });
+    ctx.restore();
+    drawRichText(ctx, '↑ ↓ escolhe · ◀ ▶ muda · {P} LUTAR · {K} volta', W / 2, SETUP_HINT_Y, {
+      size: 6,
+      color: '#a1a1aa',
+    });
   }
 
   /**

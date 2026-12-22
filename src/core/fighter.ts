@@ -1,6 +1,8 @@
 // A fighter: states, movement and attacks. Draws nothing.
 import {
   BODY_PARTS,
+  CANCEL,
+  DASH,
   LIMB_SHORTER,
   GETUP_FRAMES,
   GRAVITY,
@@ -12,10 +14,12 @@ import {
   KO_BOUNCE,
   MAX,
   METER,
+  PARRY,
   RISING_POWER,
   RUSH_LENGTH,
   SPECIAL_SPEED,
   THROW,
+  THROW_TECH,
   hitSplit,
   splitDamage,
   SPLIT_REHIT,
@@ -29,6 +33,7 @@ import {
   PUNCHES,
   type AttackData,
   type AttackName,
+  type Button,
   type Box,
   type FighterData,
   type HitLevel,
@@ -41,6 +46,7 @@ import {
 export type FighterState =
   | 'idle'
   | 'walk'
+  | 'dash'
   | 'jump'
   | 'crouch'
   | 'attack'
@@ -58,6 +64,8 @@ export type Side = 0 | 1;
 /** What the fighter needs from the fight (implemented by Match). */
 export interface Arena {
   readonly locked: boolean;
+  /** frames a forward tap keeps the parry window open (PARRY.window; wider in easy training) */
+  readonly parryWindow: number;
   tryHit(attacker: Fighter, target: Fighter, attack: AttackData): void;
   spawnProjectile(owner: Fighter): void;
   attackStarted(fighter: Fighter): void;
@@ -65,6 +73,8 @@ export interface Arena {
   specialStarted(fighter: Fighter, name: string): void;
   /** a MAX special started (the meter was spent): the fight freezes for a moment */
   superStarted(fighter: Fighter, name: string): void;
+  /** grabbed, it held light punch + light kick in time: the throw breaks */
+  throwTeched(target: Fighter): void;
   /** the throw's hand arrived: grabs (true), whiffs or gets broken (false) */
   tryThrow(attacker: Fighter, target: Fighter, dir: 1 | -1): boolean;
   /** the thrown fighter hit the floor at the end of the arc: the throw's damage lands now */
@@ -85,6 +95,10 @@ const HEAVY_FIRST: readonly AttackName[] = ['hp', 'hk', 'mp', 'mk', 'lp', 'lk'];
 const FREE_STATES: readonly FighterState[] = ['idle', 'walk', 'jump', 'crouch'];
 /** States in which blocking is possible (holding back). */
 const GUARD_STATES: readonly FighterState[] = ['idle', 'walk', 'crouch', 'block'];
+/** States in which a forward tap opens a parry window (and the window counts). */
+const PARRY_STATES: readonly FighterState[] = ['idle', 'walk', 'crouch'];
+/** States that drop a pending stagger (got hit: the parried attack is over). */
+const STAGGER_ENDS: readonly FighterState[] = ['hit', 'knockdown', 'ko', 'thrown'];
 
 export class Fighter {
   readonly def: FighterData;
@@ -137,6 +151,21 @@ export class Fighter {
   landLag = 0;
   /** times the knocked-out body has bounced off the floor */
   bounces = 0;
+  /** frames left in which a parryable hit is parried (opened by tapping forward) */
+  parryWindow = 0;
+  /** frames before a forward tap can open a new parry window */
+  parryLock = 0;
+  /** the parry was tapped with ↓ held (↘): only that one parries low attacks */
+  parryLow = false;
+  /** extra landing lag owed for a parried attack in the air (spent when it lands) */
+  stagger = 0;
+  /** the dash's direction: 1 forward, -1 back (the backdash) */
+  dashDir: 1 | -1 = 1;
+  /** the current attack got parried: it can't be canceled out of its stagger */
+  private parriedNow = false;
+  /** frames counted by the input buffer (also during the hit's freeze) and when each button was last pressed */
+  private inputClock = 0;
+  private pressedAt: Partial<Record<Button, number>> = {};
 
   constructor(def: FighterData, controls: Controls, side: Side) {
     this.def = def;
@@ -177,6 +206,9 @@ export class Fighter {
       case 'hit':
         return this.crouching ? 'crouchHit' : 'hit';
       // the body is out of the thrower's hands: the thrower recovers
+      // a quick burst of steps
+      case 'dash':
+        return 'walk';
       case 'throw':
         return this.throwPhase === 'done' ? 'idle' : 'throw';
       // held: hurt; flying: the falling body
@@ -194,6 +226,8 @@ export class Fighter {
       if (this.maxSpecial && this.vy > 0) return true;
       return this.t <= this.def.rising.startup + this.def.rising.invuln;
     }
+    // the backdash's first frames slip out of everything
+    if (this.state === 'dash' && this.dashDir === -1) return this.t <= DASH.back.invuln;
     // in the thrower's hands and in the air: nothing else hits
     return this.state === 'knockdown' || this.state === 'getup' || this.state === 'thrown';
   }
@@ -268,6 +302,10 @@ export class Fighter {
     this.landLag = 0;
     this.crouching = false;
     this.throwPath = null;
+    this.parryWindow = 0;
+    this.parryLock = 0;
+    this.parryLow = false;
+    this.stagger = 0;
     this.motion.clear();
     this.setState('idle');
   }
@@ -276,6 +314,7 @@ export class Fighter {
     this.state = state;
     this.t = 0;
     this.bounces = 0;
+    if (STAGGER_ENDS.includes(state)) this.stagger = 0;
   }
 
   /**
@@ -306,18 +345,45 @@ export class Fighter {
    * crouching; lying down, the one flat box), plus an attack's arm or leg while it's out.
    */
   hurtboxes(): Box[] {
-    const body = this.hurtbox();
-    const down = this.state === 'ko' || this.state === 'knockdown';
-    const tall = body.y2 - body.y1;
-    const boxes: Box[] = down
-      ? [body]
-      : BODY_PARTS.map(p => {
-          const half = (this.def.width / 2) * p.half;
-          return { x1: this.x - half, x2: this.x + half, y1: body.y1 + tall * p.from, y2: body.y1 + tall * p.to };
-        });
+    const boxes = this.bodyBoxes();
     const limb = this.limbBox();
     if (limb) boxes.push(limb);
     return boxes;
+  }
+
+  /** The body's parts where it can be hit (without the attack's limb): legs, torso, head, or lying down. */
+  bodyBoxes(): Box[] {
+    const body = this.hurtbox();
+    const down = this.state === 'ko' || this.state === 'knockdown';
+    const tall = body.y2 - body.y1;
+    if (down) return [body];
+    return BODY_PARTS.map(p => {
+      const half = (this.def.width / 2) * p.half;
+      return { x1: this.x - half, x2: this.x + half, y1: body.y1 + tall * p.from, y2: body.y1 + tall * p.to };
+    });
+  }
+
+  /**
+   * What hits this frame (for the HITBOX view): an attack in its active frames, the uppercut while it
+   * can still hit, the spin while spinning, or the throw's reach while the hand goes out. null: nothing.
+   */
+  get activeHitbox(): Box | null {
+    const a = this.attack;
+    if (this.state === 'attack' && a)
+      return this.t > a.startup && this.t <= a.startup + a.active ? this.hitbox(a) : null;
+    if (this.state === 'throw' && this.t <= THROW.startup && !this.throwHit) {
+      const reach = this.def.width + THROW.range;
+      const x1 = this.facing === 1 ? this.x : this.x - reach;
+      return { x1, x2: x1 + reach, y1: this.y, y2: this.y + this.def.height * 0.8 };
+    }
+    if (this.state !== 'special' || !a) return null;
+    if (this.specialKind === 'rush') return this.rushing ? this.hitbox(a) : null;
+    if (this.specialKind === 'rising') {
+      const split = hitSplit(this.maxSpecial);
+      const window = this.risingHits === 0 ? this.vy > 0 : this.risingHits < split && this.airborne;
+      return this.t >= this.def.rising.startup && window ? this.hitbox(a) : null;
+    }
+    return null;
   }
 
   /** Is any part of it inside `box`? Returns the part hit. */
@@ -358,6 +424,100 @@ export class Fighter {
     return true;
   }
 
+  /**
+   * Is a parry window open against this hit? On the ground, free, the attacker in front, at the right
+   * height: a low attack needs the ↘ tap; a high one (jumping) a standing tap; the rest, either.
+   */
+  isParrying(attackerX: number, level: HitLevel = 'mid'): boolean {
+    if (this.parryWindow <= 0 || this.airborne || this.landLag > 0 || !PARRY_STATES.includes(this.state)) return false;
+    if (attackerX !== this.x && Math.sign(attackerX - this.x) !== this.facing) return false;
+    if (level === 'low') return this.parryLow;
+    if (level === 'overhead') return !this.parryLow;
+    return true;
+  }
+
+  /** Can the hit it's landing now be parried? Normals and the plain uppercut; not the rush or any MAX. */
+  get parryableHit(): boolean {
+    if (this.state === 'attack') return true;
+    return this.state === 'special' && this.specialKind === 'rising' && !this.maxSpecial;
+  }
+
+  /** Parried the opponent's hit: the window closes and the lockout clears (the next hit can be parried too). */
+  parried(): void {
+    this.parryWindow = 0;
+    this.parryLock = 0;
+    this.vx = 0;
+  }
+
+  /** A quick burst forward (1) or back (-1). */
+  startDash(dir: 1 | -1): void {
+    this.dashDir = dir;
+    this.crouching = false;
+    this.attack = null;
+    this.setState('dash');
+  }
+
+  /**
+   * Records this frame's stick direction (for the commands) and button presses (for the cancel
+   * buffer). The match calls it during the hit's freeze too, so a command typed then still counts.
+   */
+  readInput(): void {
+    this.inputClock++;
+    this.motion.push(directionFrom(this.controls.held, this.facing));
+    for (const b of [...ATTACKS, 'special'] as const) if (this.controls.pressed(b)) this.pressedAt[b] = this.inputClock;
+  }
+
+  /** Was the button pressed this frame or, with `buffered`, within the last CANCEL.buffer frames? */
+  private pressedRecently(b: Button, buffered: boolean): boolean {
+    if (this.controls.pressed(b)) return true;
+    const at = this.pressedAt[b];
+    return buffered && at !== undefined && this.inputClock - at <= CANCEL.buffer;
+  }
+
+  /** A light or medium normal on the ground that hit or was blocked (not parried): a special can cancel it. */
+  get cancelable(): boolean {
+    return (
+      this.state === 'attack' &&
+      !this.airborne &&
+      this.attackHit &&
+      !this.parriedNow &&
+      CANCEL.moves.includes(this.attackName)
+    );
+  }
+
+  /**
+   * Recovering from something that missed or was blocked: an attack or special past its hits, an
+   * uppercut coming down, or landing. A hit now is a punish counter (PUNISH).
+   */
+  get recovering(): boolean {
+    if (this.landLag > 0) return true;
+    const a = this.attack;
+    if (this.state === 'attack' && a && !this.airborne) return this.t > a.startup + a.active;
+    if (this.state !== 'special') return false;
+    if (this.specialKind === 'projectile') return this.t > this.def.special.startup;
+    if (this.specialKind === 'rising') return this.t > this.def.rising.startup && this.vy <= 0;
+    return this.t >= this.def.rush.startup + this.rushDuration;
+  }
+
+  /** Its attack got parried: stays stuck longer (on the ground, a longer recovery; in the air, on landing). */
+  staggered(frames: number): void {
+    this.parriedNow = true;
+    if (this.state === 'attack' && this.attack && !this.airborne) this.attack.recovery += frames;
+    else this.stagger += frames;
+  }
+
+  /** A fresh forward tap (→ or ↘), free on the ground and out of the lockout, opens the parry window. */
+  private updateParry(window: number): void {
+    if (this.parryWindow > 0) this.parryWindow--;
+    if (this.parryLock > 0) this.parryLock--;
+    const forward = this.facing === 1 ? 'right' : 'left';
+    if (this.parryLock > 0 || this.airborne || !PARRY_STATES.includes(this.state)) return;
+    if (!this.controls.pressed(forward)) return;
+    this.parryWindow = window;
+    this.parryLock = PARRY.lockout;
+    this.parryLow = !!this.controls.held.down;
+  }
+
   private inputDirection(): number {
     const h = this.controls.held;
     return (h.right ? 1 : 0) - (h.left ? 1 : 0);
@@ -374,6 +534,7 @@ export class Fighter {
     this.attack = { ...this.def.attacks[name] };
     this.attackName = name;
     this.attackHit = false;
+    this.parriedNow = false;
     this.crouching = name.startsWith('c');
     if (!this.airborne) this.vx = 0;
     this.setState('attack');
@@ -419,6 +580,9 @@ export class Fighter {
   /** Follows the throw's arc on its own (no gravity); on the floor, hands over to the arena. */
   private updateThrown(arena: Arena): void {
     const p = this.throwPath!;
+    // light punch + light kick held while still held up: breaks free
+    const h = this.controls.held;
+    if (this.t <= THROW_TECH && h.lp && h.lk) return arena.throwTeched(this);
     if (this.t <= THROW.hold) {
       this.x = p.from;
       this.y = (THROW.lift * this.t) / THROW.hold;
@@ -510,8 +674,9 @@ export class Fighter {
     if (this.cooldowns.rising > 0) this.cooldowns.rising--;
     if (this.cooldowns.rush > 0) this.cooldowns.rush--;
     if (this.flash > 0) this.flash--;
-    this.motion.push(directionFrom(this.controls.held, this.facing));
+    this.readInput();
     if (this.state === 'thrown') return this.updateThrown(arena);
+    if (!arena.locked) this.updateParry(arena.parryWindow);
 
     switch (this.state) {
       case 'idle':
@@ -527,6 +692,8 @@ export class Fighter {
           this.startThrow();
           break;
         }
+        // a light or medium normal that connected turns into a special: the combo goes on
+        if (this.cancelable && this.trySpecials(arena, true)) break;
         const a = this.attack!;
         const active = this.t > a.startup && this.t <= a.startup + a.active;
         if (active && !this.attackHit) arena.tryHit(this, opponent, a);
@@ -549,6 +716,17 @@ export class Fighter {
       case 'special':
         this.updateSpecial(opponent, arena);
         break;
+      case 'dash': {
+        const d = this.dashDir === 1 ? DASH.forward : DASH.back;
+        // full speed, easing off over the last third
+        const ease = Math.min(1, ((d.frames - this.t) / d.frames) * 3);
+        this.vx = this.facing * this.dashDir * d.speed * ease;
+        if (this.t >= d.frames) {
+          this.vx = 0;
+          this.setState('idle');
+        }
+        break;
+      }
       case 'hit':
       case 'block':
         this.vx *= 0.85;
@@ -662,6 +840,12 @@ export class Fighter {
     if (attack) return this.startAttack(attack, arena);
     if (this.airborne) return;
 
+    // → → dashes, ← ← backdashes (not while crouching)
+    if (!c.held.down) {
+      if (this.motion.doubleTap(6, DASH.window)) return this.startDash(1);
+      if (this.motion.doubleTap(4, DASH.window)) return this.startDash(-1);
+    }
+
     // crouching: doesn't walk, and holding back blocks low
     if (c.held.down) {
       this.vx = 0;
@@ -693,8 +877,8 @@ export class Fighter {
    * The ESP button (touch and CPU): alone = shot, with ↓ = uppercut, with ← or → = spin;
    * with an attack button held and the meter full, the MAX one. A charge teacher must charge for it too.
    */
-  private trySpecials(arena: Arena): boolean {
-    const pick = this.pickSpecial();
+  private trySpecials(arena: Arena, buffered = false): boolean {
+    const pick = this.pickSpecial(buffered);
     if (!pick) return false;
     const { kind, power, max } = pick;
     if (kind === 'projectile') this.startSpecial(power, arena, max);
@@ -704,11 +888,12 @@ export class Fighter {
   }
 
   /** Which special the buttons ask for now (null: none), with its strength. */
-  private pickSpecial(): { kind: SpecialKind; power: number; max: boolean } | null {
+  private pickSpecial(buffered = false): { kind: SpecialKind; power: number; max: boolean } | null {
     const c = this.controls;
     const m = this.motion;
-    const punch = [...PUNCHES].reverse().find(b => c.pressed(b));
-    const kick = [...KICKS].reverse().find(b => c.pressed(b));
+    const pressed = (b: Button) => this.pressedRecently(b, buffered);
+    const punch = [...PUNCHES].reverse().find(pressed);
+    const kick = [...KICKS].reverse().find(pressed);
     const full = this.meterFull;
     const { rising, rush } = this.cooldowns;
     const shot = this.cooldown === 0;
@@ -736,7 +921,7 @@ export class Fighter {
       if (kick && rush === 0 && m.quarterCircleBack()) return spin(RUSH_LENGTH[kick]);
     }
 
-    if (!c.pressed('special')) return null;
+    if (!pressed('special')) return null;
     const max = full && ATTACKS.some(b => c.held[b]);
     if (c.held.down) return (max || rising === 0) && (!charge || m.downCharged) ? up(1, max) : null;
     if (c.held.left || c.held.right) return (max || rush === 0) && (!charge || m.backCharged) ? spin(1, max) : null;
@@ -770,12 +955,14 @@ export class Fighter {
           }
         } else if (this.state === 'special' && this.specialKind === 'rising') {
           // whiffed uppercut: stays stuck for a while (and can't block) on landing
-          this.landLag = this.def.rising.recovery;
+          this.landLag = this.def.rising.recovery + this.stagger;
+          this.stagger = 0;
           this.vx = 0;
           this.setState('idle');
         } else if (this.state === 'jump' || this.state === 'attack') {
           this.crouching = false;
-          this.landLag = JUMP_LANDING;
+          this.landLag = JUMP_LANDING + this.stagger;
+          this.stagger = 0;
           this.vx = 0;
           this.setState('idle');
         }
