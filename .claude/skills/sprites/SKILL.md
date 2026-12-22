@@ -76,7 +76,3 @@ Takes ~20 s (pure-Pillow blob split). Check the result with a preview on a dark 
 
 `art.png` + `"hudFace": {"x", "y", "size"}` (a face square in art.png pixels) gives the select and HUD portraits.
 Find the square by opening art.png in an image viewer, not by reading the file.
-
-## tools/gen_tio_gui.py
-
-It's the old procedural Tio Gui. Running it **overwrites** the current tio-gui sheet.png and portrait.png. Don't run it.
