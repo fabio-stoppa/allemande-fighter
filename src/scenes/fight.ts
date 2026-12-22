@@ -227,9 +227,10 @@ const DIM_ALPHA = 0.5;
 const SUPER_DIM_ALPHA = 0.72;
 /**
  * MAX special cut-in: a big slanted panel with the attacker's art, behind the fighters during the
- * freeze. Top, height, width of each row, how far the top leans, and how long it stays (frames).
+ * freeze. Top, height, width of each row, how far the top leans, how long it stays (frames), and how
+ * far behind the attacker its middle is.
  */
-const CUT_IN = { y: 24, h: 200, w: 210, skew: 70, life: MAX.freeze + 8 } as const;
+const CUT_IN = { y: 24, h: 200, w: 210, skew: 70, life: MAX.freeze + 8, behind: 30 } as const;
 
 /** The camera rises at most this much (game pixels) following a jump. */
 const CAM_Y_MAX = 32;
@@ -1768,7 +1769,8 @@ export class FightScene implements Scene {
 
   /**
    * The art of whoever fired the MAX special, in a big slanted panel behind the fighters during the
-   * freeze: shoots in from their side, drifts slowly, and shuts like a blade at the end.
+   * freeze: right behind the attacker (kept on screen), facing where they face. It shoots in from
+   * their back, drifts slowly toward where they face, and shuts like a blade at the end.
    */
   private drawSuperCutIn(ctx: CanvasRenderingContext2D): void {
     const c = this.superCut;
@@ -1777,13 +1779,18 @@ export class FightScene implements Scene {
     const art = def.images.art;
     if (!art) return;
     const age = CUT_IN.life - c.life;
-    const from = c.side === 0 ? -1 : 1;
+    const f = this.match.fighters[c.side];
+    // it comes in from the attacker's back
+    const from = -f.facing;
     const slide = 1 - (1 - Math.min(1, age / 7)) ** 3;
     const shut = Math.min(1, c.life / 6);
     // the top leans away from the attacker; the box is wider than a row by the lean
     const skew = -from * CUT_IN.skew;
     const bw = CUT_IN.w * shut + CUT_IN.skew;
-    const cx = W / 2 + from * (36 + (1 - slide) * W * 0.8);
+    // centered a little behind the attacker on screen, all of it inside the screen
+    const at = f.x - Math.round(this.camX) + from * CUT_IN.behind;
+    const half = (CUT_IN.w + CUT_IN.skew) / 2;
+    const cx = Math.min(W - half, Math.max(half, at)) + from * (1 - slide) * W * 0.8;
     const x = cx - bw / 2;
     const { y, h } = CUT_IN;
     ctx.save();
@@ -1821,8 +1828,8 @@ export class FightScene implements Scene {
     const s = (h * 0.5) / face.size;
     ctx.save();
     ctx.translate(cx - from * age * 0.5, y + h * 0.36);
-    // player 2's art is mirrored, as on the portrait
-    if (c.side === 1) ctx.scale(-1, 1);
+    // the art faces right: mirrored when the attacker faces left
+    if (f.facing < 0) ctx.scale(-1, 1);
     ctx.imageSmoothingEnabled = true;
     const fx = face.x + face.size / 2;
     const fy = face.y + face.size / 2;
