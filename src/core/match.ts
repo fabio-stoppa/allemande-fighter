@@ -1,6 +1,18 @@
 // Fight rules: rounds, time, hits, blocking, projectiles.
 // Doesn't draw or play sound: reports what happened through `events`.
-import { AIR_TUCK, FPS, MARGIN, MAX, METER, ROUND_TIME, ROUNDS_TO_WIN, THROW, W } from './config.ts';
+import {
+  AIR_TUCK,
+  FPS,
+  MARGIN,
+  MAX,
+  METER,
+  ROUND_TIME,
+  ROUNDS_TO_WIN,
+  THROW,
+  W,
+  hitSplit,
+  splitDamage,
+} from './config.ts';
 import type { Controls } from './controls.ts';
 import { Fighter, type Arena } from './fighter.ts';
 import { type AttackData, type FighterData, type HitLevel, type SpecialData } from './types.ts';
@@ -235,9 +247,9 @@ export class Match implements Arena {
     const base = owner.def.special;
     const m = MAX.projectile;
     // the MAX one: bigger, faster, hits several times (each hit weaker than a normal one)
-    const special = max
-      ? { ...base, damage: Math.max(1, Math.round(base.damage * m.damage)), size: Math.round(base.size * m.size) }
-      : base;
+    // and each of its hits lands as MAX_SPLIT hits, each with its share of the damage
+    const damage = max ? splitDamage(Math.max(1, Math.round(base.damage * m.damage)), true) : base.damage;
+    const special = { ...base, damage, size: max ? Math.round(base.size * m.size) : base.size };
     this.projectiles.push({
       owner,
       x: owner.x + owner.facing * 24,
@@ -246,7 +258,7 @@ export class Match implements Arena {
       special,
       t: 0,
       dead: false,
-      hits: max ? m.hits : 1,
+      hits: max ? m.hits * hitSplit(true) : 1,
       wait: 0,
       max,
     });
@@ -395,8 +407,8 @@ export class Match implements Arena {
           Math.abs(p.x - q.x) < 14 &&
           Math.abs(p.y - q.y) < 20
         ) {
-          // each loses one hit: the MAX one beats a normal one and keeps going
-          for (const s of [p, q]) s.dead = --s.hits <= 0;
+          // each loses one whole hit (the MAX one, MAX_SPLIT split hits): it beats a normal one and keeps going
+          for (const s of [p, q]) s.dead = (s.hits -= hitSplit(s.max)) <= 0;
           this.emit({ type: 'clash', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
         }
       }

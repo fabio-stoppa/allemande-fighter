@@ -16,6 +16,9 @@ import {
   RUSH_LENGTH,
   SPECIAL_SPEED,
   THROW,
+  hitSplit,
+  splitDamage,
+  SPLIT_REHIT,
 } from './config.ts';
 import type { Controls } from './controls.ts';
 import { directionFrom, MotionBuffer } from './motion.ts';
@@ -116,6 +119,9 @@ export class Fighter {
   meter = 0;
   /** how many times the spinning rush has already hit */
   rushHits = 0;
+  /** how many times the uppercut has already hit, and when the last one landed */
+  risingHits = 0;
+  private risingHitAt = 0;
   /** cooldown of the uppercut and the spinning rush (the projectile's is "cooldown") */
   cooldowns = { rising: 0, rush: 0 };
   attackHit = false;
@@ -199,7 +205,7 @@ export class Fighter {
 
   /** How many times the spinning rush hits (the MAX one, more). */
   get rushHitCount(): number {
-    return this.def.rush.hits * (this.maxSpecial ? MAX.rush.hits : 1);
+    return this.def.rush.hits * hitSplit(this.maxSpecial) * (this.maxSpecial ? MAX.rush.hits : 1);
   }
 
   /** The name of the current special (the MAX version has its own). */
@@ -453,13 +459,14 @@ export class Fighter {
       startup: 0,
       active: 0,
       recovery: 0,
-      damage: Math.round(this.def.rising.damage * power * (max ? MAX.rising.damage : 1)),
+      damage: splitDamage(Math.round(this.def.rising.damage * power * (max ? MAX.rising.damage : 1)), max),
       reach: this.def.rising.reach,
       y: Math.round(this.def.height * 0.3),
       h: this.def.height,
       push: this.def.rising.push,
-      knockdown: true,
+      knockdown: false,
     };
+    this.risingHits = 0;
     if (!max) arena?.specialStarted(this, this.def.rising.name);
   }
 
@@ -473,7 +480,7 @@ export class Fighter {
       startup: 0,
       active: 0,
       recovery: 0,
-      damage: Math.round(r.damage * (max ? MAX.rush.damage : 1)),
+      damage: splitDamage(Math.round(r.damage * (max ? MAX.rush.damage : 1)), max),
       reach: r.reach,
       y: r.y,
       h: r.h,
@@ -583,8 +590,20 @@ export class Fighter {
           this.vy = r.rise * this.specialPower * (this.maxSpecial ? MAX.rising.rise : 1);
           this.vx = this.facing * r.forward;
         }
-        // only hits while rising
-        if (this.t >= r.startup && this.vy > 0 && !this.attackHit) arena.tryHit(this, opponent, this.attack!);
+        // the first hit only while rising; the MAX one's next ones SPLIT_REHIT frames apart, while still
+        // in the air; the last one knocks down
+        const split = hitSplit(this.maxSpecial);
+        const more = this.risingHits > 0 && this.risingHits < split;
+        if (more && this.t - this.risingHitAt >= SPLIT_REHIT) this.attackHit = false;
+        const window = this.risingHits === 0 ? this.vy > 0 : more && this.airborne;
+        if (this.t >= r.startup && window && !this.attackHit) {
+          this.attack!.knockdown = this.risingHits === split - 1;
+          arena.tryHit(this, opponent, this.attack!);
+          if (this.attackHit) {
+            this.risingHits++;
+            this.risingHitAt = this.t;
+          }
+        }
         break;
       }
       case 'rush': {

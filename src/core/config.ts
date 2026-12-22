@@ -352,6 +352,24 @@ export const RUSH_LENGTH: Record<'lk' | 'mk' | 'hk', number> = { lk: 0.7, mk: 1,
 export const METER = { max: 100, hit: 0.9, block: 0.45, taken: 0.6, guarded: 0.35 } as const;
 
 /**
+ * Every MAX special hit lands as MAX_SPLIT hits, each with its share of the damage (the total
+ * stays about the same): more impacts, more sparks, more drama. SPLIT_REHIT is the frames between
+ * them. Normal specials hit as usual.
+ */
+export const MAX_SPLIT = 2;
+export const SPLIT_REHIT = 6;
+
+/** How many hits each hit of a special lands as (MAX: MAX_SPLIT; normal: 1). */
+export function hitSplit(max: boolean): number {
+  return max ? MAX_SPLIT : 1;
+}
+
+/** A special's damage per split hit (never below 1). */
+export function splitDamage(damage: number, max: boolean): number {
+  return Math.max(1, Math.round(damage / hitSplit(max)));
+}
+
+/**
  * How much stronger the MAX versions are. The fight freezes for "freeze" frames when one comes out.
  *   projectile: hits several times (each hit is "damage" × the normal damage), bigger and faster
  *   rising:     much more damage, rises higher and is invincible the whole way up

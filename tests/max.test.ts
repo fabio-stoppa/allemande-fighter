@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { CpuControls } from '../src/core/ai.ts';
-import { eyesRect, MAX, METER } from '../src/core/config.ts';
+import { eyesRect, MAX, METER, MAX_SPLIT, splitDamage } from '../src/core/config.ts';
 import { Controls } from '../src/core/controls.ts';
 import { INTRO_FRAMES, Match } from '../src/core/match.ts';
 import type { ButtonState } from '../src/core/types.ts';
@@ -97,11 +97,11 @@ describe('MAX projectile', () => {
     a.meter = METER.max;
     motion(match, QCF2, { hp: true });
     unfreeze(match);
-    const events = run(match, 90);
+    const events = run(match, 150);
     const hits = events.filter(e => e.type === 'hit');
-    assert.equal(hits.length, MAX.projectile.hits);
-    const each = Math.round(a.def.special.damage * MAX.projectile.damage);
-    assert.equal(b.hp, 100 - MAX.projectile.hits * each);
+    assert.equal(hits.length, MAX.projectile.hits * MAX_SPLIT);
+    const each = splitDamage(Math.round(a.def.special.damage * MAX.projectile.damage), true);
+    assert.equal(b.hp, 100 - hits.length * each);
     assert.ok(['knockdown', 'getup'].includes(b.state));
     // its own hits don't refill the owner's meter
     assert.equal(a.meter, 0);
@@ -118,7 +118,7 @@ describe('MAX projectile', () => {
     assert.ok(clashed);
     assert.equal(match.projectiles.length, 1);
     assert.equal(match.projectiles[0].owner, a);
-    assert.equal(match.projectiles[0].hits, MAX.projectile.hits - 1);
+    assert.equal(match.projectiles[0].hits, (MAX.projectile.hits - 1) * MAX_SPLIT);
     assert.ok(b.hp === 100);
   });
 
@@ -144,10 +144,14 @@ describe('MAX uppercut and spin', () => {
     assert.equal(a.specialKind, 'rising');
     assert.ok(a.maxSpecial);
     unfreeze(match);
-    run(match, a.def.rising.startup + a.def.rising.invuln + 2);
+    const events = run(match, a.def.rising.startup + a.def.rising.invuln + 2);
     assert.ok(a.vy > 0 && a.invulnerable);
-    run(match, 4);
-    assert.equal(b.hp, 100 - Math.round(a.def.rising.damage * MAX.rising.damage));
+    events.push(...run(match, 30));
+    // lands as MAX_SPLIT hits, splitting the damage; the last one knocks down
+    const hits = events.filter(e => e.type === 'hit').length;
+    assert.equal(hits, MAX_SPLIT);
+    assert.equal(b.hp, 100 - hits * splitDamage(Math.round(a.def.rising.damage * MAX.rising.damage), true));
+    assert.ok(['knockdown', 'getup'].includes(b.state));
   });
 
   it('↓ ↙ ← ↓ ↙ ← + kick: the MAX spin hits more times', () => {
@@ -159,8 +163,8 @@ describe('MAX uppercut and spin', () => {
     assert.ok(a.maxSpecial);
     unfreeze(match);
     const hits = run(match, 120).filter(e => e.type === 'hit').length;
-    assert.equal(hits, a.def.rush.hits * MAX.rush.hits);
-    assert.equal(b.hp, 100 - hits * Math.round(a.def.rush.damage * MAX.rush.damage));
+    assert.equal(hits, a.def.rush.hits * MAX_SPLIT * MAX.rush.hits);
+    assert.equal(b.hp, 100 - hits * splitDamage(Math.round(a.def.rush.damage * MAX.rush.damage), true));
   });
 });
 
