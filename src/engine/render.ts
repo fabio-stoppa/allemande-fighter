@@ -86,6 +86,8 @@ export interface SpriteOptions {
   brightness?: number;
   /** soft colored halo around the figure (color), e.g. the special-move ghosts */
   halo?: string;
+  /** washes the figure in one color (CSS), keeping some of its shading, e.g. the MAX ghosts (sheets only) */
+  tint?: string;
   /** light from the stage over the figure (CSS rgba, alpha = strength), so it blends with the room */
   ambient?: string;
   /** rim light: a thin glowing edge on each side of the outline, in that side's color (CSS), seen on screen */
@@ -97,6 +99,8 @@ const FLASH_BRIGHTNESS = 1.8;
 const BLOCK_BRIGHTNESS = 1.25;
 /** halo blur, in screen-canvas pixels */
 const HALO_PX = 3;
+/** how much of the figure the tint covers (the rest shows its shading through) */
+const TINT_AMOUNT = 0.7;
 /** most tinted cells kept (each up to one sheet cell, ~0.6 MB); the least recently used go first */
 const CELL_CACHE_MAX = 64;
 const cellCache = new Map<string, TintedCell>();
@@ -126,11 +130,12 @@ function tintedCell(
   s: number,
   brightness: number,
   halo: string | undefined,
+  tint?: string,
 ): TintedCell {
   const r = Math.min(1, Math.ceil(s * 8) / 8);
   let id = imageIds.get(img);
   if (id === undefined) imageIds.set(img, (id = nextImageId++));
-  const key = `${id}|${sx}|${sy}|${r}|${brightness}|${halo ?? ''}`;
+  const key = `${id}|${sx}|${sy}|${r}|${brightness}|${halo ?? ''}|${tint ?? ''}`;
   let cell = cellCache.get(key);
   if (cell) {
     cellCache.delete(key); // move to the end: most recently used
@@ -149,6 +154,14 @@ function tintedCell(
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(img, sx, sy, cw, ch, padPx, padPx, cw * r, ch * r);
+    if (tint) {
+      // paints the color only over what's already drawn (the figure and its halo)
+      g.filter = 'none';
+      g.globalCompositeOperation = 'source-atop';
+      g.globalAlpha = TINT_AMOUNT;
+      g.fillStyle = tint;
+      g.fillRect(0, 0, c.width, c.height);
+    }
     cell = { c, r, pad: padPx / r };
     if (cellCache.size >= CELL_CACHE_MAX) cellCache.delete(cellCache.keys().next().value!);
   }
@@ -647,7 +660,7 @@ export function drawFighterSprite(
   ctx.scale(facing, 1);
   ctx.imageSmoothingEnabled = !(o.pixelArt ?? true);
   const brightness = o.brightness ?? (o.flash ? FLASH_BRIGHTNESS : pose === 'block' ? BLOCK_BRIGHTNESS : 1);
-  const tinted = brightness !== 1 || !!o.halo;
+  const tinted = brightness !== 1 || !!o.halo || !!o.tint;
   // the cell is drawn mirrored when facing left: its left edge is on the screen's right
   // BAIXA quality: the stage light only, no rim (two more blended passes per fighter)
   const rimSides = view.lite
@@ -683,7 +696,7 @@ export function drawFighterSprite(
       // pre-filtered copy of this cell (no breathing: flash, block and ghosts are brief)
       poseMotion(ctx, general, t, still, missing);
       const m = ctx.getTransform();
-      const cell = tintedCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, brightness, o.halo);
+      const cell = tintedCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, brightness, o.halo, o.tint);
       pickSmoothing(ctx, k / cell.r, o.pixelArt ?? true);
       const { pad } = cell;
       const c = ambient ? litCached(cell.c, 0, 0, cell.c.width, cell.c.height, ambient, rimFor(cell.r, k)) : cell.c;

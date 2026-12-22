@@ -174,7 +174,20 @@ const BLOCK_COLORS = ['#38bdf8', '#e0f2fe'];
 // warm dust, leaning toward the wood color: blends into the floor instead of looking like a glitch
 const DUST_COLORS = ['#d8b48a', '#b88c64', '#ecd2b0'];
 /** Special-move trail: how many ghosts, and how many frames apart. */
-const GHOSTS = 3;
+const GHOSTS = 6;
+/** The MAX specials' trail: more ghosts, stronger, and they linger longer. */
+const MAX_GHOSTS = 9;
+const MAX_GHOST_LINGER = 50;
+/** Frames the ghosts take to fade out after the special (or throw) ends. */
+const GHOST_LINGER = 24;
+/**
+ * Opacity of the ghost closest to the body, and how much of it the last one loses. The MAX
+ * ones are nearly solid, washed in the special's color, fading gently (the arcade afterimage look).
+ */
+const GHOST_ALPHA = 0.5;
+const GHOST_FALLOFF = 1;
+const MAX_GHOST_ALPHA = 0.9;
+const MAX_GHOST_FALLOFF = 0.65;
 /** End of the fight: how far the camera zooms in on the winner (1 = none) and how fast it gets there. */
 const VICTORY_ZOOM = 1.4;
 const VICTORY_EASE = 0.05;
@@ -271,6 +284,13 @@ export class FightScene implements Scene {
   private superCut = { side: 0, color: '#fff', life: 0 };
   /** recent positions of each fighter (for the special-move ghosts) */
   private trails: [Ghost[], Ghost[]] = [[], []];
+  /** each fighter's ghost strength (1 during the move, fading after it) and color */
+  private ghostFade = [0, 0];
+  private ghostColor = ['#ffffff', '#ffffff'];
+  /** was the move leaving the ghosts a MAX special? */
+  private ghostMax = [false, false];
+  /** did a special leave them? (those are washed in its color; a throw's aren't) */
+  private ghostSpecial = [false, false];
   /** how each fighter was in the previous frame (to kick up dust on jump, landing...) */
   private before: { state: string; air: boolean; bounces: number }[] = [];
   private shownHp: [number, number];
@@ -916,7 +936,17 @@ export class FightScene implements Scene {
 
       const trail = this.trails[i];
       trail.unshift({ x: f.x, y: this.floorY(f), pose: f.pose, ...this.poseTiming(f), facing: this.shownFacing(f) });
-      trail.length = Math.min(trail.length, GHOSTS * GHOST_STEP + 1);
+      trail.length = Math.min(trail.length, MAX_GHOSTS * GHOST_STEP + 1);
+      // full while the move lasts, then fades out (the trail catches up with the body meanwhile)
+      if (this.hasGhosts(f)) {
+        this.ghostFade[i] = 1;
+        this.ghostColor[i] = f.state === 'special' ? specialColor(f) : '#ffffff';
+        this.ghostMax[i] = f.state === 'special' && f.maxSpecial;
+        this.ghostSpecial[i] = f.state === 'special';
+      } else {
+        const linger = this.ghostMax[i] ? MAX_GHOST_LINGER : GHOST_LINGER;
+        this.ghostFade[i] = Math.max(0, this.ghostFade[i] - 1 / linger);
+      }
     });
   }
 
@@ -1248,17 +1278,24 @@ export class FightScene implements Scene {
 
   /** Ghost images behind the fighter, in the special's color, fading out. */
   private drawGhosts(ctx: CanvasRenderingContext2D, f: Fighter, pixelArt: boolean): void {
-    if (!this.hasGhosts(f)) return;
-    const color = f.state === 'special' ? specialColor(f) : '#ffffff';
+    const fade = this.ghostFade[f.side];
+    if (fade <= 0) return;
+    const color = this.ghostColor[f.side];
     const trail = this.trails[f.side];
-    for (let k = GHOSTS; k >= 1; k--) {
+    const max = this.ghostMax[f.side];
+    const count = max ? MAX_GHOSTS : GHOSTS;
+    for (let k = count; k >= 1; k--) {
       const g = trail[k * GHOST_STEP];
       if (!g) continue;
       drawFighterSprite(ctx, this.loaded(f), g.pose, g.x, g.y, g.facing, {
         t: g.t,
         progress: g.progress,
         pixelArt,
-        alpha: 0.42 * (1 - (k - 1) / GHOSTS),
+        alpha:
+          (max ? MAX_GHOST_ALPHA : GHOST_ALPHA) *
+          fade *
+          (1 - (max ? MAX_GHOST_FALLOFF : GHOST_FALLOFF) * ((k - 1) / count)),
+        tint: this.ghostSpecial[f.side] ? color : undefined,
         brightness: 1.4,
         halo: color,
       });
