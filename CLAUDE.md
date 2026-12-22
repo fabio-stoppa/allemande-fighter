@@ -42,6 +42,8 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
 - `audio`: voice recordings, the announcer, teacher name calls, synth SFX, music
 - `content`: adding a teacher or stage, background images and looping videos
 - `commit-by-topic`: splitting a big, interleaved working tree into topic commits
+- `credits`: the CRÉDITOS roll in `public/game.json`. **Any change that adds, replaces or removes a voice,
+  face, song, sound, art or video (or the tool that made it) updates the credits in the same change.**
 
 ## Token savers
 
