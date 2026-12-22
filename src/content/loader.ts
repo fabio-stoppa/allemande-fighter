@@ -1,5 +1,6 @@
 // Loads game.json, teachers and stages (in the browser).
 import {
+  ART_SD_FILE,
   BUILD_WIDTH,
   DEFAULT_SHEET,
   FIGHTER_SCALE,
@@ -9,6 +10,7 @@ import {
   EXTRA_IMAGES,
   POSES,
   SHEET_FILE,
+  SHEET_SD_FILE,
   sizeFromHeight,
   fitAttacksToBody,
   withDefaults,
@@ -36,6 +38,10 @@ export interface LoadedFighter extends FighterData {
   images: Partial<Record<ImageName, HTMLImageElement>>;
   /** sheet.png, when fighter.json has "sheet" */
   sheetImage: HTMLImageElement | null;
+  /** pixels of images.art per art.png pixel (hudFace and eyes are in art.png pixels): 0.5 when it's art-sd.png */
+  artScale: number;
+  /** the art for the small HUD portraits: art-sd.png when there is one, always; otherwise images.art */
+  portrait: { img: HTMLImageElement; scale: number } | null;
   /** already-decoded sounds (the paths live in `sounds`); null when the file didn't load */
   audio: Partial<Record<SoundKey, AudioBuffer | null>>;
   /** the "select" sound (the teacher's name) already decoded, so the announcer can say it with echo */
@@ -129,22 +135,33 @@ function check(errors: string[], file: string): void {
   if (errors.length) throw new Error(`${file}:\n- ${errors.join('\n- ')}`);
 }
 
-async function loadFighter(id: string): Promise<LoadedFighter> {
+async function loadFighter(id: string, smallArt: boolean, smallSheet: boolean): Promise<LoadedFighter> {
   const base = `fighters/${id}/`;
   const raw = await loadJSON(base + 'fighter.json');
   check(validateFighter(raw), base + 'fighter.json');
   const def = fighterDefaults(raw);
   if (def.sheet) def.sheet = withDefaults(def.sheet, DEFAULT_SHEET);
-  const sheetImage = def.sheet ? await loadImage(base + SHEET_FILE) : null;
+  // the half-size copy where the sprites are small anyway ("feet" is in sheet.png pixels: halved with it)
+  const sdSheet = def.sheet && smallSheet ? await loadImage(base + SHEET_SD_FILE) : null;
+  if (def.sheet && sdSheet) def.sheet = { ...def.sheet, feet: def.sheet.feet / 2 };
+  const sheetImage = sdSheet ?? (def.sheet ? await loadImage(base + SHEET_FILE) : null);
   if (def.sheet && !sheetImage) console.warn(`${base}fighter.json tem "sheet", mas ${SHEET_FILE} não foi encontrada`);
 
   const images: LoadedFighter['images'] = {};
   await Promise.all(
     [...POSES, ...EXTRA_IMAGES].map(async name => {
+      if (name === 'art') return;
       const img = await loadImage(`${base}${name}.png`);
       if (img) images[name] = img;
     }),
   );
+  // art.png and its half-size copy: the portraits always use the small one; the big art (select
+  // screen, MAX cut-in) uses it only with `smallArt`, and art.png otherwise
+  const sdArt = await loadImage(base + ART_SD_FILE);
+  const fullArt = smallArt && sdArt ? null : await loadImage(base + 'art.png');
+  if (fullArt ?? sdArt) images.art = (fullArt ?? sdArt)!;
+  const artScale = fullArt ? 1 : 0.5;
+  const portrait = sdArt ? { img: sdArt, scale: 0.5 } : fullArt ? { img: fullArt, scale: 1 } : null;
 
   applySize(def, raw as Record<string, unknown>, sheetImage, images.idle ?? null);
   fitAttacksToBody(def);
@@ -161,7 +178,7 @@ async function loadFighter(id: string): Promise<LoadedFighter> {
     }),
   );
   const nameVoice = audio.select ?? null;
-  return { ...def, id, images, sheetImage, audio, nameVoice, tips };
+  return { ...def, id, images, sheetImage, artScale, portrait, audio, nameVoice, tips };
 }
 
 /** heightCm and build become spriteHeight, height and width (whatever the JSON sets directly still applies). */
@@ -295,15 +312,23 @@ async function loadSfx(): Promise<SampleBank> {
   return bank;
 }
 
-/** `sd`: use the small copies of the background videos (low resolution or a phone). */
-export async function loadContent(o: { sd?: boolean } = {}): Promise<Content> {
+/**
+ * `sd`: use the small copies of the background videos (low resolution or a phone).
+ * `smallArt`: the big art (select screen, MAX cut-in) uses art-sd.png too, where a teacher has one.
+ * `smallSheet`: the sprites come from sheet-sd.png, where a teacher has one.
+ */
+export async function loadContent(
+  o: { sd?: boolean; smallArt?: boolean; smallSheet?: boolean } = {},
+): Promise<Content> {
   const sd = !!o.sd;
+  const smallArt = !!o.smallArt;
+  const smallSheet = !!o.smallSheet;
   const [game, fighterIds, stageIds] = await Promise.all([
     loadJSON('game.json'),
     loadJSON('fighters/index.json'),
     loadJSON('stages/index.json'),
   ]);
-  const fighters = await Promise.all((fighterIds as string[]).map(loadFighter));
+  const fighters = await Promise.all((fighterIds as string[]).map(id => loadFighter(id, smallArt, smallSheet)));
   const stages = await Promise.all((stageIds as string[]).map(id => loadStage(id, sd)));
   const [announcer, sfx] = await Promise.all([loadAnnouncer(), loadSfx()]);
   if (!fighters.length) throw new Error('fighters/index.json está vazio');

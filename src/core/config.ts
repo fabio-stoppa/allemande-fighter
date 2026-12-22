@@ -179,6 +179,17 @@ export const POSES: readonly Pose[] = [
 export const EXTRA_IMAGES = ['art', 'projectile', 'rising-fx', 'rush-fx'] as const;
 /** Fixed name of the sprite sheet in the teacher's folder. */
 export const SHEET_FILE = 'sheet.png';
+/**
+ * Optional small copy of a large art.png, at exactly half its size. The HUD portraits always use it;
+ * the select screen and MAX cut-in use it on phones, at 16-BIT/480p and in BAIXA quality, art.png elsewhere.
+ * hudFace and eyes stay in art.png pixels (the drawing code scales them by the image's `artScale`).
+ */
+export const ART_SD_FILE = 'art-sd.png';
+/**
+ * Optional small copy of a large sheet.png, at exactly half its size (same grid), loaded where the
+ * sprites are never shown big. "feet" stays in sheet.png pixels: the loader halves it.
+ */
+export const SHEET_SD_FILE = 'sheet-sd.png';
 
 /**
  * Values used when fighter.json has "sheet" but doesn't specify everything. The breathing cut goes

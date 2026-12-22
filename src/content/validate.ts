@@ -4,18 +4,25 @@ import { HIT_LEVELS, INPUT_STYLES, MOVES } from '../core/types.ts';
 import {
   BREATH_RANGE,
   BUILD_WIDTH,
+  ART_SD_FILE,
   EXTRA_IMAGES,
   CROUCH_RANGE,
   HEIGHT_CM_RANGE,
   POSES,
   SHEET_FILE,
+  SHEET_SD_FILE,
   STAGE_W_RANGE,
 } from '../core/config.ts';
 
 const SOUND_KEYS = ['attack', 'special', 'hit', 'ko', 'win', 'select'];
 const ATTACK_FIELDS = ['startup', 'active', 'recovery', 'damage', 'reach', 'y', 'h', 'push'];
 const SPECIAL_NUMBERS = ['startup', 'recovery', 'cooldown', 'damage', 'speed', 'size'];
-const IMAGE_FILES = new Set([...[...POSES, ...EXTRA_IMAGES].map(name => `${name}.png`), SHEET_FILE]);
+const IMAGE_FILES = new Set([
+  ...[...POSES, ...EXTRA_IMAGES].map(name => `${name}.png`),
+  SHEET_FILE,
+  SHEET_SD_FILE,
+  ART_SD_FILE,
+]);
 
 type Obj = Record<string, unknown>;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;

@@ -40,6 +40,25 @@ function checkSdVideo(dir: string): void {
   assert.ok(width <= SD_MAX_WIDTH, `background-sd.mp4 tem ${width} de largura: o máximo é ${SD_MAX_WIDTH}`);
 }
 
+/**
+ * art-sd.png / sheet-sd.png, the small copies for phones and low settings: optional, but exactly half of
+ * the big one (the face boxes and "feet" are in the big one's pixels, and get halved).
+ */
+function checkHalf(dir: string, big: string, small: string): void {
+  const sd = join(dir, small);
+  if (!existsSync(sd)) return;
+  const full = join(dir, big);
+  assert.ok(existsSync(full), `tem ${small}, mas falta o ${big} (o grande)`);
+  const b = pngSize(full);
+  const s = pngSize(sd);
+  // an odd side halves either way (645 → 322 or 323)
+  const isHalf = (s: number, b: number): boolean => Math.abs(s - b / 2) <= 0.5;
+  assert.ok(
+    isHalf(s.width, b.width) && isHalf(s.height, b.height),
+    `${small} tem ${s.width}×${s.height}, mas precisa ser metade do ${big}: ${b.width / 2}×${b.height / 2}`,
+  );
+}
+
 function folders(kind: 'fighters' | 'stages', file: string) {
   const list = readJSON(join(PUBLIC, kind, 'index.json'));
   assert.deepEqual(validateIndex(list, kind), []);
@@ -76,6 +95,11 @@ describe('teacher content (public/fighters)', () => {
         `sheet.png tem ${width}×${height}, que não divide certinho em ${cols} colunas × ${rows} linhas`,
       );
     });
+
+    it(`${id}: the small art (art-sd.png) is half of art.png`, () => checkHalf(dir, 'art.png', 'art-sd.png'));
+
+    it(`${id}: the small sprite sheet (sheet-sd.png) is half of sheet.png`, () =>
+      checkHalf(dir, 'sheet.png', 'sheet-sd.png'));
 
     it(`${id}: the configured sounds exist`, () => {
       const data = readJSON(json) as { sounds?: Record<string, string> };
@@ -125,7 +149,7 @@ describe('fight sound effects (public/sfx)', () => {
     if (!existsSync(json)) return; // no recordings: the synthesized sounds play
     const kinds = ['hit-light', 'hit-medium', 'hit-heavy', 'swing-light', 'swing-heavy', 'fall'];
     kinds.push('impact', 'impact-big', 'riser', 'boom', 'logo', 'slash');
-    kinds.push('block', 'clash', 'special', 'guitar', 'whoosh', 'coin', 'victory');
+    kinds.push('block', 'clash', 'special', 'guitar', 'whoosh', 'coin', 'victory', 'meter-full');
     const list = readJSON(json) as Record<string, unknown>;
     for (const [kind, files] of Object.entries(list)) {
       assert.ok(kinds.includes(kind), `o som "${kind}" não existe (use: ${kinds.join(', ')})`);

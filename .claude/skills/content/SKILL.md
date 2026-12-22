@@ -63,6 +63,11 @@ ffmpeg -i background.mp4 -an -vf "scale=640:-2:flags=lanczos" -c:v libx264 -prof
   -crf 24 -preset slow -movflags +faststart background-sd.mp4
 ```
 
+A large `art.png` (over ~1024 px) gets a small copy too: `art-sd.png`, **exactly half** its size, because
+`hudFace` and `eyes` stay in art.png pixels and the drawing code halves them (`tests/content.test.ts` checks it).
+The HUD portraits always use it; the select screen and MAX cut-in use it on phones, at 16-BIT/480p and in BAIXA quality:
+`python3 -c "from PIL import Image; i=Image.open('art.png'); i.resize((i.width//2, i.height//2), Image.LANCZOS).save('art-sd.png', optimize=True)"`
+
 The loader probes the mp4 (`probeVideo`, 8 s timeout) and falls back to the image. `stage.ts` tints the
 background with its own dominant color (`BG_TINT`) so the fighters pop. Change that instead of darkening the image.
 

@@ -122,12 +122,15 @@ export function drawPortrait(
     ctx.scale(-1, 1);
   }
   ctx.imageSmoothingEnabled = !pixelArt;
-  const art = f.hudFace ? f.images.art : undefined;
+  const art = f.hudFace ? f.portrait?.img : undefined;
   const face = art ? null : faceRegion(f);
   if (art && f.hudFace) {
     // the face square fills the box width; the rest of the body continues around it
-    // (the caller decides what to clip)
-    const { x: fx, y: fy, size } = f.hudFace;
+    // (the caller decides what to clip). hudFace is in art.png pixels; the portrait may be art-sd.png
+    const k = f.portrait!.scale;
+    const fx = f.hudFace.x * k;
+    const fy = f.hudFace.y * k;
+    const size = f.hudFace.size * k;
     const s = w / size;
     if (s * ctx.getTransform().a < 1) {
       ctx.imageSmoothingEnabled = true;
