@@ -7,7 +7,7 @@ import pkg from '../package.json';
 import { H, W } from './core/config.ts';
 import { FpsMeter, SlowWatch, WindowAverage } from './core/fps.ts';
 import { loadContent, type Content } from './content/loader.ts';
-import { audioBlocked, initAudio, playMusic } from './engine/audio.ts';
+import { initAudio, playMusic } from './engine/audio.ts';
 import { onMenuSound, setSamples } from './engine/sfx.ts';
 import { Crt } from './engine/crt.ts';
 import { Input, type Shortcut } from './engine/input.ts';
@@ -18,7 +18,6 @@ import { drawSlant, preloadButtonIcons } from './engine/ui.ts';
 import { lowQuality, onSettingsChange, renderScale, settings, updateSettings } from './engine/settings.ts';
 import { view } from './engine/view.ts';
 import { FightScene } from './scenes/fight.ts';
-import { drawSoundHint } from './scenes/help.ts';
 import { OptionsScene } from './scenes/options.ts';
 import { CreditsScene } from './scenes/credits.ts';
 import type { Game, Mode, Scene, TitleItem } from './scenes/scene.ts';
@@ -26,6 +25,7 @@ import { SelectScene } from './scenes/select.ts';
 import { IntroScene } from './scenes/intro.ts';
 import { SplashScene } from './scenes/splash.ts';
 import { StartScene } from './scenes/start.ts';
+import { BrowserNoticeScene } from './scenes/browser.ts';
 
 /** a phone or tablet: on-screen buttons, and AUTO quality means BAIXA */
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -317,8 +317,6 @@ class App implements Game {
   }
   mode: Mode = 'cpu';
   scene: Scene;
-  /** game steps since the page opened (animates the sound notice) */
-  private frames = 0;
   wipe: Wipe | null = null;
 
   constructor(content: Content) {
@@ -339,6 +337,11 @@ class App implements Game {
       change();
       return this.scene;
     });
+  }
+
+  /** Notice about non-Chromium browsers, between "INSIRA UMA FICHA" and the FABCOM intro (both on black). */
+  goBrowserNotice(): void {
+    this.scene = new BrowserNoticeScene(this);
   }
 
   goSplash(): void {
@@ -383,7 +386,6 @@ class App implements Game {
   }
 
   update(): void {
-    this.frames++;
     const w = this.wipe;
     if (!w) return this.scene.update();
     w.t++;
@@ -407,12 +409,6 @@ class App implements Game {
     if (this.showsVersion) drawVersion();
     if (this.wipe) drawWipe(this.wipe);
     drawPadNotice();
-    // sound still blocked: on every screen until the first key, click or touch. Bottom right corner,
-    // lifted above the FPS counter (when it's on) or, in the fight, above the special meter.
-    if (audioBlocked()) {
-      const y = settings.fps ? H - 38 : this.scene instanceof FightScene ? H - 28 : H - 8;
-      drawSoundHint(ctx, this.frames, touch, y);
-    }
   }
 }
 

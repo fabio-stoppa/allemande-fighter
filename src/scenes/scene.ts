@@ -22,6 +22,8 @@ export interface Game {
   goOptions(): void;
   /** Credits screen: the names rolling up. */
   goCredits(): void;
+  /** Unskippable notice that this browser isn't Chromium-based; moves on to the FABCOM intro by itself. */
+  goBrowserNotice(): void;
   goSplash(): void;
   /** Plays the screen transition and runs `change` while the screen is covered (a change inside one screen). */
   transition(change: () => void): void;
