@@ -10,6 +10,8 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
   CI runs the same steps. `npm run format` fixes formatting; Prettier skips `public/` (hand-formatted content).
 - `.githooks/pre-push` runs `npm run check` before every push (`npm install` enables it via `prepare`).
 - New logic in a gated file needs tests, or the coverage gate fails. Browser-only code isn't gated.
+- `npm run balance`: CPU × CPU balance report against `tools/balance.json` (see the `balance` skill).
+  `npm run measure-hitboxes`: each attack box next to how far its drawing reaches (the art is a reference only).
 - `npm run dev`: Vite at http://localhost:5173 (opening index.html directly fails: the JSON fetches are blocked).
 - `npm test` also validates everything in `public/` (JSON, images, sounds, announcer lines).
 
@@ -44,6 +46,9 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
 - `commit-by-topic`: splitting a big, interleaved working tree into topic commits
 - `credits`: the CRÉDITOS roll in `public/game.json`. **Any change that adds, replaces or removes a voice,
   face, song, sound, art or video (or the tool that made it) updates the credits in the same change.**
+- `balance`: `npm run balance`, deterministic CPU × CPU for every pairing and level. **After any change to
+  `src/core/` or a fighter.json, run it and say in the reply whether gameplay changed** (and how); after the user
+  accepts, `npm run balance -- --save` and commit `tools/balance.json` with the change.
 
 ## Token savers
 

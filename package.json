@@ -19,6 +19,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:coverage",
+    "balance": "node tools/balance.ts",
+    "measure-hitboxes": "node tools/measure-hitboxes.ts",
     "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {

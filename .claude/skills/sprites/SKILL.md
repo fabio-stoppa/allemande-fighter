@@ -34,13 +34,18 @@ Needs only Pillow (`pip install pillow`). Run the scripts with `python3`, outsid
   size and how much of it the idle pose fills. If the cell gets taller, raise `spriteHeight` by the same ratio.
 - `heightCm` instead of `spriteHeight` lets the loader measure the idle figure and size it from the real
   height (`sizeFromHeight` in `config.ts`). `build` (`slim`/`normal`/`big`) sets the collision width.
-- **The rules come first, the art follows them.** Nothing that decides who hits whom is read from the drawings
-  (AI sheets aren't consistent). Body size comes from `heightCm` (`BODY_RATIO` of the person's height);
-  where it can be hit is `BODY_PARTS` of that box (legs, torso, narrower head); attack boxes (`y`, `h`) are
-  written for an 80 px body and scaled to it (`fitAttacksToBody`); `reach` and the attack's hittable limb
-  (`LIMB_SHORTER`) come from fighter.json. Only the hit sparks use the drawing (the loaded fighter's `tips`).
-- In TREINO, pause → HITBOX: SIM shows the boxes (cyan: can be hit, red: attack). When a fist or foot is drawn
-  outside its red box, redraw that frame to match; don't change the box to fit the art.
+- **The rules come first; the art is a reference.** The game never reads who hits whom from the drawings
+  (AI sheets aren't consistent): body size comes from `heightCm` (`BODY_RATIO` of the person's height); where it
+  can be hit is `BODY_PARTS` of that box (legs, torso, narrower head); attack boxes come from the shared table in
+  `DEFAULT_FIGHTER.attacks` (`config.ts`: reach ladder light < medium < heavy, `y`/`h` written for an 80 px body
+  and scaled by `fitAttacksToBody`), unless a fighter.json overrides a move on purpose. Only the hit sparks use
+  the drawing at run time (the loaded fighter's `tips`).
+- `npm run measure-hitboxes` prints each move's box next to how far its drawing reaches, and flags a move drawn
+  25%+ longer or shorter than its box. Use it to decide what to redraw, and as the reference when changing the
+  table (then `npm run balance`, the `balance` skill). Known: Tio Gui's `chk` (sweep) is drawn kicking backwards,
+  and his sheet still lacks some final frames.
+- In TREINO, pause → HITBOX: SIM shows the boxes (cyan: body, purple: the attack's arm or leg, which can be hit;
+  red: what hits this frame, projectiles included). A frame drawn far outside its box: redraw the frame.
 - `feet` = image pixels between the soles and the cell bottom. 10 at `--height 400` sinks the soles about 3 game px
   into the floor so the fighter stands in their shadow.
 - `breath` (in `sheet`, default 0.74) = where the idle breathing cuts the frame, as a fraction of its height from the

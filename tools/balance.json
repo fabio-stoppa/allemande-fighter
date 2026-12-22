@@ -1,0 +1,303 @@
+{
+ "games": 300,
+ "fingerprint": "5aeb86276580",
+ "pairings": [
+  {
+   "a": "chamy",
+   "b": "chamy",
+   "level": "easy",
+   "games": 300,
+   "draws": 0,
+   "seconds": 73,
+   "winnerLife": 38,
+   "sides": [
+    {
+     "wins": 154,
+     "damage": 58835,
+     "hits": 9635,
+     "blocked": 3841,
+     "throws": 186,
+     "specials": 2353,
+     "supers": 207,
+     "punishes": 330,
+     "parries": 292
+    },
+    {
+     "wins": 146,
+     "damage": 57180,
+     "hits": 9290,
+     "blocked": 3809,
+     "throws": 215,
+     "specials": 2252,
+     "supers": 189,
+     "punishes": 313,
+     "parries": 251
+    }
+   ]
+  },
+  {
+   "a": "chamy",
+   "b": "chamy",
+   "level": "normal",
+   "games": 300,
+   "draws": 0,
+   "seconds": 73,
+   "winnerLife": 37,
+   "sides": [
+    {
+     "wins": 167,
+     "damage": 56136,
+     "hits": 8541,
+     "blocked": 5115,
+     "throws": 283,
+     "specials": 2487,
+     "supers": 212,
+     "punishes": 765,
+     "parries": 746
+    },
+    {
+     "wins": 133,
+     "damage": 53837,
+     "hits": 8209,
+     "blocked": 5007,
+     "throws": 270,
+     "specials": 2331,
+     "supers": 212,
+     "punishes": 732,
+     "parries": 706
+    }
+   ]
+  },
+  {
+   "a": "chamy",
+   "b": "chamy",
+   "level": "hard",
+   "games": 300,
+   "draws": 0,
+   "seconds": 66,
+   "winnerLife": 44,
+   "sides": [
+    {
+     "wins": 160,
+     "damage": 57145,
+     "hits": 7497,
+     "blocked": 4715,
+     "throws": 358,
+     "specials": 2489,
+     "supers": 294,
+     "punishes": 1469,
+     "parries": 527
+    },
+    {
+     "wins": 140,
+     "damage": 55097,
+     "hits": 7204,
+     "blocked": 4749,
+     "throws": 375,
+     "specials": 2449,
+     "supers": 265,
+     "punishes": 1430,
+     "parries": 541
+    }
+   ]
+  },
+  {
+   "a": "chamy",
+   "b": "tio-gui",
+   "level": "easy",
+   "games": 300,
+   "draws": 0,
+   "seconds": 63,
+   "winnerLife": 38,
+   "sides": [
+    {
+     "wins": 167,
+     "damage": 61760,
+     "hits": 10027,
+     "blocked": 2152,
+     "throws": 161,
+     "specials": 1198,
+     "supers": 56,
+     "punishes": 342,
+     "parries": 268
+    },
+    {
+     "wins": 133,
+     "damage": 54538,
+     "hits": 8140,
+     "blocked": 4182,
+     "throws": 146,
+     "specials": 1135,
+     "supers": 328,
+     "punishes": 222,
+     "parries": 243
+    }
+   ]
+  },
+  {
+   "a": "chamy",
+   "b": "tio-gui",
+   "level": "normal",
+   "games": 300,
+   "draws": 0,
+   "seconds": 61,
+   "winnerLife": 38,
+   "sides": [
+    {
+     "wins": 141,
+     "damage": 55905,
+     "hits": 8476,
+     "blocked": 2911,
+     "throws": 174,
+     "specials": 1142,
+     "supers": 100,
+     "punishes": 739,
+     "parries": 602
+    },
+    {
+     "wins": 159,
+     "damage": 53088,
+     "hits": 7799,
+     "blocked": 5243,
+     "throws": 141,
+     "specials": 1666,
+     "supers": 452,
+     "punishes": 492,
+     "parries": 566
+    }
+   ]
+  },
+  {
+   "a": "chamy",
+   "b": "tio-gui",
+   "level": "hard",
+   "games": 300,
+   "draws": 0,
+   "seconds": 56,
+   "winnerLife": 42,
+   "sides": [
+    {
+     "wins": 141,
+     "damage": 56544,
+     "hits": 7547,
+     "blocked": 2584,
+     "throws": 181,
+     "specials": 1602,
+     "supers": 237,
+     "punishes": 1257,
+     "parries": 485
+    },
+    {
+     "wins": 159,
+     "damage": 56136,
+     "hits": 8034,
+     "blocked": 3772,
+     "throws": 281,
+     "specials": 2644,
+     "supers": 517,
+     "punishes": 948,
+     "parries": 437
+    }
+   ]
+  },
+  {
+   "a": "tio-gui",
+   "b": "tio-gui",
+   "level": "easy",
+   "games": 300,
+   "draws": 0,
+   "seconds": 56,
+   "winnerLife": 44,
+   "sides": [
+    {
+     "wins": 143,
+     "damage": 56855,
+     "hits": 8682,
+     "blocked": 1815,
+     "throws": 115,
+     "specials": 982,
+     "supers": 302,
+     "punishes": 228,
+     "parries": 189
+    },
+    {
+     "wins": 157,
+     "damage": 57140,
+     "hits": 8694,
+     "blocked": 1727,
+     "throws": 99,
+     "specials": 941,
+     "supers": 301,
+     "punishes": 223,
+     "parries": 205
+    }
+   ]
+  },
+  {
+   "a": "tio-gui",
+   "b": "tio-gui",
+   "level": "normal",
+   "games": 300,
+   "draws": 0,
+   "seconds": 56,
+   "winnerLife": 44,
+   "sides": [
+    {
+     "wins": 160,
+     "damage": 57989,
+     "hits": 8565,
+     "blocked": 2265,
+     "throws": 105,
+     "specials": 1585,
+     "supers": 414,
+     "punishes": 496,
+     "parries": 437
+    },
+    {
+     "wins": 140,
+     "damage": 56996,
+     "hits": 8503,
+     "blocked": 2239,
+     "throws": 94,
+     "specials": 1551,
+     "supers": 396,
+     "punishes": 439,
+     "parries": 428
+    }
+   ]
+  },
+  {
+   "a": "tio-gui",
+   "b": "tio-gui",
+   "level": "hard",
+   "games": 300,
+   "draws": 0,
+   "seconds": 54,
+   "winnerLife": 41,
+   "sides": [
+    {
+     "wins": 149,
+     "damage": 58215,
+     "hits": 8315,
+     "blocked": 2067,
+     "throws": 155,
+     "specials": 2478,
+     "supers": 497,
+     "punishes": 874,
+     "parries": 420
+    },
+    {
+     "wins": 151,
+     "damage": 58781,
+     "hits": 8248,
+     "blocked": 2041,
+     "throws": 164,
+     "specials": 2462,
+     "supers": 487,
+     "punishes": 888,
+     "parries": 374
+    }
+   ]
+  }
+ ]
+}
