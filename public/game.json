@@ -4,5 +4,34 @@
   "pixelArt": true,
   "music": "menu/music.mp3",
   "menuVideo": "menu/background.mp4",
-  "credits": [{ "title": "Uma produção", "names": ["Escola de Música Allemande"] }]
+  "credits": [
+    { "title": "Uma produção", "names": ["Escola de Música Allemande", "@allemandeescola"] },
+    { "title": "Direção", "names": ["Fabio Stoppa"] },
+    { "title": "Tio Gui: voz e rosto", "names": ["Guilherme da Matta Marsi"] },
+    { "title": "Chamy: voz e rosto", "names": ["Alexandre Chamy da Costa São José"] },
+    {
+      "title": "Músicas",
+      "names": [
+        "Taverna: \"Bear Dance\" (Oaklore)",
+        "Gustavo Mugnatto · Alexandre Chamy",
+        "Aline Poliselo · Aruan Siqueira",
+        "Ovis Aries: \"Bleed\"",
+        "Menu e Sala de Ensaio: feitas com Suno"
+      ]
+    },
+    {
+      "title": "Efeitos sonoros",
+      "names": [
+        "Pixabay",
+        "Universfield · Alice Soundz · Floraphonic",
+        "Freesound Community · Freesound GameStudio",
+        "SoundReality · YodGuard · Khoamthanh",
+        "LordSonny · RescopicSound · SectionSound",
+        "Sound Garage"
+      ]
+    },
+    { "title": "Sprites e artes", "names": ["Nano Banana 3 (Google Gemini)"] },
+    { "title": "Vídeos de fundo", "names": ["Kling AI"] },
+    { "title": "Programação", "names": ["Feito com Claude Code (Anthropic)"] }
+  ]
 }
