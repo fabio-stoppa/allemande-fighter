@@ -1054,6 +1054,8 @@ export interface SpecialFx {
   air: number;
   /** opacity (the effect fades out at the end) */
   alpha: number;
+  /** the MAX version (the rush ring gets bigger, doubled and wilder) */
+  max?: boolean;
 }
 
 /**
@@ -1117,17 +1119,30 @@ export function drawSpecialFx(
   ctx.restore();
 }
 
-/** Bright heads running around the rush ring, each dragging a fading tail. */
-const RING_HEADS = 3;
 /** Points sampled around the ring. */
 const RING_STEPS = 72;
+/**
+ * The rush ring is drawn this much bigger than the attack box (x: across, y: up and down), so it
+ * reads as a whirlwind around the whole body; the hit area stays the box.
+ */
+const RING_DRAW = { x: 1.3, y: 1.9 } as const;
+/**
+ * The ring's look, normal and MAX: bright heads running around it (each dragging a tail `tail`
+ * radians long), spin speed (radians a frame), and for MAX a second, wider ring spinning the other way
+ * (`outer` times the size), sparks flung off the heads and longer streaks.
+ */
+const RING_LOOK = {
+  normal: { heads: 3, tail: 2.2, spin: 0.5, outer: 0, sparks: 0, streaks: 3, scale: 1 },
+  max: { heads: 5, tail: 1.6, spin: 0.75, outer: 1.35, sparks: 10, streaks: 7, scale: 1.2 },
+} as const;
 
 /**
- * The rush ring: an ellipse filling the rush's attack box (reach to each side, the box's height
- * top to bottom), so what's drawn is what hits. Seen from slightly above: its far half (top of
- * the ellipse on screen) passes behind the body and its near half (bottom) in front.
- * Bright heads spin around it in the fighter's turning direction, each with a tail; the near
- * half is thicker and stronger (closer to the camera).
+ * The rush ring: an ellipse around the rush's attack box (RING_DRAW times it, so the whirlwind wraps
+ * the body). Seen from slightly above: its far half (top of the ellipse on screen) passes behind the
+ * body and its near half (bottom) in front. Bright heads spin around it in the fighter's turning
+ * direction, each with a tail; the near half is thicker and stronger (closer to the camera).
+ * The MAX one is bigger and faster, with more heads, a glow, a second wider ring spinning the other
+ * way, sparks flung off the heads and longer speed streaks.
  */
 function drawRushRing(
   ctx: Ctx,
@@ -1139,24 +1154,74 @@ function drawRushRing(
   block: (px: number, py: number, size: number, color: string) => void,
   B: number,
 ): void {
+  const look = fx.max ? RING_LOOK.max : RING_LOOK.normal;
   const boxY = fx.boxY ?? fx.height * 0.36;
   const boxH = fx.boxH ?? fx.height * 0.28;
   const cy = y - boxY - boxH / 2;
-  const rx = fx.reach;
-  const ry = Math.max(4, boxH / 2);
-  const spin = fx.t * 0.5 * facing;
-  const TAIL = 2.2; // radians of tail behind each head
+  const rx = fx.reach * RING_DRAW.x * look.scale;
+  const ry = Math.max(6, (boxH / 2) * RING_DRAW.y * look.scale);
+  const spin = fx.t * look.spin * facing;
 
   if (layer !== 'front') {
+    if (fx.max) {
+      // a glow in the special's color behind the body, pulsing
+      const glow = glowSprite(fx.color);
+      const g = rx * 2.6 * (1 + Math.sin(fx.t * 0.6) * 0.08);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = fx.alpha * 0.45;
+      ctx.drawImage(glow, x - g / 2, cy - g * 0.35, g, g * 0.7);
+      ctx.restore();
+    }
     // speed streaks behind
     ctx.fillStyle = fx.color;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < look.streaks; i++) {
+      const len = fx.max ? 24 : 14;
       const lx = x - facing * (rx + 6 + ((fx.t * 5 + i * 11) % 22));
       ctx.globalAlpha = fx.alpha * 0.5;
-      ctx.fillRect(Math.round(Math.min(lx, lx - facing * 14)), Math.round(cy - ry + i * ry), 14, 2);
+      const ly = cy - ry + ((i + 0.5) / look.streaks) * ry * 2;
+      ctx.fillRect(Math.round(Math.min(lx, lx - facing * len)), Math.round(ly), len, 2);
     }
   }
 
+  ringPass(ctx, fx, x, cy, rx, ry, spin, facing, look.heads, look.tail, 1, layer, block, B);
+  if (look.outer) {
+    // the second ring: wider, a bit lower, fainter, spinning the other way
+    const back = -facing as 1 | -1;
+    const r2 = look.outer;
+    ringPass(ctx, fx, x, cy + ry * 0.25, rx * r2, ry * r2, -spin * 0.8, back, 3, 2.6, 0.6, layer, block, B);
+  }
+  if (look.sparks && layer !== 'back') {
+    // sparks flung off the heads along the spin, a new batch every few frames
+    for (let i = 0; i < look.sparks; i++) {
+      const life = (fx.t + i * 3) % 12;
+      const head = spin + (i / look.sparks) * Math.PI * 2;
+      const out = 1 + life * 0.06;
+      const px = x + Math.cos(head) * rx * out - facing * Math.sin(head) * life * 1.5;
+      const py = cy + Math.sin(head) * ry * out - life * 0.8;
+      ctx.globalAlpha = fx.alpha * (1 - life / 12);
+      block(px, py, B, i % 3 ? fx.color : '#ffffff');
+    }
+  }
+}
+
+/** One ring around (x, cy): `heads` bright heads spinning with tails, `strength` its opacity. */
+function ringPass(
+  ctx: Ctx,
+  fx: SpecialFx,
+  x: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  spin: number,
+  facing: 1 | -1,
+  heads: number,
+  tail: number,
+  strength: number,
+  layer: FxLayer,
+  block: (px: number, py: number, size: number, color: string) => void,
+  B: number,
+): void {
   for (let i = 0; i < RING_STEPS; i++) {
     const a = (i / RING_STEPS) * Math.PI * 2;
     const depth = Math.sin(a); // > 0: the near half (lower on screen)
@@ -1164,16 +1229,16 @@ function drawRushRing(
     if ((layer === 'front' && !near) || (layer === 'back' && near)) continue;
     // how close this point is behind the nearest head (1 at the head, 0 past the tail)
     let streak = 0;
-    for (let k = 0; k < RING_HEADS; k++) {
-      const head = spin + (k / RING_HEADS) * Math.PI * 2;
+    for (let k = 0; k < heads; k++) {
+      const head = spin + (k / heads) * Math.PI * 2;
       let d = (head - a) * facing;
       d = ((d % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      streak = Math.max(streak, 1 - d / TAIL);
+      streak = Math.max(streak, 1 - d / tail);
     }
     const px = x + Math.cos(a) * rx;
     const py = cy + depth * ry;
     // dimmer far away, a faint band all around so the ring reads as one piece
-    ctx.globalAlpha = fx.alpha * (0.15 + 0.85 * streak) * (near ? 1 : 0.5);
+    ctx.globalAlpha = fx.alpha * strength * (0.15 + 0.85 * streak) * (near ? 1 : 0.5);
     const size = near && streak > 0.5 ? B * 2 : B;
     block(px, py, size, streak > 0.85 ? '#ffffff' : fx.color);
     if (near && streak > 0.3) block(px, py + B, B, fx.color);

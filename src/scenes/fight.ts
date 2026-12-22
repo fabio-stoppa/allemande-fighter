@@ -1462,7 +1462,7 @@ export class FightScene implements Scene {
   /** The uppercut effect (rising and a bit after) or the spinning rush effect (while advancing). */
   private specialFx(f: Fighter): SpecialFx | null {
     if (f.state !== 'special') return null;
-    const base = { color: specialColor(f), height: f.def.height, air: f.y };
+    const base = { color: specialColor(f), height: f.def.height, air: f.y, max: f.maxSpecial };
     if (f.specialKind === 'rising') {
       const t = f.t - f.def.rising.startup;
       if (t < 0) return null;
