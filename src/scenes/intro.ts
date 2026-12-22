@@ -1,6 +1,6 @@
 // Intro: "Escola de Música Allemande apresenta", then the emblem assembles piece by piece —
 // staff, treble clef drawn like a pen, circle, laurels, banner — and FIGHTER drops
-// with a jolt. Once done, the emblem rises a bit and the JOGAR / OPÇÕES menu appears
+// with a jolt. Once done, the emblem rises a bit and the JOGAR / TREINO / OPÇÕES menu appears
 // (← → picks, punch/START confirms). During assembly, any button skips to that finished title menu.
 import { H, W } from '../core/config.ts';
 import { PAD_LABELS } from '../core/controls.ts';
@@ -14,6 +14,7 @@ import type { Game, Scene, TitleItem } from './scene.ts';
 
 const MENU: { item: TitleItem; label: string }[] = [
   { item: 'play', label: 'JOGAR' },
+  { item: 'training', label: 'TREINO' },
   { item: 'options', label: 'OPÇÕES' },
 ];
 
@@ -111,7 +112,7 @@ export class IntroScene implements Scene {
       }
     }
     // during assembly the button skips to the finished title menu; once the menu is up, it confirms the item.
-    // JOGAR goes to fighter select (1 player; the 2nd joins there by pressing their START)
+    // JOGAR goes to fighter select (1 player; the 2nd joins there by pressing their START); TREINO too, alone
     if (pressed && t < READY) {
       // the screen transition covers the jump (this screen is frozen while the blades close)
       this.game.transition(() => {
@@ -123,8 +124,9 @@ export class IntroScene implements Scene {
     if (pressed) {
       this.done = true;
       confirmHit();
-      if (t >= READY && MENU[this.menu].item === 'options') this.game.goOptions();
-      else this.game.goSelect({ newGame: true });
+      const item = t >= READY ? MENU[this.menu].item : 'play';
+      if (item === 'options') this.game.goOptions();
+      else this.game.goSelect({ newGame: true, training: item === 'training' });
     }
   }
 

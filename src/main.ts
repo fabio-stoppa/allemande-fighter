@@ -360,8 +360,8 @@ class App implements Game {
     this.go(() => new OptionsScene(this));
   }
 
-  goSelect(o: { newGame?: boolean } = {}): void {
-    if (o.newGame) this.mode = 'cpu';
+  goSelect(o: { newGame?: boolean; training?: boolean } = {}): void {
+    if (o.newGame) this.mode = o.training ? 'training' : 'cpu';
     this.go(() => {
       playMusic(this.content.menuMusic);
       return new SelectScene(this);

@@ -133,7 +133,7 @@ export class SelectScene implements Scene {
 
   private updateFighters(): void {
     const { input, mode } = this.game;
-    if (mode === 'cpu') {
+    if (mode !== 'versus') {
       // alone, player 1 picks their teacher and then the CPU's; kick steps back one pick
       const c = input.players[0];
       const side = this.locked[0] ? 1 : 0;
@@ -515,7 +515,7 @@ export class SelectScene implements Scene {
     const color = this.locked[p] ? '#facc15' : COLORS[p];
     const at = (w: number): number => (left ? edge : edge - w);
 
-    const tag = p === 1 && this.game.mode === 'cpu' ? 'CPU' : `${p + 1}P`;
+    const tag = p === 1 && this.game.mode !== 'versus' ? 'CPU' : `${p + 1}P`;
     drawSlant(ctx, at(30), 112, 30, 11, { skew: 4, fill: color, drop: 2 });
     drawText(ctx, tag, at(30) + 15, 118, { size: 7, color: this.locked[p] ? '#111' : '#fff', shadow: false });
 
@@ -740,7 +740,7 @@ export class SelectScene implements Scene {
       ctx.stroke();
       ctx.restore();
       // tag above the card: 1P on the left, 2P on the right
-      const tag = p === 1 && this.game.mode === 'cpu' ? 'CPU' : `${p + 1}P`;
+      const tag = p === 1 && this.game.mode !== 'versus' ? 'CPU' : `${p + 1}P`;
       const tx = x + CARD / 2 + (p === 0 ? -6 : 10);
       const ty = y - 8 + Math.sin(this.t * 0.15 + p * 2);
       drawSlant(ctx, tx - 12, ty - 5, 24, 10, { skew: 3, fill: color, drop: 1 });

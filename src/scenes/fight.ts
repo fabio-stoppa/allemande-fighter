@@ -1,4 +1,4 @@
-import { CpuControls } from '../core/ai.ts';
+import { CpuControls, SpecialSpammer, TRAINING_CPU, type TrainingCpu } from '../core/ai.ts';
 import { KICKS, PUNCHES, type Pose } from '../core/types.ts';
 import { FLOOR, FPS, H, MAX, METER, THROW, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
@@ -74,32 +74,42 @@ interface ComboShow {
 }
 type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
 
-// Pause menu (START or Esc during the fight); TREINO only against the CPU
-const PAUSE_ITEMS = ['continue', 'moves', 'training', 'restart', 'options', 'title'] as const;
+// Pause menu (START or Esc during the fight); the CPU row only in training
+const PAUSE_ITEMS = ['continue', 'moves', 'dummy', 'restart', 'options', 'title'] as const;
 type PauseItem = (typeof PAUSE_ITEMS)[number];
-const PAUSE_LABELS: Record<Exclude<PauseItem, 'training'>, string> = {
+const PAUSE_LABELS: Record<Exclude<PauseItem, 'dummy'>, string> = {
   continue: 'CONTINUAR',
   restart: 'RECOMEÇAR',
   moves: 'GOLPES',
   options: 'OPÇÕES',
   title: 'SAIR',
 };
-/** pause panel, laid out like the options screen's (narrower): row pitch and the TREINO switch's width */
+/** pause panel, laid out like the options screen's (narrower): row pitch */
 const PAUSE_W = 200;
+/** wider in training, for the CPU row's four values */
+const PAUSE_W_TRAINING = 250;
 const PAUSE_PITCH = 22;
-const PAUSE_VALUE_W = 60;
+/** the training CPU row's switch: three values, 6 px a letter at its size */
+const DUMMY_VALUE_W = 168;
+const DUMMY_LABELS: Record<TrainingCpu, string> = {
+  still: 'PARADO',
+  normal: 'NORMAL',
+  specials: 'ESPEC.',
+  max: 'MAX',
+};
 /** the last row (SAIR) sits apart, under a brighter line, like VOLTAR in the options */
-const pauseBox = (n: number) => {
+const pauseBox = (n: number, w = PAUSE_W) => {
   const h = 18 + n * PAUSE_PITCH;
-  return { x: (W - PAUSE_W) / 2, y: (H - h) / 2 + 6, w: PAUSE_W, h };
+  return { x: (W - w) / 2, y: (H - h) / 2 + 6, w, h };
 };
 const pauseRowY = (b: { y: number }, i: number, n: number) => b.y + 17 + i * PAUSE_PITCH + (i === n - 1 ? 8 : 0);
 /**
- * Training (pause → TREINO, against the CPU): the CPU stands still pressing nothing, both life
- * bars refill whenever the fighter is back on their feet, and the clock doesn't run. For trying
- * moves and checking the hit boxes (?hitboxes). Kept for the next fights until turned off.
+ * Training (TREINO in the main menu): against a CPU that stands still pressing nothing, fights as
+ * usual, or fires its specials in turn, normal or MAX, to watch their animations (pause → CPU). Both life bars refill
+ * whenever the fighter is back on their feet, and the clock doesn't run. For trying moves and
+ * checking the hit boxes (?hitboxes). The CPU setting is kept for the next training fights.
  */
-let training = false;
+let trainingCpu: TrainingCpu = 'still';
 /** Move list (pause → GOLPES): the panel and the height of each row. */
 const MOVES_PANEL = { w: 380, h: 176 };
 const MOVES_ROW = 13;
@@ -255,6 +265,11 @@ export class FightScene implements Scene {
   private readonly defs: [LoadedFighter, LoadedFighter];
   private readonly match: Match;
   private readonly cpu: CpuControls | null;
+  /** training mode (TREINO in the main menu) */
+  private readonly training: boolean;
+  /** the training CPU firing its specials (null: it stands still or fights as usual); remade when the setting changes */
+  private spammer: SpecialSpammer | null = null;
+  private spammerMode: TrainingCpu = 'still';
   /** sparks, dust, rings and flares */
   /** impacts lit by the stage like the fighters (read when one appears, so after the constructor) */
   private fx = new Effects({ at: x => this.impactLight(x), draw: drawLit });
@@ -355,7 +370,8 @@ export class FightScene implements Scene {
     this.stage = stage;
     // the round intro gives it time to arrive before the first hit
     preloadImpacts();
-    this.cpu = game.mode === 'cpu' ? new CpuControls() : null;
+    this.cpu = game.mode === 'versus' ? null : new CpuControls();
+    this.training = game.mode === 'training';
     const [p1, p2] = game.input.players;
     this.match = new Match(defs, [p1, this.cpu ?? p2], { width: stage.width, screen: W });
     this.camX = this.cameraTarget();
@@ -477,8 +493,14 @@ export class FightScene implements Scene {
   /** One fight frame: fighters, particles, shakes and flashes. */
   private tick(): void {
     const m = this.match;
-    if (this.cpu && training) {
-      this.cpu.set({});
+    if (this.cpu && this.training) {
+      if (this.spammerMode !== trainingCpu) {
+        this.spammerMode = trainingCpu;
+        const spams = trainingCpu === 'specials' || trainingCpu === 'max';
+        this.spammer = spams ? new SpecialSpammer(trainingCpu === 'max') : null;
+      }
+      if (trainingCpu === 'normal') this.cpu.think(m.fighters[1], m.fighters[0], m);
+      else this.cpu.set(this.spammer ? this.spammer.buttons(m.fighters[1], m) : {});
       this.keepTraining();
     } else if (this.cpu) this.cpu.think(m.fighters[1], m.fighters[0], m);
     for (const e of m.step()) this.onEvent(e);
@@ -537,16 +559,20 @@ export class FightScene implements Scene {
     if (input.anyPressed('down')) this.movePause(1);
     // ← → flip the TREINO switch, like the options' NÃO/SIM rows
     const side = input.anyPressed('left') ? false : input.anyPressed('right') ? true : null;
-    if (side !== null && this.pauseItems[this.pauseRow] === 'training' && training !== side) {
-      training = side;
-      blip();
+    // ← → pick what the training CPU does
+    if (side !== null && this.pauseItems[this.pauseRow] === 'dummy') {
+      const i = TRAINING_CPU.indexOf(trainingCpu) + (side ? 1 : -1);
+      if (i >= 0 && i < TRAINING_CPU.length) {
+        trainingCpu = TRAINING_CPU[i];
+        blip();
+      }
     }
     if (input.anyPressed(...PUNCHES, 'start')) this.choosePause(this.pauseItems[this.pauseRow]);
   }
 
-  /** The pause menu's rows: TREINO only against the CPU. */
+  /** The pause menu's rows: the CPU row only in training. */
   private get pauseItems(): readonly PauseItem[] {
-    return this.cpu ? PAUSE_ITEMS : PAUSE_ITEMS.filter(i => i !== 'training');
+    return this.training ? PAUSE_ITEMS : PAUSE_ITEMS.filter(i => i !== 'dummy');
   }
 
   private movePause(d: number): void {
@@ -562,8 +588,8 @@ export class FightScene implements Scene {
 
   private choosePause(item: PauseItem): void {
     if (item === 'continue') return this.setPaused(false);
-    if (item === 'training') {
-      training = !training;
+    if (item === 'dummy') {
+      trainingCpu = TRAINING_CPU[(TRAINING_CPU.indexOf(trainingCpu) + 1) % TRAINING_CPU.length];
       confirmHit(0.3);
       return;
     }
@@ -614,7 +640,7 @@ export class FightScene implements Scene {
   /** The pause panel, in the options screen's look: labels on the left, a highlight band that slides. */
   private drawPauseUI(ctx: CanvasRenderingContext2D): void {
     const items = this.pauseItems;
-    const box = pauseBox(items.length);
+    const box = pauseBox(items.length, this.training ? PAUSE_W_TRAINING : PAUSE_W);
     const rows = items.map((_, i) => pauseRowY(box, i, items.length));
     drawMenuTitle(ctx, 'PAUSA', box.y - 20);
     drawFrameBack(ctx, box);
@@ -631,11 +657,12 @@ export class FightScene implements Scene {
         drawText(ctx, PAUSE_LABELS.title, W / 2, y, { size: 7, color, shadow: false });
         return;
       }
-      const label = item === 'training' ? 'TREINO' : PAUSE_LABELS[item];
+      const label = item === 'dummy' ? 'CPU' : PAUSE_LABELS[item];
       drawText(ctx, label, box.x + 24 + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
-      if (item === 'training') {
-        const right = box.x + box.w - 22;
-        drawSegments(ctx, right - PAUSE_VALUE_W, PAUSE_VALUE_W, y, ['NÃO', 'SIM'], training ? 1 : 0, selected);
+      const right = box.x + box.w - 22;
+      if (item === 'dummy') {
+        const labels = TRAINING_CPU.map(m => DUMMY_LABELS[m]);
+        drawSegments(ctx, right - DUMMY_VALUE_W, DUMMY_VALUE_W, y, labels, TRAINING_CPU.indexOf(trainingCpu), selected);
       }
     });
   }
@@ -1493,7 +1520,7 @@ export class FightScene implements Scene {
 
       // name on a tab below the bar, with the player tag
       const name = def.name.toUpperCase();
-      const tag = !left && this.cpu ? (training ? 'TREINO' : 'CPU') : `${i + 1}P`;
+      const tag = !left && this.cpu ? (this.training ? 'TREINO' : 'CPU') : `${i + 1}P`;
       const tagW = textWidth(ctx, tag, 5) + 8;
       const nameW = textWidth(ctx, name, 7) + 14;
       const tabW = tagW + nameW;

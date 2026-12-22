@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { CpuControls } from '../src/core/ai.ts';
+import { CpuControls, SpecialSpammer } from '../src/core/ai.ts';
 import { Controls } from '../src/core/controls.ts';
 import { INTRO_FRAMES, Match } from '../src/core/match.ts';
-import { fighter } from './helpers.ts';
+import { fighter, fightingMatch } from './helpers.ts';
 
 /** Predictable "random" generator, so the tests always give the same result. */
 function seeded(seed = 1): () => number {
@@ -105,5 +105,39 @@ describe('CPU reactions', () => {
     // rising uppercut (ESP + ↓) or crouching heavy punch (↓ + hp); the plan itself already went back to idle
     const h = cpu.held;
     assert.ok(h.down && (h.special || h.hp), `buttons were ${JSON.stringify(h)}`);
+  });
+});
+
+describe('training dummy that spams specials', () => {
+  /** The specials B starts while the spammer drives it (A just stands there, life refilled). */
+  const spam = (max: boolean, inputs?: 'charge') => {
+    const defs = [fighter({ name: 'A' }), fighter({ name: 'B', ...(inputs ? { inputs } : {}) })] as const;
+    const { match, a, b, c2 } = fightingMatch({ defs: [...defs] });
+    const dummy = new SpecialSpammer(max);
+    const started: string[] = [];
+    let was = false;
+    for (let i = 0; i < 2000 && started.length < 4; i++) {
+      c2.set(dummy.buttons(b, match));
+      match.fighters[0].controls.set({});
+      match.step();
+      a.hp = a.maxHp;
+      const now = b.state === 'special';
+      if (now && !was) started.push(`${b.specialKind}${b.maxSpecial ? '+max' : ''}`);
+      was = now;
+    }
+    return started;
+  };
+
+  it('fires the three specials in turn', () => {
+    assert.deepEqual(spam(false), ['projectile', 'rising', 'rush', 'projectile']);
+  });
+
+  it('fires the MAX ones, filling the meter itself', () => {
+    assert.deepEqual(spam(true), ['projectile+max', 'rising+max', 'rush+max', 'projectile+max']);
+  });
+
+  it('charges first for a charge teacher', () => {
+    assert.deepEqual(spam(false, 'charge'), ['projectile', 'rising', 'rush', 'projectile']);
+    assert.deepEqual(spam(true, 'charge').slice(0, 3), ['projectile+max', 'rising+max', 'rush+max']);
   });
 });

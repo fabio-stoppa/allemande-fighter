@@ -1,10 +1,11 @@
 // Simple CPU: walks, attacks when close, sometimes blocks (crouching against low attacks),
 // knocks jumpers down with the crouching heavy punch, sweeps, throws and fires specials from afar.
+import { METER } from './config.ts';
 import { Controls } from './controls.ts';
 import { CHARGE } from './motion.ts';
 import type { Fighter } from './fighter.ts';
 import type { Match } from './match.ts';
-import type { AttackName, ButtonState } from './types.ts';
+import type { AttackName, ButtonState, SpecialKind } from './types.ts';
 
 type Plan =
   | 'idle'
@@ -213,5 +214,61 @@ export class CpuControls extends Controls {
       case 'idle':
         return {};
     }
+  }
+}
+
+/**
+ * What the CPU does in training: stands still, fights as usual, or fires its specials one after the
+ * other (projectile, uppercut, spinning rush), the normal ones or the MAX ones, so their animations
+ * can be watched.
+ */
+export type TrainingCpu = 'still' | 'normal' | 'specials' | 'max';
+export const TRAINING_CPU: readonly TrainingCpu[] = ['still', 'normal', 'specials', 'max'];
+
+const SPAM_ORDER: readonly SpecialKind[] = ['projectile', 'rising', 'rush'];
+/** frames the CPU waits, once free again (and its shot gone), before the next special */
+export const SPAM_REST = 30;
+
+/**
+ * Training dummy that fires its specials in turn, through the ESP button (+ an attack button for
+ * the MAX one, with the meter filled up first). A charge teacher holds ↙ for the charge before each.
+ */
+export class SpecialSpammer {
+  private next = 0;
+  private wait = SPAM_REST;
+  private charge = 0;
+  private readonly max: boolean;
+
+  constructor(max: boolean) {
+    this.max = max;
+  }
+
+  /** This frame's buttons for `me`. Call before match.step(). */
+  buttons(me: Fighter, match: Match): ButtonState {
+    const busy = match.phase !== 'fight' || !me.canAct || me.airborne || match.projectiles.some(p => p.owner === me);
+    if (busy) {
+      this.wait = SPAM_REST;
+      this.charge = 0;
+      return {};
+    }
+    if (this.wait > 0) {
+      this.wait--;
+      return {};
+    }
+    const kind = SPAM_ORDER[this.next];
+    // the normal ones wait for their cooldown; the MAX ones ignore it
+    const cooldown = kind === 'projectile' ? me.cooldown : me.cooldowns[kind];
+    if (!this.max && cooldown > 0) return {};
+    const back = me.facing === 1 ? 'left' : 'right';
+    if (me.def.inputs === 'charge' && this.charge < CHARGE.frames + 2) {
+      this.charge++;
+      return { down: true, [back]: true };
+    }
+    this.charge = 0;
+    this.next = (this.next + 1) % SPAM_ORDER.length;
+    this.wait = SPAM_REST;
+    if (this.max) me.meter = METER.max;
+    const held: ButtonState = kind === 'rising' ? { down: true } : kind === 'rush' ? { [back]: true } : {};
+    return { ...held, special: true, ...(this.max ? { hp: true } : {}) };
   }
 }
