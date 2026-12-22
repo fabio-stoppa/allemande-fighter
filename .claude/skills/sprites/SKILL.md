@@ -56,8 +56,8 @@ including air frames (the game raises the fighter), which is right for full shee
 ## Rules that save regenerations
 
 - Facing RIGHT, transparent background, full body, same scale everywhere. The game mirrors the sprite.
-- **Body only.** Projectile, uppercut trail and rush whirlwind are separate images (`projectile.png`,
-  `rising-fx.png`, `rush-fx.png`), or drawn by the game in the special's color when missing.
+- **Body only.** Projectile and uppercut trail are separate images (`projectile.png`, `rising-fx.png`),
+  or drawn by the game in the special's color when missing. The rush ring is always drawn by the game.
 - No capes, ribbons or instruments sticking out: they break the blob separation and the hitboxes.
 - Missing poses fall back automatically (`poseFallbacks` in `src/core/animation.ts`): a crouch attack uses the
   squashed standing one, an air attack uses the standing one, knockdown uses ko, rising uses chp, rush uses hk

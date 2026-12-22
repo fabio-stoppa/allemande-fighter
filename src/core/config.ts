@@ -200,10 +200,11 @@ export const POSES: readonly Pose[] = [
 ];
 /**
  * Images that aren't poses. Special-move effects live outside the sprite, so the game
- * animates them separately: projectile.png (the shot), rising-fx.png (the uppercut trail) and
- * rush-fx.png (the whirlwind). Without them, the game draws effects in each special's color.
+ * animates them separately: projectile.png (the shot) and rising-fx.png (the uppercut trail).
+ * Without them, the game draws effects in each special's color. The rush ring is always drawn
+ * by the game (it wraps around the body: half behind the sprite, half in front).
  */
-export const EXTRA_IMAGES = ['art', 'projectile', 'rising-fx', 'rush-fx'] as const;
+export const EXTRA_IMAGES = ['art', 'projectile', 'rising-fx'] as const;
 /** Fixed name of the sprite sheet in the teacher's folder. */
 export const SHEET_FILE = 'sheet.png';
 /**

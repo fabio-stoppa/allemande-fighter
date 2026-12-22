@@ -1012,6 +1012,9 @@ function drawPlaceholder(ctx: Ctx, f: LoadedFighter, pose: Pose, t: number, prog
   }
 }
 
+/** Which part of a special effect to draw: behind the sprite, in front of it, or both. */
+export type FxLayer = 'back' | 'front' | 'all';
+
 /** A special-move effect, drawn by the game (lives outside the sprite). */
 export interface SpecialFx {
   kind: 'rising' | 'rush';
@@ -1021,6 +1024,9 @@ export interface SpecialFx {
   /** body height and attack reach, in game pixels */
   height: number;
   reach: number;
+  /** the rush's attack box: where it starts above the feet, and its height (the ring fills it) */
+  boxY?: number;
+  boxH?: number;
   /** height above the floor (the uppercut rises) */
   air: number;
   /** opacity (the effect fades out at the end) */
@@ -1029,8 +1035,10 @@ export interface SpecialFx {
 
 /**
  * Uppercut: a column of fire in the special's color, from the floor to the fist.
- * Spinning rush: a whirlwind at the waist, with speed streaks behind.
- * With rising-fx.png / rush-fx.png in the teacher's folder, uses those images instead.
+ * Spinning rush: a ring spinning around the body, the size of its attack box, with speed streaks behind. Drawn in two
+ * layers: `back` (the far half of the ring and the streaks, before the sprite) and `front`
+ * (the near half, after it), so the ring wraps around the body.
+ * With rising-fx.png in the teacher's folder, the uppercut uses that image instead.
  * (x, y) are the fighter's feet on screen.
  */
 export function drawSpecialFx(
@@ -1041,6 +1049,7 @@ export function drawSpecialFx(
   y: number,
   facing: 1 | -1,
   pixelArt = true,
+  layer: FxLayer = 'all',
 ): void {
   if (fx.alpha <= 0) return;
   ctx.save();
@@ -1080,35 +1089,72 @@ export function drawSpecialFx(
       }
     }
   } else {
-    const cy = y - fx.height * 0.5;
-    const rx = fx.reach;
-    const ry = Math.max(4, fx.height * 0.12);
-    const img = f.images['rush-fx'];
-    if (img) {
-      // spins: mirrors the image every few frames
-      const w = rx * 2;
-      const h = (img.height / img.width) * w;
-      ctx.translate(x, cy);
-      ctx.scale(Math.floor(fx.t / 4) % 2 ? -1 : 1, 1);
-      ctx.drawImage(img, -w / 2, -h / 2, w, h);
-    } else {
-      // speed streaks behind
-      ctx.fillStyle = fx.color;
-      for (let i = 0; i < 3; i++) {
-        const lx = x - facing * (rx + 6 + ((fx.t * 5 + i * 11) % 22));
-        ctx.globalAlpha = fx.alpha * 0.5;
-        ctx.fillRect(Math.round(Math.min(lx, lx - facing * 14)), Math.round(cy - ry + i * ry), 14, 2);
-      }
-      // whirlwind: dots on a spinning ellipse; the front ones stronger
-      for (let i = 0; i < 18; i++) {
-        const a = (i / 18) * Math.PI * 2 + fx.t * 0.55 * facing;
-        const front = Math.sin(a) > 0;
-        ctx.globalAlpha = fx.alpha * (front ? 0.85 : 0.35) * (0.4 + (i % 6) / 10);
-        block(x + Math.cos(a) * rx, cy + Math.sin(a) * ry, i % 3 === 0 ? B * 2 : B, i % 4 === 0 ? '#ffffff' : fx.color);
-      }
-    }
+    drawRushRing(ctx, fx, x, y, facing, layer, block, B);
   }
   ctx.restore();
+}
+
+/** Bright heads running around the rush ring, each dragging a fading tail. */
+const RING_HEADS = 3;
+/** Points sampled around the ring. */
+const RING_STEPS = 72;
+
+/**
+ * The rush ring: an ellipse filling the rush's attack box (reach to each side, the box's height
+ * top to bottom), so what's drawn is what hits. Seen from slightly above: its far half (top of
+ * the ellipse on screen) passes behind the body and its near half (bottom) in front.
+ * Bright heads spin around it in the fighter's turning direction, each with a tail; the near
+ * half is thicker and stronger (closer to the camera).
+ */
+function drawRushRing(
+  ctx: Ctx,
+  fx: SpecialFx,
+  x: number,
+  y: number,
+  facing: 1 | -1,
+  layer: FxLayer,
+  block: (px: number, py: number, size: number, color: string) => void,
+  B: number,
+): void {
+  const boxY = fx.boxY ?? fx.height * 0.36;
+  const boxH = fx.boxH ?? fx.height * 0.28;
+  const cy = y - boxY - boxH / 2;
+  const rx = fx.reach;
+  const ry = Math.max(4, boxH / 2);
+  const spin = fx.t * 0.5 * facing;
+  const TAIL = 2.2; // radians of tail behind each head
+
+  if (layer !== 'front') {
+    // speed streaks behind
+    ctx.fillStyle = fx.color;
+    for (let i = 0; i < 3; i++) {
+      const lx = x - facing * (rx + 6 + ((fx.t * 5 + i * 11) % 22));
+      ctx.globalAlpha = fx.alpha * 0.5;
+      ctx.fillRect(Math.round(Math.min(lx, lx - facing * 14)), Math.round(cy - ry + i * ry), 14, 2);
+    }
+  }
+
+  for (let i = 0; i < RING_STEPS; i++) {
+    const a = (i / RING_STEPS) * Math.PI * 2;
+    const depth = Math.sin(a); // > 0: the near half (lower on screen)
+    const near = depth >= 0;
+    if ((layer === 'front' && !near) || (layer === 'back' && near)) continue;
+    // how close this point is behind the nearest head (1 at the head, 0 past the tail)
+    let streak = 0;
+    for (let k = 0; k < RING_HEADS; k++) {
+      const head = spin + (k / RING_HEADS) * Math.PI * 2;
+      let d = (head - a) * facing;
+      d = ((d % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      streak = Math.max(streak, 1 - d / TAIL);
+    }
+    const px = x + Math.cos(a) * rx;
+    const py = cy + depth * ry;
+    // dimmer far away, a faint band all around so the ring reads as one piece
+    ctx.globalAlpha = fx.alpha * (0.15 + 0.85 * streak) * (near ? 1 : 0.5);
+    const size = near && streak > 0.5 ? B * 2 : B;
+    block(px, py, size, streak > 0.85 ? '#ffffff' : fx.color);
+    if (near && streak > 0.3) block(px, py + B, B, fx.color);
+  }
 }
 
 /** The shot is drawn this much bigger than its "size" (the hit area stays the same). */

@@ -1269,8 +1269,8 @@ export class FightScene implements Scene {
     const fx = this.specialFx(f);
     // whoever just got hit shakes during the hitstop
     const jitter = this.match.hitstop > 0 && f.flash > 0 ? (this.t % 2 ? 2 : -2) : 0;
-    // the uppercut leaves the trail behind the body; the whirlwind passes in front
-    if (fx?.kind === 'rising') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt);
+    // the uppercut leaves the trail behind the body; the rush ring wraps around it (far half behind)
+    if (fx) drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt, 'back');
     drawFighterSprite(ctx, this.loaded(f), f.pose, f.x + jitter, this.floorY(f), this.shownFacing(f), {
       ...this.poseTiming(f),
       flash: f.flash > 0 && f.flash % 4 < 2,
@@ -1290,7 +1290,7 @@ export class FightScene implements Scene {
       rim: this.rimFor(f),
       pixelArt,
     });
-    if (fx?.kind === 'rush') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt);
+    if (fx?.kind === 'rush') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt, 'front');
   }
 
   /** This frame's light sources from the powers, for the fighters' rims (stage coordinates). */
@@ -1372,7 +1372,10 @@ export class FightScene implements Scene {
       return { ...base, kind: 'rising', t, reach: f.def.rising.reach, alpha };
     }
     if (f.specialKind === 'rush' && f.rushing) {
-      return { ...base, kind: 'rush', t: f.t - f.def.rush.startup, reach: f.def.rush.reach, alpha: 1 };
+      // the ring is the attack box: reach to each side, from its y up to y + h
+      const box = f.attack ?? f.def.rush;
+      const t = f.t - f.def.rush.startup;
+      return { ...base, kind: 'rush', t, reach: box.reach, boxY: box.y, boxH: box.h, alpha: 1 };
     }
     return null;
   }
