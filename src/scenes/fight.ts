@@ -103,6 +103,8 @@ const PAUSE_LABELS: Record<Exclude<PauseItem, 'dummy' | 'level' | 'boxes'>, stri
 };
 /** pause panel, laid out like the options screen's (narrower): width and row pitch */
 const PAUSE_W = 184;
+/** the panel without the training rows' value column: only the labels, so it can be thinner */
+const PAUSE_W_PLAIN = 132;
 const PAUSE_PITCH = 22;
 /** the training rows' value column (CPU ◀ value ▶, HITBOX NÃO/SIM): ESPECIAIS fits between the arrows */
 const PAUSE_VALUE_W = 88;
@@ -713,7 +715,7 @@ export class FightScene implements Scene {
   /** The pause panel, in the options screen's look: labels on the left, a highlight band that slides. */
   private drawPauseUI(ctx: CanvasRenderingContext2D): void {
     const items = this.pauseItems;
-    const box = pauseBox(items.length);
+    const box = pauseBox(items.length, this.training ? PAUSE_W : PAUSE_W_PLAIN);
     const rows = items.map((_, i) => pauseRowY(box, i, items.length));
     drawMenuTitle(ctx, 'PAUSA', box.y - 20);
     drawFrameBack(ctx, box);
