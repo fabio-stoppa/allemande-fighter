@@ -514,6 +514,8 @@ export class FightScene implements Scene {
     this.punchZoom.k = this.punchZoom.k > 0.02 ? this.punchZoom.k * 0.78 : 0;
     this.kick = Math.abs(this.kick) > 0.25 ? this.kick * -0.62 : 0;
     if (this.dim > 0) this.dim = Math.max(0, this.dim - 1 / SPECIAL_DIM);
+    // a MAX special keeps the stage dark until it's over (the move, and its shot still flying)
+    if (this.maxGoing()) this.dim = Math.max(this.dim, SUPER_DIM_ALPHA / DIM_ALPHA);
     if (this.superCut.life > 0) this.superCut.life--;
     if (this.flash > 0) this.flash = Math.max(0, this.flash - 0.08);
     this.shake = this.shake > 0.3 ? this.shake * 0.82 : 0;
@@ -1457,6 +1459,12 @@ export class FightScene implements Scene {
   private shownFacing(f: Fighter): 1 | -1 {
     if (!f.rushing || hasSpinFrames(this.loaded(f).sheet)) return f.facing;
     return Math.floor(f.t / 5) % 2 === 1 ? (-f.facing as 1 | -1) : f.facing;
+  }
+
+  /** Is a MAX special still going: someone in a MAX special, or a MAX shot still flying? */
+  private maxGoing(): boolean {
+    const m = this.match;
+    return m.fighters.some(f => f.state === 'special' && f.maxSpecial) || m.projectiles.some(p => p.max);
   }
 
   /** The uppercut effect (rising and a bit after) or the spinning rush effect (while advancing). */
