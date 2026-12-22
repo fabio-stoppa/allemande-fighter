@@ -44,8 +44,26 @@ export const GETUP_FRAMES = 18;
  *   frames  duration of a throw that connected; whiff, of one that missed (left open)
  *   window  frames to press the second button after the first
  *   tech    if both throw at the same time, they break free and get pushed with this force
+ * Once grabbed, the opponent is held up in front of the thrower (hold frames, lifted `lift` px off
+ * the floor), then flies in an arc (flight frames) and slams down: the damage lands on the slam.
+ * Backward, the arc goes over the thrower's head (its top at `over` of the thrower's height);
+ * forward, a lower toss (`toss` of the height) that lands `ahead` px past where it was held.
  */
-export const THROW = { range: 14, damage: 13, startup: 5, frames: 30, whiff: 24, window: 3, tech: 3.5 } as const;
+export const THROW = {
+  range: 14,
+  damage: 13,
+  startup: 5,
+  frames: 36,
+  whiff: 24,
+  window: 3,
+  tech: 3.5,
+  hold: 8,
+  lift: 8,
+  flight: 22,
+  over: 0.8,
+  toss: 0.35,
+  ahead: 56,
+} as const;
 export const ROUND_TIME = 60; // seconds
 export const ROUNDS_TO_WIN = 2;
 export const MARGIN = 20; // minimum distance from the edges

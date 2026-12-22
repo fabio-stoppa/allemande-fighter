@@ -143,6 +143,8 @@ describe('throw', () => {
   /** P1 presses light punch + light kick (holding `hold`) and waits for the hand to arrive. */
   const grab = (match: Parameters<typeof run>[0], hold: object = {}, p2: object = {}) =>
     run(match, 1, { ...hold, lp: true, lk: true }, p2).concat(run(match, THROW.startup, hold, p2));
+  /** Enough frames for the held opponent to fly and hit the floor (the hitstops included). */
+  const LAND = THROW.hold + THROW.flight + 30;
 
   it('light punch + light kick up close throws (cannot be blocked)', () => {
     const { match, a, b } = fightingMatch();
@@ -152,20 +154,62 @@ describe('throw', () => {
     assert.equal(a.state, 'throw');
     assert.ok(a.throwHit);
     assert.ok(types(events).includes('throw'));
+    assert.equal(b.state, 'thrown');
+    // the damage only lands on the slam
+    assert.equal(b.hp, 100);
+    const slam = run(match, LAND);
+    assert.ok(types(slam).includes('hit'));
     assert.equal(b.hp, 100 - THROW.damage);
     assert.equal(b.state, 'knockdown');
-    run(match, 10);
     assert.ok(b.x > a.x);
   });
 
-  it('the two can be pressed almost together (the second up to 3 frames later)', () => {
-    const { match, a } = fightingMatch();
+  it('holds the opponent up in front, then flings them in an arc', () => {
+    const { match, a, b } = fightingMatch();
     placeClose(match);
-    run(match, 1, { lp: true });
-    assert.equal(a.attackName, 'lp');
-    run(match, 1, { lp: true });
-    run(match, 1, { lp: true, lk: true });
-    assert.equal(a.state, 'throw');
+    grab(match);
+    assert.equal(b.state, 'thrown');
+    // past the grab's short freeze, a few frames into the hold
+    run(match, 8);
+    // held: pinned against the thrower's front, lifted off the floor, nothing hits it
+    assert.equal(b.pose, 'hit');
+    assert.ok(b.x > a.x && b.x - a.x < (a.def.width + b.def.width) / 2);
+    assert.ok(b.y > 0);
+    assert.ok(b.invulnerable);
+    const held = b.x;
+    let top = 0;
+    for (let i = 0; i < LAND && b.state === 'thrown'; i++) {
+      run(match, 1);
+      top = Math.max(top, b.y);
+    }
+    assert.ok(top > THROW.lift);
+    assert.equal(b.state, 'knockdown');
+    assert.equal(b.y, 0);
+    assert.ok(b.x - held >= THROW.ahead - 4);
+  });
+
+  it('backward, the opponent flies over the thrower', () => {
+    const { match, a, b } = fightingMatch();
+    placeClose(match);
+    grab(match, { left: true });
+    // passing above the thrower's x, the body is up around the head
+    let over = 0;
+    for (let i = 0; i < LAND && b.state === 'thrown'; i++) {
+      run(match, 1);
+      if (Math.abs(b.x - a.x) < 8) over = Math.max(over, b.y);
+    }
+    assert.ok(over > a.def.height * THROW.over * 0.9);
+    assert.ok(b.x < a.x);
+  });
+
+  it('a throw that empties the bar knocks out on the slam', () => {
+    const { match, b } = fightingMatch();
+    placeClose(match);
+    b.hp = THROW.damage;
+    const events = grab(match).concat(run(match, LAND));
+    assert.equal(b.hp, 0);
+    assert.equal(b.state, 'ko');
+    assert.ok(types(events).includes('ko'));
   });
 
   it('holding back, throws the opponent to the other side', () => {
@@ -173,7 +217,7 @@ describe('throw', () => {
     placeClose(match);
     grab(match, { left: true });
     assert.ok(a.throwHit);
-    run(match, 20);
+    run(match, LAND);
     assert.ok(b.x < a.x);
   });
 

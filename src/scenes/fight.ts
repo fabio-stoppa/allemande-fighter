@@ -1,6 +1,6 @@
 import { CpuControls } from '../core/ai.ts';
 import { KICKS, PUNCHES, type Pose } from '../core/types.ts';
-import { FLOOR, FPS, H, MAX, METER, W } from '../core/config.ts';
+import { FLOOR, FPS, H, MAX, METER, THROW, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
 import { INTRO_FRAMES, Match, WIN_POSE_FRAME, type MatchEvent } from '../core/match.ts';
 import { moveList } from '../core/movelist.ts';
@@ -758,7 +758,8 @@ export class FightScene implements Scene {
           break;
         }
       case 'throw': {
-        // grab: impact on the grabbed fighter's chest, no text
+        // grab: impact on the grabbed fighter's chest, no text (the hit comes with the slam)
+        punch(0.25, 0.5);
         const y = this.floorY(e.target) - e.target.def.height * 0.6;
         this.fx.flare(e.target.x, y, '#fb923c', 36);
         this.fx.impact('hit', e.target.x, y, 56);
@@ -919,9 +920,13 @@ export class FightScene implements Scene {
     });
   }
 
-  /** Ghosts show up on the uppercut, the spin and the grab. */
+  /** Ghosts show up on the uppercut, the spin, the grab and the thrown body's flight. */
   private hasGhosts(f: Fighter): boolean {
-    return (f.state === 'special' && f.specialKind !== 'projectile' && f.t > 2) || f.state === 'throw';
+    return (
+      (f.state === 'special' && f.specialKind !== 'projectile' && f.t > 2) ||
+      f.state === 'throw' ||
+      (f.state === 'thrown' && f.t > THROW.hold)
+    );
   }
 
   // ---------- drawing ----------

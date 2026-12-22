@@ -64,7 +64,9 @@ export interface HitInfo {
 }
 
 /** States in which you can't be thrown. */
-const UNTHROWABLE = ['hit', 'block', 'knockdown', 'getup', 'ko', 'throw', 'jump'];
+const UNTHROWABLE = ['hit', 'block', 'knockdown', 'getup', 'ko', 'throw', 'thrown', 'jump'];
+/** Short freeze when the hand closes on the opponent (the big one comes with the slam). */
+const GRAB_STOP = 5;
 
 export class Match implements Arena {
   readonly fighters: [Fighter, Fighter];
@@ -89,6 +91,8 @@ export class Match implements Arena {
   events: MatchEvent[] = [];
   /** each one's position in the previous frame (to know who is moving away) */
   private lastX: [number, number] = [0, 0];
+  /** who threw each side (while that side is in the air) */
+  private thrower: [Fighter | null, Fighter | null] = [null, null];
 
   constructor(defs: [FighterData, FighterData], controls: [Controls, Controls], options: MatchOptions = {}) {
     this.roundTime = options.roundTime ?? ROUND_TIME;
@@ -193,21 +197,37 @@ export class Match implements Arena {
       return false;
     }
     if (target.airborne || UNTHROWABLE.includes(target.state)) return false;
-    // backward: the opponent goes over and lands on the other side
-    if (dir !== attacker.facing) {
-      target.x = attacker.x - attacker.facing * (attacker.def.width / 2 + 4);
-    }
+    // held right against the thrower's front; backward, the arc goes over the thrower's head
+    // and lands on the other side; forward, a lower toss ahead
+    const f = attacker.facing;
+    const touch = (attacker.def.width + target.def.width) / 2;
+    const from = attacker.x + f * (touch - 6);
+    const back = dir !== f;
+    const to = this.onStage(back ? attacker.x - f * (touch + 10) : from + f * THROW.ahead);
+    const peak = attacker.def.height * (back ? THROW.over : THROW.toss);
+    target.beThrown({ from, to, peak, dir });
+    this.thrower[target.side] = attacker;
+    this.hitstop = GRAB_STOP;
+    this.emit({ type: 'throw', fighter: attacker, target });
+    return true;
+  }
+
+  throwLanded(target: Fighter, dir: 1 | -1): void {
+    const attacker = this.thrower[target.side] ?? this.fighters[1 - target.side];
+    this.thrower[target.side] = null;
     target.hp = Math.max(0, target.hp - THROW.damage);
     this.fill(attacker, THROW.damage * METER.hit);
     this.fill(target, THROW.damage * METER.taken);
     target.flash = 8;
     this.hitstop = HITSTOP;
-    const y = target.def.height * 0.6;
-    this.emit({ type: 'throw', fighter: attacker, target });
-    this.emit({ type: 'hit', target, x: target.x, y, damage: THROW.damage });
+    this.emit({ type: 'hit', target, x: target.x, y: 12, damage: THROW.damage });
     if (target.hp === 0) this.knockOut(target, dir);
-    else target.knockDown(dir * 3.5, 5);
-    return true;
+    else target.knockDown(dir * 2, 0);
+  }
+
+  /** An x clamped to the stage's walls. */
+  private onStage(x: number): number {
+    return Math.min(this.width - MARGIN, Math.max(MARGIN, x));
   }
 
   spawnProjectile(owner: Fighter): void {
@@ -331,7 +351,8 @@ export class Match implements Arena {
       a.x = Math.min(maxX, Math.max(minX, a.x));
       b.x = Math.min(maxX, Math.max(minX, b.x));
       // lying on the floor doesn't bump into anyone
-      if ([a, b].some(f => f.state === 'ko' || f.state === 'knockdown')) return;
+      // nor does a thrown body (it flies over the thrower)
+      if ([a, b].some(f => f.state === 'ko' || f.state === 'knockdown' || f.state === 'thrown')) return;
       const minDist = (a.def.width + b.def.width) / 2;
       const dx = b.x - a.x;
       // in the air, the tucked legs don't bump: you can jump over the other

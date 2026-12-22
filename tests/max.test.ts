@@ -39,7 +39,7 @@ describe('special meter', () => {
     const { match, a, b } = fightingMatch();
     placeClose(match);
     run(match, 1, { lp: true, lk: true });
-    run(match, 10);
+    run(match, 60);
     assert.ok(a.meter > 0 && b.meter > 0 && a.meter > b.meter);
   });
 

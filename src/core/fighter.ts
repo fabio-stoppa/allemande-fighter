@@ -43,6 +43,7 @@ export type FighterState =
   | 'attack'
   | 'special'
   | 'throw'
+  | 'thrown'
   | 'hit'
   | 'block'
   | 'knockdown'
@@ -63,6 +64,18 @@ export interface Arena {
   superStarted(fighter: Fighter, name: string): void;
   /** the throw's hand arrived: grabs (true), whiffs or gets broken (false) */
   tryThrow(attacker: Fighter, target: Fighter, dir: 1 | -1): boolean;
+  /** the thrown fighter hit the floor at the end of the arc: the throw's damage lands now */
+  throwLanded(target: Fighter, dir: 1 | -1): void;
+}
+
+/** The arc a thrown fighter follows: held at `from`, lands at `to` (x in the world). */
+export interface ThrowPath {
+  from: number;
+  to: number;
+  /** height of the arc's top (feet above the floor) */
+  peak: number;
+  /** which way it flies (and slides on landing) */
+  dir: 1 | -1;
 }
 
 const HEAVY_FIRST: readonly AttackName[] = ['hp', 'hk', 'mp', 'mk', 'lp', 'lk'];
@@ -157,6 +170,9 @@ export class Fighter {
         return this.crouching ? 'crouchBlock' : 'block';
       case 'hit':
         return this.crouching ? 'crouchHit' : 'hit';
+      // held: hurt; flying: the falling body
+      case 'thrown':
+        return this.t <= THROW.hold ? 'hit' : 'knockdown';
       default:
         return this.state;
     }
@@ -169,7 +185,8 @@ export class Fighter {
       if (this.maxSpecial && this.vy > 0) return true;
       return this.t <= this.def.rising.startup + this.def.rising.invuln;
     }
-    return this.state === 'knockdown' || this.state === 'getup';
+    // in the thrower's hands and in the air: nothing else hits
+    return this.state === 'knockdown' || this.state === 'getup' || this.state === 'thrown';
   }
 
   /** Frames the spinning rush lasts (heavy kick goes further). */
@@ -241,6 +258,7 @@ export class Fighter {
     this.jumpV0 = 0;
     this.landLag = 0;
     this.crouching = false;
+    this.throwPath = null;
     this.motion.clear();
     this.setState('idle');
   }
@@ -256,6 +274,8 @@ export class Fighter {
    * poses run out of step between the two sides, so the two fighters don't breathe in sync.
    */
   get animTime(): { t: number; progress: number } {
+    // thrown: the knockdown pose stays on its first (falling) frame while flying
+    if (this.state === 'thrown') return { t: 0, progress: 1 };
     return { t: this.t + this.side * 17, progress: this.state === 'jump' ? this.jumpProgress : this.attackProgress };
   }
 
@@ -362,6 +382,39 @@ export class Fighter {
     this.setState('throw');
   }
 
+  /** where a throw carries it (only while thrown) */
+  throwPath: ThrowPath | null = null;
+
+  /** Grabbed: held up in front of the thrower, then flung along `path` (see THROW). */
+  beThrown(path: ThrowPath): void {
+    this.crouching = false;
+    this.attack = null;
+    this.vx = 0;
+    this.vy = 0;
+    this.x = path.from;
+    this.y = 0;
+    this.throwPath = path;
+    this.setState('thrown');
+  }
+
+  /** Follows the throw's arc on its own (no gravity); on the floor, hands over to the arena. */
+  private updateThrown(arena: Arena): void {
+    const p = this.throwPath!;
+    if (this.t <= THROW.hold) {
+      this.x = p.from;
+      this.y = (THROW.lift * this.t) / THROW.hold;
+      return;
+    }
+    const k = Math.min(1, (this.t - THROW.hold) / THROW.flight);
+    this.x = p.from + (p.to - p.from) * k;
+    // from the lifted height, up to the top and down to the floor
+    this.y = THROW.lift * (1 - k) + 4 * (p.peak - THROW.lift / 2) * k * (1 - k);
+    if (k < 1) return;
+    this.y = 0;
+    this.throwPath = null;
+    arena.throwLanded(this, p.dir);
+  }
+
   /** Falls to the floor (sweep, throw or air hit). Gets up on its own afterward. */
   knockDown(vx: number, vy: number): void {
     this.crouching = false;
@@ -438,6 +491,7 @@ export class Fighter {
     if (this.cooldowns.rush > 0) this.cooldowns.rush--;
     if (this.flash > 0) this.flash--;
     this.motion.push(directionFrom(this.controls.held, this.facing));
+    if (this.state === 'thrown') return this.updateThrown(arena);
 
     switch (this.state) {
       case 'idle':
