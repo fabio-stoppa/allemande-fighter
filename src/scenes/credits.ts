@@ -1,42 +1,36 @@
 // CRÉDITOS screen (opened from the title screen): the names roll up over the school's video.
-// The sections from game.json ("credits") come first, then the teachers and the stages, read from the content.
+// The sections come from game.json ("credits"); an empty name ("") leaves a small space inside a section.
 // ↓ speeds the roll up, ↑ rolls it back; punch, kick or START goes back to the title.
 import { H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { drawText } from '../engine/render.ts';
 import { cancelHit } from '../engine/sfx.ts';
 import { PALETTE } from '../engine/logo.ts';
-import { drawMenuTitle, drawMenuVideo, drawRichText, drawShakenScene } from '../engine/ui.ts';
+import { drawMenuTitle, drawMenuVideo, drawShakenScene } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-/** One line of the roll: a section heading, a name, or a blank gap. */
+/** One line of the roll: a section heading, a name, a small space inside a section, or the gap after one. */
 interface Line {
   text: string;
-  kind: 'heading' | 'name' | 'gap';
+  kind: 'heading' | 'name' | 'space' | 'gap';
 }
 
-/** the roll shows between these rows (under the title, over the help line), fading in and out at the edges */
+/** the roll shows between these rows (under the title, down to near the bottom edge), fading in and out at the edges */
 const TOP = 44;
-const BOTTOM = H - 34;
+const BOTTOM = H - 16;
 const FADE = 18;
-const LINE_H: Record<Line['kind'], number> = { heading: 14, name: 13, gap: 16 };
+const LINE_H: Record<Line['kind'], number> = { heading: 14, name: 13, space: 7, gap: 16 };
 /** pixels per frame: on its own, and while holding ↓ (or ↑, backwards) */
 const SPEED = 0.4;
 const FAST = 2.4;
 
-/** The roll's lines: the game.json sections, the teachers, the stages and a closing line. */
+/** The roll's lines: the game.json sections and a closing line. */
 function creditLines(game: Game): Line[] {
-  const { game: info, fighters, stages } = game.content;
-  const sections = [
-    ...info.credits,
-    { title: 'PROFESSORES', names: fighters.map(f => f.name) },
-    { title: 'ARENAS', names: stages.map(s => s.name) },
-  ];
   const lines: Line[] = [];
-  for (const s of sections) {
+  for (const s of game.content.game.credits) {
     if (!s.names.length) continue;
     lines.push({ text: s.title.toUpperCase(), kind: 'heading' });
-    for (const name of s.names) lines.push({ text: name, kind: 'name' });
+    for (const name of s.names) lines.push({ text: name, kind: name ? 'name' : 'space' });
     lines.push({ text: '', kind: 'gap' });
   }
   lines.push({ text: 'OBRIGADO POR JOGAR!', kind: 'heading' });
@@ -87,7 +81,7 @@ export class CreditsScene implements Scene {
       const h = LINE_H[line.kind];
       const mid = y + h / 2;
       y += h;
-      if (line.kind === 'gap' || mid < TOP - 4 || mid > BOTTOM + 4) continue;
+      if (line.kind === 'gap' || line.kind === 'space' || mid < TOP - 4 || mid > BOTTOM + 4) continue;
       const alpha = Math.max(0, Math.min(1, (mid - TOP) / FADE, (BOTTOM - mid) / FADE));
       if (alpha <= 0) continue;
       ctx.save();
@@ -96,6 +90,5 @@ export class CreditsScene implements Scene {
       else drawText(ctx, line.text, W / 2, mid, { size: 8, font: 'body', color: PALETTE.cream, shadow: false });
       ctx.restore();
     }
-    drawRichText(ctx, '↑ ↓ rola · {P} ou {K} volta', W / 2, H - 14, { size: 6, color: '#71717a', shadow: false });
   }
 }
