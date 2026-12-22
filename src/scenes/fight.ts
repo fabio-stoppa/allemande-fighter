@@ -37,6 +37,7 @@ import {
 } from '../engine/render.ts';
 import { cameraFor, drawStage, stageGlowAt, stageLightAt, stageRimAt } from '../engine/stage.ts';
 import { SLAB } from '../engine/fonts.ts';
+import { altColors } from '../engine/palette.ts';
 import { PALETTE } from '../engine/logo.ts';
 import {
   drawBand,
@@ -367,14 +368,15 @@ export class FightScene implements Scene {
 
   constructor(game: Game, defs: [LoadedFighter, LoadedFighter], stage: LoadedStage) {
     this.game = game;
-    this.defs = defs;
+    // mirror match: player 2 in the second color (sprites, portrait and the MAX cut-in art)
+    this.defs = defs[0].id === defs[1].id ? [defs[0], altColors(defs[1])] : defs;
     this.stage = stage;
     // the round intro gives it time to arrive before the first hit
     preloadImpacts();
     this.cpu = game.mode === 'versus' ? null : new CpuControls();
     this.training = game.mode === 'training';
     const [p1, p2] = game.input.players;
-    this.match = new Match(defs, [p1, this.cpu ?? p2], { width: stage.width, screen: W });
+    this.match = new Match(this.defs, [p1, this.cpu ?? p2], { width: stage.width, screen: W });
     this.camX = this.cameraTarget();
     this.shownHp = [defs[0].stats.hp, defs[1].stats.hp];
     playMusic(stage.musicAudio);

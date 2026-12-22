@@ -1,7 +1,7 @@
 // Arcade-style interface pieces: portraits, notice boxes, buttons and keys.
 import { sheetFrame } from '../core/animation.ts';
 import { H, W } from '../core/config.ts';
-import type { LoadedFighter } from '../content/loader.ts';
+import type { LoadedFighter, Picture } from '../content/loader.ts';
 import kickUrl from '../assets/kick.png?url';
 import punchUrl from '../assets/punch.png?url';
 import { drawFighterSprite, drawText, litImage, textWidth, type TextFont, type TextOptions } from './render.ts';
@@ -298,7 +298,7 @@ const POP_INNER = 10;
 const silhouettes = new WeakMap<CanvasImageSource, Map<string, HTMLCanvasElement>>();
 
 /** The art painted in a single color (for the colored shadow and the flash). Cached per image and color. */
-function silhouette(img: HTMLImageElement, color: string): HTMLCanvasElement {
+function silhouette(img: Picture, color: string): HTMLCanvasElement {
   let byColor = silhouettes.get(img);
   if (!byColor) silhouettes.set(img, (byColor = new Map<string, HTMLCanvasElement>()));
   let c = byColor.get(color);
@@ -319,7 +319,7 @@ function silhouette(img: HTMLImageElement, color: string): HTMLCanvasElement {
 const glows = new WeakMap<CanvasImageSource, Map<string, { c: HTMLCanvasElement; pad: number }>>();
 
 /** The blurred silhouette (glow around the figure), built once per image and color. */
-function glowOf(img: HTMLImageElement, color: string): { c: HTMLCanvasElement; pad: number } {
+function glowOf(img: Picture, color: string): { c: HTMLCanvasElement; pad: number } {
   let byColor = glows.get(img);
   if (!byColor) glows.set(img, (byColor = new Map<string, { c: HTMLCanvasElement; pad: number }>()));
   let out = byColor.get(color);

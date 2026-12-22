@@ -13,7 +13,7 @@ import {
 import type { Projectile } from '../core/match.ts';
 import { SHOT_ANIM } from '../core/config.ts';
 import type { Pose } from '../core/types.ts';
-import type { LoadedFighter } from '../content/loader.ts';
+import type { LoadedFighter, Picture } from '../content/loader.ts';
 import { BODY, DISPLAY, IMPACT } from './fonts.ts';
 import { drawImpactFrame, glowSprite } from './fx.ts';
 import { roundColor } from '../core/light.ts';
@@ -557,7 +557,7 @@ function litCached(
  * `s` is how many screen-canvas pixels one sheet pixel covers; rx/ry are the copy's pixels per sheet pixel.
  */
 function sheetSource(
-  img: HTMLImageElement,
+  img: Picture,
   cols: number,
   rows: number,
   frame: number,
@@ -591,7 +591,7 @@ function sheetSource(
 }
 
 /** The sheet at r of its size, halving first for a clean downscale; each cell in its own slot. */
-function shrinkSheet(img: HTMLImageElement, cols: number, rows: number, r: number): HTMLCanvasElement {
+function shrinkSheet(img: Picture, cols: number, rows: number, r: number): HTMLCanvasElement {
   const cw = img.width / cols;
   const ch = img.height / rows;
   let src: CanvasImageSource = img;

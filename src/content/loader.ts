@@ -50,15 +50,18 @@ function creditSections(raw: unknown): CreditSection[] {
   });
 }
 
+/** A loaded image, or a canvas made from one (the second-color copies of a mirror match). */
+export type Picture = HTMLImageElement | HTMLCanvasElement;
+
 export interface LoadedFighter extends FighterData {
   id: string;
-  images: Partial<Record<ImageName, HTMLImageElement>>;
+  images: Partial<Record<ImageName, Picture>>;
   /** sheet.png, when fighter.json has "sheet" */
-  sheetImage: HTMLImageElement | null;
+  sheetImage: Picture | null;
   /** pixels of images.art per art.png pixel (hudFace and eyes are in art.png pixels): 0.5 when it's art-sd.png */
   artScale: number;
   /** the art for the small HUD portraits: art-sd.png when there is one, always; otherwise images.art */
-  portrait: { img: HTMLImageElement; scale: number } | null;
+  portrait: { img: Picture; scale: number } | null;
   /** already-decoded sounds (the paths live in `sounds`); null when the file didn't load */
   audio: Partial<Record<SoundKey, AudioBuffer | null>>;
   /** the "select" sound (the teacher's name) already decoded, so the announcer can say it with echo */
@@ -202,8 +205,8 @@ async function loadFighter(id: string, smallArt: boolean, smallSheet: boolean): 
 function applySize(
   def: FighterData,
   raw: Record<string, unknown>,
-  sheetImage: HTMLImageElement | null,
-  idle: HTMLImageElement | null,
+  sheetImage: Picture | null,
+  idle: Picture | null,
 ): void {
   if (def.build && raw.width === undefined) def.width = BUILD_WIDTH[def.build];
   if (!def.heightCm) return;
@@ -249,7 +252,7 @@ function measureTips(sheet: SheetData, img: HTMLImageElement, spriteHeight: numb
 }
 
 /** How much of the crop's height (0 to 1) is filled by non-transparent pixels, measured from the top to the base. */
-function figureFraction(img: HTMLImageElement, sx: number, sy: number, sw: number, sh: number): number | null {
+function figureFraction(img: Picture, sx: number, sy: number, sw: number, sh: number): number | null {
   const w = Math.max(1, Math.round(sw));
   const h = Math.max(1, Math.round(sh));
   const canvas = document.createElement('canvas');

@@ -20,6 +20,7 @@ import {
 } from '../engine/ui.ts';
 import type { LoadedStage } from '../content/loader.ts';
 import type { Game, Scene } from './scene.ts';
+import { altColors } from '../engine/palette.ts';
 
 const CARD = 34;
 const GAP = 4;
@@ -398,7 +399,9 @@ export class SelectScene implements Scene {
     // large art, still; all the motion is in the colored shadow behind it
     const hasArt: [boolean, boolean] = [false, false];
     for (const p of [0, 1] as const) {
-      const f = fighters[this.shown(p)];
+      // the same teacher on both sides: player 2 shows the second color, as in the fight
+      const same = p === 1 && this.shown(0) === this.shown(1);
+      const f = same ? altColors(fighters[this.shown(p)]) : fighters[this.shown(p)];
       const x = p === 0 ? ART_X : W - ART_X;
       const enter = 1 - (1 - Math.min(1, this.artT[p] / 6)) ** 2;
       const settle = 1 - (1 - Math.min(1, this.artT[p] / 14)) ** 3;
