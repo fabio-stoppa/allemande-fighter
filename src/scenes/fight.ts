@@ -184,11 +184,6 @@ const METER_W = 104;
 const CLOCK_DROP = 2;
 /** how far that shadow is turned (radians) */
 const CLOCK_TILT = (6 * Math.PI) / 180;
-/** the clock digits' width at their top and bottom (1 = unchanged): the perspective */
-const CLOCK_TEXT_TOP = 0.6;
-const CLOCK_TEXT_BOTTOM = 1.25;
-/** resolution of the digits' offscreen copy (canvas px per game px) */
-const CLOCK_TEXT_RES = 6;
 const SIDE_COLORS = ['#ef4444', '#38bdf8'];
 /** special meter while charging (the same for both sides): a dull purple; full (MAX) turns bright blue */
 const METER_COLOR = ['#8b72b8', '#5a4387'];
@@ -1763,10 +1758,16 @@ export class FightScene implements Scene {
     ctx.strokeStyle = PALETTE.cream;
     ctx.lineWidth = 0.9;
     ctx.stroke();
-    // numbers, in perspective: narrower at the top, as if the plate tilted back
+    // numbers
+    ctx.font = `18px ${SLAB}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     // no clock (TEMPO ∞): the shield shows the sign instead of the seconds
     const text = secs === Infinity ? '∞' : String(secs).padStart(2, '0');
-    drawPerspectiveText(ctx, text, cx, 19.5, low ? PALETTE.gold : PALETTE.cream);
+    ctx.fillStyle = PALETTE.wine;
+    ctx.fillText(text, cx + 1.2, 19.5 + 1.6);
+    ctx.fillStyle = low ? PALETTE.gold : PALETTE.cream;
+    ctx.fillText(text, cx, 19.5);
     ctx.restore();
     ctx.restore();
   }
@@ -2396,49 +2397,6 @@ function tiltedShadow(
   ctx.fillStyle = '#000';
   ctx.fill();
   ctx.restore();
-}
-
-const perspectiveCache = new Map<string, HTMLCanvasElement>();
-
-/**
- * Clock digits (heavy serif, wine shadow) centered at (cx, cy), narrower at the top than at the bottom
- * like a plate tilted back: drawn once at CLOCK_TEXT_RES, then copied a row at a time, each row
- * a little wider than the one above.
- */
-function drawPerspectiveText(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: number, color: string): void {
-  const k = CLOCK_TEXT_RES;
-  const font = `${18 * k}px ${SLAB}`;
-  const key = `${text}|${color}`;
-  let c = perspectiveCache.get(key);
-  if (!c) {
-    c = document.createElement('canvas');
-    const g0 = c.getContext('2d')!;
-    g0.font = font;
-    c.width = Math.ceil(g0.measureText(text).width + 6 * k);
-    c.height = 26 * k;
-    const g = c.getContext('2d')!;
-    g.font = font;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = PALETTE.wine;
-    g.fillText(text, c.width / 2 + 1.2 * k, c.height / 2 + 1.6 * k);
-    g.fillStyle = color;
-    g.fillText(text, c.width / 2, c.height / 2);
-    // a fallback font isn't worth keeping: draw it again once the real one has loaded
-    if (document.fonts.check(font)) perspectiveCache.set(key, c);
-  }
-  // rows get taller with their width too (the top recedes), keeping the same total height
-  const scale = (r: number) => CLOCK_TEXT_TOP + ((CLOCK_TEXT_BOTTOM - CLOCK_TEXT_TOP) * r) / c.height;
-  const mean = (CLOCK_TEXT_TOP + CLOCK_TEXT_BOTTOM) / 2;
-  let y = cy - c.height / k / 2;
-  for (let r = 0; r < c.height; r++) {
-    const s = scale(r);
-    const w = (c.width / k) * s;
-    const h = s / mean / k;
-    // a hair taller than the row, so no seams show between rows
-    ctx.drawImage(c, 0, r, c.width, 1, cx - w / 2, y, w, h + 0.05);
-    y += h;
-  }
 }
 
 /** How far the round diamonds' black shadows are turned (more than the bars: a small shape hardly shows a small turn). */
