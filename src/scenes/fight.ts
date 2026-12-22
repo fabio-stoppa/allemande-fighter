@@ -45,6 +45,7 @@ import {
   drawMenuTitle,
   drawRichText,
   drawShakenScene,
+  drawPicker,
   drawSlant,
   drawSegments,
   drawSlantPortrait,
@@ -85,21 +86,17 @@ const PAUSE_LABELS: Record<Exclude<PauseItem, 'dummy' | 'boxes'>, string> = {
   options: 'OPÇÕES',
   title: 'SAIR',
 };
-/** pause panel, laid out like the options screen's (narrower): row pitch */
-const PAUSE_W = 200;
-/** wider in training, for the CPU row's four values */
-const PAUSE_W_TRAINING = 250;
+/** pause panel, laid out like the options screen's (narrower): width and row pitch */
+const PAUSE_W = 184;
 const PAUSE_PITCH = 22;
-/** the training CPU row's switch: three values, 6 px a letter at its size */
-const DUMMY_VALUE_W = 168;
+/** the training rows' value column (CPU ◀ value ▶, HITBOX NÃO/SIM): ESPECIAIS fits between the arrows */
+const PAUSE_VALUE_W = 88;
 const DUMMY_LABELS: Record<TrainingCpu, string> = {
   still: 'PARADO',
   normal: 'NORMAL',
-  specials: 'ESPEC.',
+  specials: 'ESPECIAIS',
   max: 'MAX',
 };
-/** the training HITBOX row's NÃO/SIM switch (as wide as the options' switches) */
-const BOXES_VALUE_W = 104;
 /** the last row (SAIR) sits apart, under a brighter line, like VOLTAR in the options */
 const pauseBox = (n: number, w = PAUSE_W) => {
   const h = 18 + n * PAUSE_PITCH;
@@ -641,7 +638,7 @@ export class FightScene implements Scene {
   /** The pause panel, in the options screen's look: labels on the left, a highlight band that slides. */
   private drawPauseUI(ctx: CanvasRenderingContext2D): void {
     const items = this.pauseItems;
-    const box = pauseBox(items.length, this.training ? PAUSE_W_TRAINING : PAUSE_W);
+    const box = pauseBox(items.length);
     const rows = items.map((_, i) => pauseRowY(box, i, items.length));
     drawMenuTitle(ctx, 'PAUSA', box.y - 20);
     drawFrameBack(ctx, box);
@@ -662,11 +659,12 @@ export class FightScene implements Scene {
       drawText(ctx, label, box.x + 24 + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
       const right = box.x + box.w - 22;
       if (item === 'dummy') {
-        const labels = TRAINING_CPU.map(m => DUMMY_LABELS[m]);
-        drawSegments(ctx, right - DUMMY_VALUE_W, DUMMY_VALUE_W, y, labels, TRAINING_CPU.indexOf(trainingCpu), selected);
+        const i = TRAINING_CPU.indexOf(trainingCpu);
+        const last = i === TRAINING_CPU.length - 1;
+        drawPicker(ctx, right - PAUSE_VALUE_W, PAUSE_VALUE_W, y, DUMMY_LABELS[trainingCpu], i === 0, last, selected);
       }
       if (item === 'boxes') {
-        drawSegments(ctx, right - BOXES_VALUE_W, BOXES_VALUE_W, y, ['NÃO', 'SIM'], showBoxes ? 1 : 0, selected);
+        drawSegments(ctx, right - PAUSE_VALUE_W, PAUSE_VALUE_W, y, ['NÃO', 'SIM'], showBoxes ? 1 : 0, selected);
       }
     });
   }

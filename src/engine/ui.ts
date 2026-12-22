@@ -1078,6 +1078,34 @@ export function drawMenuRows(ctx: Ctx, b: Box, hy: number, rows: number[], pitch
   ctx.restore();
 }
 
+/**
+ * ◀ value ▶: one option of a list shown at a time, `w` wide from `x` (← → step through it); each
+ * arrow dims at its end of the list (`first`, `last`).
+ */
+export function drawPicker(
+  ctx: Ctx,
+  x: number,
+  w: number,
+  y: number,
+  label: string,
+  first: boolean,
+  last: boolean,
+  selected: boolean,
+): void {
+  const h = 12;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(x + 2, y - h / 2 + 2, w, h);
+  ctx.fillStyle = '#18181b';
+  ctx.fillRect(x, y - h / 2, w, h);
+  ctx.strokeStyle = selected ? 'rgba(250,204,21,0.6)' : 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y - h / 2 + 0.5, w - 1, h - 1);
+  const arrow = (on: boolean) => (on ? (selected ? '#facc15' : '#a1a1aa') : 'rgba(255,255,255,0.15)');
+  drawText(ctx, '◀', x + 8, y + 0.5, { size: 6, font: 'body', color: arrow(!first), shadow: false });
+  drawText(ctx, '▶', x + w - 8, y + 0.5, { size: 6, font: 'body', color: arrow(!last), shadow: false });
+  drawText(ctx, label, x + w / 2, y + 0.5, { size: 6, color: selected ? '#facc15' : '#e4e4e7', shadow: false });
+}
+
 /** Selector of two (or more) options side by side, `w` wide from `x`; the active one is lit. */
 export function drawSegments(
   ctx: Ctx,

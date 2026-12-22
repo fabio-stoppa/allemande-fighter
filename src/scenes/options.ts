@@ -16,6 +16,7 @@ import {
   drawRichText,
   drawMenuRows,
   drawMenuVideo,
+  drawPicker,
   drawSegments,
   drawShakenScene,
 } from '../engine/ui.ts';
@@ -245,29 +246,9 @@ export class OptionsScene implements Scene {
 
   /** ◀ value ▶ in the value column, for the resolution; the arrows dim at the ends of the list. */
   private drawPicker(ctx: CanvasRenderingContext2D, y: number, selected: boolean): void {
-    const h = 12;
-    const x0 = VALUE_RIGHT - VALUE_W;
     const i = RESOLUTIONS.findIndex(r => r.id === settings.resolution);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(x0 + 2, y - h / 2 + 2, VALUE_W, h);
-    ctx.fillStyle = '#18181b';
-    ctx.fillRect(x0, y - h / 2, VALUE_W, h);
-    ctx.strokeStyle = selected ? 'rgba(250,204,21,0.6)' : 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x0 + 0.5, y - h / 2 + 0.5, VALUE_W - 1, h - 1);
-    const arrow = (on: boolean) => (on ? (selected ? '#facc15' : '#a1a1aa') : 'rgba(255,255,255,0.15)');
-    drawText(ctx, '◀', x0 + 8, y + 0.5, { size: 6, font: 'body', color: arrow(i > 0), shadow: false });
-    drawText(ctx, '▶', VALUE_RIGHT - 8, y + 0.5, {
-      size: 6,
-      font: 'body',
-      color: arrow(i < RESOLUTIONS.length - 1),
-      shadow: false,
-    });
-    drawText(ctx, RESOLUTIONS[i].label, x0 + VALUE_W / 2, y + 0.5, {
-      size: 6,
-      color: selected ? '#facc15' : '#e4e4e7',
-      shadow: false,
-    });
+    const last = i === RESOLUTIONS.length - 1;
+    drawPicker(ctx, VALUE_RIGHT - VALUE_W, VALUE_W, y, RESOLUTIONS[i].label, i === 0, last, selected);
   }
 
   /** "VER" button in the value column (opens a screen on top). */
