@@ -1,13 +1,13 @@
 ---
 name: sprites
-description: Make or fix a teacher's sprite sheet (sheet.png), art.png, portraits (hudFace) or special-move effect images. Use for AI image prompts, assembling strips with tools/build_sheet.py, fixing crooked sheets with tools/repack_sheet.py, and tuning spriteHeight/feet.
+description: Make or fix a teacher's sprite sheet (sheet.png), art.png or portraits (hudFace). Use for AI image prompts, assembling strips with tools/build_sheet.py, fixing crooked sheets with tools/repack_sheet.py, and tuning spriteHeight/feet.
 ---
 
 # Sprites
 
 ## The pipeline (64-frame sheet, the current standard)
 
-1. **Prompts**: `tools/sprite-prompt.md` has everything (art.png, 16 strips, projectile, fx). Fill the
+1. **Prompts**: `tools/sprite-prompt.md` has everything (art.png, 16 strips). Fill the
    `[brackets]`. Each strip = the idle pose + 4 poses. Strip 16 has 3 poses.
 2. **Assemble**: `python3 tools/build_sheet.py public/fighters/<id>/sheet.png <dir>/strip*.png`
    - The idle pose of strip 1 sets the scale for every strip (`--height`, default 400 px).
@@ -56,21 +56,20 @@ including air frames (the game raises the fighter), which is right for full shee
 ## Rules that save regenerations
 
 - Facing RIGHT, transparent background, full body, same scale everywhere. The game mirrors the sprite.
-- **Body only.** Projectile and uppercut trail are separate images (`projectile.png`, `rising-fx.png`),
-  or drawn by the game in the special's color when missing. The rush ring is always drawn by the game.
+- **Body only.** Every effect is drawn by the game (see below), never in the sprite.
 - No capes, ribbons or instruments sticking out: they break the blob separation and the hitboxes.
 - Missing poses fall back automatically (`poseFallbacks` in `src/core/animation.ts`): a crouch attack uses the
   squashed standing one, an air attack uses the standing one, knockdown uses ko, rising uses chp, rush uses hk
   (mirrored to fake a spin).
 
-## Animated projectile
+## Effects: all drawn in code
 
-`python3 tools/cut_projectile.py public/fighters/<id> NORMAL_DIR [MAX_DIR]` turns AI sheets into
-`projectile-anim.png` (6×2-cell sheets, any number of variations: row 1 the ball forming and flying, row 2
-the impact) and `projectile-max.png` (one image per MAX frame, looped). It lines each flight frame up on its
-white-hot core (sheets whose frames touch are split between their bright heads). Layout and on-screen size:
-`SHOT_ANIM` in `config.ts`. Chamy and Tio Gui both have one; projectile.png is only the fallback for a new teacher.
-Takes ~20 s (pure-Pillow blob split). Check the result with a preview on a dark background, not in the game first.
+Hand-made art is only the characters (sheet, art), icons, backgrounds and the MAX cut-ins (art.png).
+Every effect is code: shots, impacts, uppercut, rush ring, hits, guards, specials powering up
+(`src/engine/vfx.ts`), floor dust and KO smoke (`vfx.drawDust`), sparks and flares (`src/engine/fx.ts`).
+A teacher's `"vfx"` in fighter.json picks the specials' style: `"glow"` (default, soft light),
+`"plasma"` (Tio Gui: crackling electric arcs, plasma globes) or `"sound"` (Chamy: audio-waveform
+bars bouncing like a live meter, in lines, rings and around the belt, plus musical notes). A new style is a branch in each vfx.ts special.
 
 ## Portraits
 

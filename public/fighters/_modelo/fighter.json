@@ -3,6 +3,7 @@
   "instrument": "violão",
   "heightCm": 175,
   "build": "normal",
+  "vfx": "glow",
   "colors": { "skin": "#e8b48a", "hair": "#3b2416", "shirt": "#2f9e44", "pants": "#333333" },
   "stats": { "hp": 100, "speed": 2, "jump": 7 },
   "attacks": {

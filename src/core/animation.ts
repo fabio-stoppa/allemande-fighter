@@ -1,5 +1,4 @@
 // Picks which sprite-sheet frame to show. Draws nothing (testable in Node).
-import { SHOT_ANIM } from './config.ts';
 import { MOVES, PUNCHES, type Pose, type SheetData } from './types.ts';
 
 /** Game frames per spin frame of the spinning rush (spins much faster than the sheet's "fps"). */
@@ -150,44 +149,4 @@ export function forwardTip(rgba: ArrayLike<number>, w: number, h: number): { x: 
     }
   }
   return { x: tip, y: sum / count };
-}
-
-/** A cell of an animated shot image (projectile-anim.png, projectile-max.png): column and row. */
-export interface ShotCell {
-  col: number;
-  row: number;
-}
-
-/**
- * The cell the flying shot shows `t` frames after it was fired: it forms over the cells of a flight
- * row, then holds the last one. The variation changes with every cell, so once formed the lightning
- * keeps flickering while the ball keeps its shape.
- */
-export function shotCell(t: number, variations: number): ShotCell {
-  const k = Math.floor(Math.max(0, t) / SHOT_ANIM.ticks);
-  return { col: Math.min(k, SHOT_ANIM.cols - 1), row: (k % Math.max(1, variations)) * 2 };
-}
-
-/** The impact cell `t` frames after the shot landed, in the impact row of `variation`; null once it's over. */
-export function shotImpactCell(t: number, variation: number): ShotCell | null {
-  const col = Math.floor(Math.max(0, t) / SHOT_ANIM.ticks);
-  return col < SHOT_ANIM.cols ? { col, row: variation * 2 + 1 } : null;
-}
-
-/** How long an impact plays, in game frames. */
-export const SHOT_IMPACT_FRAMES = SHOT_ANIM.cols * SHOT_ANIM.ticks;
-
-/** The row of projectile-max.png the MAX shot shows `t` frames after it was fired (a loop). */
-export function maxShotRow(t: number, frames: number): number {
-  return Math.floor(Math.max(0, t) / SHOT_ANIM.ticks) % Math.max(1, frames);
-}
-
-/**
- * How big the MAX shot is `t` frames after it was fired, as a share of its full size: from
- * SHOT_ANIM.maxGrowFrom, easing out to full size at the end of the first pass through its `frames`.
- */
-export function maxShotGrowth(t: number, frames: number): number {
-  const k = Math.min(1, Math.max(0, t) / (Math.max(1, frames) * SHOT_ANIM.ticks));
-  const from = SHOT_ANIM.maxGrowFrom;
-  return from + (1 - from) * (1 - (1 - k) ** 2);
 }

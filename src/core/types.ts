@@ -191,6 +191,9 @@ export interface SheetData {
 export type Build = 'slim' | 'normal' | 'big';
 export type InputStyle = 'motion' | 'charge';
 export const INPUT_STYLES: readonly InputStyle[] = ['motion', 'charge'];
+/** How the game draws a teacher's special effects: soft light, crackling electric plasma, or sound waves. */
+export type VfxStyle = 'glow' | 'plasma' | 'sound';
+export const VFX_STYLES: readonly VfxStyle[] = ['glow', 'plasma', 'sound'];
 
 export interface FighterData {
   name: string;
@@ -210,6 +213,8 @@ export interface FighterData {
    * as Street Fighter's Guile). Default: "motion".
    */
   inputs: InputStyle;
+  /** optional: the look of the specials (shot, impact, uppercut, rush, powering up): "glow", "plasma" or "sound". Default: "glow". */
+  vfx?: VfxStyle;
   /** optional: short sobriquet shown under the name on the select screen */
   nickname?: string;
   height: number;

@@ -1,6 +1,6 @@
 // Checks the teacher and stage JSON files and returns a list of problems (in Portuguese, for the content authors).
 // Used by the tests (npm test) to catch errors before publishing.
-import { HIT_LEVELS, INPUT_STYLES, MOVES } from '../core/types.ts';
+import { HIT_LEVELS, INPUT_STYLES, MOVES, VFX_STYLES } from '../core/types.ts';
 import {
   BREATH_RANGE,
   BUILD_WIDTH,
@@ -11,7 +11,6 @@ import {
   POSES,
   SHEET_FILE,
   SHEET_SD_FILE,
-  SHOT_ANIM,
   STAGE_W_RANGE,
 } from '../core/config.ts';
 
@@ -80,6 +79,11 @@ export function validateFighter(data: unknown): string[] {
   if (data.inputs !== undefined && !(INPUT_STYLES as readonly unknown[]).includes(data.inputs)) {
     errors.push(
       `"inputs" precisa ser ${INPUT_STYLES.map(i => `"${i}"`).join(' ou ')}: "motion" = meia-lua (↓ ↘ → + soco), "charge" = segurar (← segurado, depois → + soco) (está: ${JSON.stringify(data.inputs)})`,
+    );
+  }
+  if (data.vfx !== undefined && !(VFX_STYLES as readonly unknown[]).includes(data.vfx)) {
+    errors.push(
+      `"vfx" precisa ser ${VFX_STYLES.map(v => `"${v}"`).join(', ')}: o visual dos especiais, "glow" = luz suave, "plasma" = energia elétrica, "sound" = ondas sonoras (está: ${JSON.stringify(data.vfx)})`,
     );
   }
   if (data.attacks !== undefined) {
@@ -234,31 +238,6 @@ export function unknownImages(fileNames: string[]): string[] {
     .filter(f => /\.(png|jpe?g|webp|gif)$/i.test(f))
     .filter(f => !IMAGE_FILES.has(f))
     .map(f => `${f} não é um nome reconhecido (use: ${[...IMAGE_FILES].join(', ')})`);
-}
-
-/**
- * Checks the size of an animated shot image (projectile-anim.png, projectile-max.png): in
- * projectile-anim.png, SHOT_ANIM.cols cells per row, twice as wide as tall, two rows per variation;
- * in projectile-max.png, one per row, SHOT_ANIM.maxWide times as wide as tall. Other names have
- * nothing to check.
- */
-export function shotImageProblems(file: string, width: number, height: number): string[] {
-  const cols = file === 'projectile-anim.png' ? SHOT_ANIM.cols : file === 'projectile-max.png' ? 1 : 0;
-  if (!cols) return [];
-  const cellW = width / cols;
-  const wide = cols > 1 ? 2 : SHOT_ANIM.maxWide;
-  const cellH = cellW / wide;
-  const rows = height / cellH;
-  if (!Number.isInteger(cellW) || !Number.isInteger(cellH) || !Number.isInteger(rows) || rows < 1) {
-    return [
-      `${file} tem ${width}×${height}: precisa de ${cols} ${cols > 1 ? 'quadros' : 'quadro'} por linha, ` +
-        `cada um ${wide} vezes mais largo que alto (use tools/cut_projectile.py)`,
-    ];
-  }
-  if (cols > 1 && rows % 2) {
-    return [`${file} tem ${rows} linhas: precisa de duas por variação (o voo e o impacto)`];
-  }
-  return [];
 }
 
 /** Checks that the index.json list only has simple folder names. */

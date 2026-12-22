@@ -1,13 +1,12 @@
 # Prompts: a new fighter from scratch
 
-Four images per fighter, in this order (each one is the reference for the next):
+Two images per fighter, in this order (the first is the reference for the second):
 
-1. `art.png`: full-body character art (character select screen, and the reference for everything else)
+1. `art.png`: full-body character art (character select screen, MAX cut-in, and the reference for the sheet)
 2. `sheet.png`: the 64-frame sprite sheet (all moves, **body only, no effects**), generated in 16 strips
-3. `projectile.png`: the projectile of the first special
-4. `rising-fx.png` and `rush-fx.png` (optional): the effects of the other two specials (filled-in examples
-   and the shared energy strips: `tools/fx-prompt.md`). Without
-   them, the game draws its own effects in each special's color.
+
+No effect images: the game draws every effect in code, in each special's color and the style set by
+`"vfx"` in fighter.json (`glow`, `plasma` or `sound`).
 
 Fill in the `[brackets]` before sending.
 
@@ -155,28 +154,6 @@ Strip 16 (only 3 poses: say "the 3 poses" and "a row of 4 poses" in the base pro
 ```
 
 Frame 0 (idle) comes from strip 1's reference pose.
-
-## 3. Projectile (`projectile.png`)
-
-Better: an animated shot, as Chamy and Tio Gui have. Ask for a few sheets of 6 × 2 square cells (top row:
-the ball forming and flying right; bottom row: its impact) and a few long MAX shot images, then run
-`tools/cut_projectile.py` (see the sprites skill). The single image below is the simple fallback.
-
-Attach `art.png`.
-
-```
-A single projectile sprite for the special move "[SPECIAL 1 NAME]" of the attached character, in the same 16-bit pixel-art fighting-game style: [DESCRIPTION, e.g. "a glowing ball of sound waves with a music note at its core"], in [COLOR] with a bright white core. It flies to the RIGHT: round head on the right, short trailing tail on the left. Compact, about as wide as it is tall (at most 1.5×). Transparent background, nothing else in the image, no text.
-```
-
-## 4. Effects (optional: `rising-fx.png`, `rush-fx.png`)
-
-```
-A single visual-effect sprite in 16-bit pixel-art fighting-game style for the rising uppercut "[SPECIAL 2 NAME]": a narrow vertical column of [DESCRIPTION, e.g. "flame mixed with sound waves"] in [COLOR], faint and thin at the bottom, bright and widest at the top where it bursts. About 1 : 4 width to height. No character, transparent background, no text.
-```
-
-```
-A single visual-effect sprite in 16-bit pixel-art fighting-game style for the spinning rush "[SPECIAL 3 NAME]": a flat horizontal whirlwind ring seen slightly from above, made of [DESCRIPTION, e.g. "wind streaks and music notes"] in [COLOR], brighter on the near (bottom) side. About 3 : 1 width to height, with an empty middle where the character's body goes. No character, transparent background, no text.
-```
 
 ---
 

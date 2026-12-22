@@ -22,13 +22,11 @@ import {
   punch,
   swing,
 } from '../engine/sfx.ts';
-import { hasSpinFrames, SHOT_IMPACT_FRAMES, sheetFrame } from '../core/animation.ts';
+import { hasSpinFrames, sheetFrame } from '../core/animation.ts';
 import {
   drawFighterShadow,
-  drawLit,
   drawFighterSprite,
   drawProjectile,
-  drawShotImpact,
   drawSpecialFx,
   drawText,
   textWidth,
@@ -52,7 +50,7 @@ import {
   drawSlantPortrait,
   slantPath,
 } from '../engine/ui.ts';
-import { Effects, preloadImpacts, texture, type StageLight } from '../engine/fx.ts';
+import { Effects, texture } from '../engine/fx.ts';
 import { lightFromPowers, mixRGB, toRGB, type PowerLight, type SideLight } from '../core/light.ts';
 import { view } from '../engine/view.ts';
 import { OptionsScene } from './options.ts';
@@ -145,8 +143,6 @@ const HUD_DROP = 6;
 const HUD_LIGHT_STEP = 16;
 /** Debug: open the game with ?hitboxes to see the hit boxes in the fight. */
 const SHOW_BOXES = new URLSearchParams(location.search).has('hitboxes');
-/** impacts: color steps of their light, so nearby impacts share one lit strip (finer than the HUD's) */
-const IMPACT_LIGHT_STEP = 8;
 /** How far (game pixels) a shot in flight and a special's column or whirlwind light the fighters' edges. */
 const SHOT_LIGHT = 110;
 const SPECIAL_LIGHT = 90;
@@ -273,18 +269,7 @@ export class FightScene implements Scene {
   private spammer: SpecialSpammer | null = null;
   private spammerMode: TrainingCpu = 'still';
   /** sparks, dust, rings and flares */
-  /** impacts lit by the stage like the fighters (read when one appears, so after the constructor) */
-  private fx = new Effects({ at: x => this.impactLight(x), draw: drawLit });
-  /** impacts of the teachers' animated shots still playing (t: frames since the shot landed) */
-  private shotImpacts: {
-    owner: Fighter;
-    variation: number;
-    t: number;
-    x: number;
-    y: number;
-    size: number;
-    dir: number;
-  }[] = [];
+  private fx = new Effects();
   /** this frame's light sources from the powers (see gatherPowerLights) */
   private powerLights: PowerLight[] = [];
   /** zoom punch toward a heavy hit (k: strength, fading), in stage coordinates */
@@ -371,8 +356,6 @@ export class FightScene implements Scene {
     // mirror match: player 2 in the second color (sprites, portrait and the MAX cut-in art)
     this.defs = defs[0].id === defs[1].id ? [defs[0], altColors(defs[1])] : defs;
     this.stage = stage;
-    // the round intro gives it time to arrive before the first hit
-    preloadImpacts();
     this.cpu = game.mode === 'versus' ? null : new CpuControls();
     this.training = game.mode === 'training';
     const [p1, p2] = game.input.players;
@@ -511,8 +494,6 @@ export class FightScene implements Scene {
     this.projectileWakes();
 
     this.fx.update();
-    for (const s of this.shotImpacts) s.t++;
-    this.shotImpacts = this.shotImpacts.filter(s => s.t < SHOT_IMPACT_FRAMES);
     this.punchZoom.k = this.punchZoom.k > 0.02 ? this.punchZoom.k * 0.78 : 0;
     this.kick = Math.abs(this.kick) > 0.25 ? this.kick * -0.62 : 0;
     if (this.dim > 0) this.dim = Math.max(0, this.dim - 1 / SPECIAL_DIM);
@@ -731,23 +712,15 @@ export class FightScene implements Scene {
           { hits: 0, life: 0, shake: 0 },
         ];
         this.camX = this.cameraTarget();
-        this.shotImpacts = [];
         break;
       case 'shotLanded': {
-        // the teacher's own impact animation, when they have an animated shot (a random variation)
+        // a burst in the special's color and the teacher's style (MAX: bigger), with sparks
         const def = this.loaded(e.owner);
-        if (!def.images['projectile-anim']) break;
         const y = FLOOR - e.y;
-        this.shotImpacts.push({
-          owner: e.owner,
-          variation: Math.floor(Math.random() * 64),
-          t: 0,
-          x: e.x,
-          y,
-          size: def.special.size * (e.max ? MAX.projectile.size * 1.2 : 1),
-          dir: e.owner.facing,
-        });
-        this.fx.flare(e.x, y, def.special.color, e.max ? 64 : 44, 9);
+        const size = def.special.size * (e.max ? 2.2 : 1.6);
+        this.fx.burst(e.x, y, def.special.color, size, e.owner.facing, e.max, def.vfx);
+        this.fx.flare(e.x, y, def.special.color, e.max ? 70 : 48, 9);
+        this.fx.sparks(e.x, y, [def.special.color, '#ffffff'], e.max ? 14 : 9, e.max ? 3 : 2.4, e.owner.facing);
         break;
       }
       case 'meterFull':
@@ -767,14 +740,14 @@ export class FightScene implements Scene {
         this.fx.flare(f.x, chest, specialColor(f), 56, 10);
         this.fx.embers(f.x, chest, specialColor(f), 8, 20);
         this.fx.sparks(f.x, chest, [specialColor(f), '#ffffff'], 18, 3);
-        this.fx.impact('charge', f.x, chest, 72, f.facing, 18, specialColor(f));
+        this.fx.impact('charge', f.x, chest, 72, f.facing, 18, specialColor(f), f.def.vfx);
         if (f.specialKind === 'projectile') {
           // muzzle blast where the shot leaves the hands
           const hand = f.x + f.facing * 24;
           const color = specialColor(f);
           this.fx.flare(hand, chest, color, f.maxSpecial ? 64 : 44, 9);
           this.fx.sparks(hand, chest, [color, '#ffffff'], 12, 3.5, f.facing);
-          this.fx.impact('charge', hand, chest, f.maxSpecial ? 56 : 44, f.facing, 10, color);
+          this.fx.impact('charge', hand, chest, f.maxSpecial ? 56 : 44, f.facing, 10, color, f.def.vfx);
           this.shake = Math.max(this.shake, f.maxSpecial ? 5 : 2.5);
           this.rumble(f.side, 0.3, 90);
         }
@@ -796,7 +769,7 @@ export class FightScene implements Scene {
         this.fx.flare(f.x, chest, color, 96, 18);
         this.fx.embers(f.x, chest, color, 18, 28);
         this.fx.sparks(f.x, chest, [color, '#ffffff'], 36, 4.5);
-        this.fx.impact('max', f.x, chest, 140, f.facing, 26, color);
+        this.fx.impact('max', f.x, chest, 140, f.facing, 26, color, f.def.vfx);
         this.superCut = { side: f.side, color, life: CUT_IN.life };
         break;
       }
@@ -834,7 +807,7 @@ export class FightScene implements Scene {
           const { x, y } = this.hitPoint(e.target, e.x, e.y);
           const dir = this.awayFromAttacker(e.target);
           // the blow splashes on the defender's guard; sparks bounce back off it
-          this.fx.impact('guard', x + dir * 6, y, 50, dir, 12);
+          this.fx.guardSpark(x + dir * 6, y, 90, dir);
           this.fx.flare(x, y, '#38bdf8', 24, 6);
           this.fx.sparks(x, y, BLOCK_COLORS, 7, 1.8, -dir as -1 | 1);
           this.kick = dir;
@@ -845,7 +818,7 @@ export class FightScene implements Scene {
         punch(0.25, 0.5);
         const y = this.floorY(e.target) - e.target.def.height * 0.6;
         this.fx.flare(e.target.x, y, '#fb923c', 36);
-        this.fx.impact('hit', e.target.x, y, 56);
+        this.fx.hitSpark(e.target.x, y, 56);
         this.fx.sparks(e.target.x, y, HIT_COLORS, 12, 2.6);
         break;
       }
@@ -853,13 +826,13 @@ export class FightScene implements Scene {
         // both grabbed at the same time and broke free
         clang();
         this.fx.flare(e.x, FLOOR - e.y, '#e0f2fe', 34);
-        this.fx.impact('guard', e.x, FLOOR - e.y, 44);
+        this.fx.guardSpark(e.x, FLOOR - e.y, 80);
         this.fx.sparks(e.x, FLOOR - e.y, ['#ffffff', '#e0f2fe'], 10, 2.4);
         break;
       case 'clash':
         clang();
         this.fx.flare(e.x, FLOOR - e.y, '#facc15', 38);
-        this.fx.impact('hit', e.x, FLOOR - e.y, 56);
+        this.fx.hitSpark(e.x, FLOOR - e.y, 56);
         this.fx.sparks(e.x, FLOOR - e.y, ['#ffffff', '#facc15'], 14, 2.8);
         break;
       case 'ko': {
@@ -869,10 +842,10 @@ export class FightScene implements Scene {
         const y = this.floorY(e.target) - e.target.def.height / 2;
         this.fx.flare(e.target.x, y, '#f97316', 80, 14);
         this.fx.sparks(e.target.x, y, ['#ef4444', '#facc15', '#ffffff'], 26, 4, this.awayFromAttacker(e.target));
-        this.fx.impact('heavy', e.target.x, y, 96, this.awayFromAttacker(e.target), 18);
+        this.fx.hitSpark(e.target.x, y, 96, this.awayFromAttacker(e.target), true);
         this.fx.focusLines(e.target.x, y, '#ffffff', 30);
         this.fx.embers(e.target.x, y, '#fb923c', 16, 24);
-        this.fx.impact('ground', e.target.x, FLOOR, 90, 0, 30);
+        this.cloud('ground', e.target.x, 90, 0, 30);
         this.punchZoom = { k: 1.4, x: e.target.x, y };
         this.invert = 4;
         this.shake = 11;
@@ -896,7 +869,7 @@ export class FightScene implements Scene {
   private hitEffects(x: number, y: number, heavy: boolean, combo: number, dir: -1 | 1): void {
     const grow = 1 + Math.min(combo - 1, 6) * 0.08;
     this.fx.flare(x, y, heavy ? '#fb923c' : '#facc15', (heavy ? 48 : 32) * grow);
-    this.fx.impact(heavy ? 'heavy' : 'hit', x, y, (heavy ? 76 : 60) * grow, dir, heavy ? 15 : 12);
+    this.fx.hitSpark(x, y, (heavy ? 76 : 60) * grow, dir, heavy);
     this.fx.sparks(x, y, HIT_COLORS, heavy ? 16 : 9, heavy ? 3.2 : 2.4, dir);
     this.kick = dir * (heavy ? 4 : 2);
     if (!heavy) return;
@@ -962,6 +935,12 @@ export class FightScene implements Scene {
     this.fx.dust(x, FLOOR, DUST_COLORS, count, dir, power);
   }
 
+  /** A dust or smoke cloud on the floor at x (see Effects.cloud). */
+  private cloud(kind: 'ground' | 'dash' | 'smoke', x: number, size: number, dir: -1 | 0 | 1, life: number): void {
+    this.fx.cloud(kind, x, FLOOR, size, dir, life);
+  }
+
+
   /** Effects that depend on how the fighter changed: jumping, landing, getting up, spinning, trails. */
   private fighterEffects(): void {
     this.match.fighters.forEach((f, i) => {
@@ -971,7 +950,7 @@ export class FightScene implements Scene {
         const away = (-Math.sign(f.vx) || 0) as -1 | 0 | 1;
         this.dust(f.x, 6, away, 0.8);
         // a running jump kicks a streak of dust back
-        if (away) this.fx.impact('dash', f.x, FLOOR, 40, away, 18);
+        if (away) this.cloud('dash', f.x, 40, away, 18);
       }
       if (was.air && !f.airborne) {
         // the knocked-out body's bounces land softer and softer
@@ -983,9 +962,9 @@ export class FightScene implements Scene {
         } else this.dust(f.x, hard ? 18 : 8, 0, hard ? 1.6 : 1);
         if (hard) {
           this.shake = Math.max(this.shake, 5);
-          this.fx.impact('ground', f.x, FLOOR, 64, 0, 24);
+          this.cloud('ground', f.x, 64, 0, 24);
           // the knocked-out body hits the floor: a cloud of smoke rolls the way it was flying
-          if (f.state === 'ko') this.fx.impact('smoke', f.x, FLOOR, 100, (Math.sign(f.vx) || 0) as -1 | 0 | 1, 40);
+          if (f.state === 'ko') this.cloud('smoke', f.x, 100, (Math.sign(f.vx) || 0) as -1 | 0 | 1, 40);
         }
       }
       if (f.state === 'getup' && was.state !== 'getup') this.dust(f.x, 6, 0, 0.7);
@@ -993,7 +972,7 @@ export class FightScene implements Scene {
       if (f.rushing && this.t % 4 === 0) this.dust(f.x - f.facing * 10, 2, -f.facing as -1 | 1, 0.9);
       if (f.state === 'attack' && f.attackName === 'chk' && f.attack && f.t === f.attack.startup + 1) {
         this.dust(f.x + f.facing * f.attack.reach * 0.8, 10, f.facing, 1.2);
-        this.fx.impact('dash', f.x + f.facing * f.attack.reach * 0.6, FLOOR, 48, f.facing, 18);
+        this.cloud('dash', f.x + f.facing * f.attack.reach * 0.6, 48, f.facing, 18);
       }
       this.before[i] = { state: f.state, air: f.airborne, bounces: f.bounces };
 
@@ -1111,10 +1090,7 @@ export class FightScene implements Scene {
     for (const f of order) this.drawGhosts(ctx, f, pixelArt);
     for (const f of order) this.drawFighter(ctx, f, pixelArt);
 
-    for (const p of m.projectiles) drawProjectile(ctx, p, this.loaded(p.owner), FLOOR - p.y, pixelArt);
-    for (const s of this.shotImpacts) {
-      drawShotImpact(ctx, this.loaded(s.owner), s.variation, s.t, s.x, s.y, s.size, s.dir, pixelArt);
-    }
+    for (const p of m.projectiles) drawProjectile(ctx, p, this.loaded(p.owner), FLOOR - p.y);
     this.fx.draw(ctx);
     if (SHOW_BOXES) this.drawBoxes(ctx);
     ctx.restore();
@@ -1373,7 +1349,7 @@ export class FightScene implements Scene {
     // whoever just got hit shakes during the hitstop
     const jitter = this.match.hitstop > 0 && f.flash > 0 ? (this.t % 2 ? 2 : -2) : 0;
     // the uppercut leaves the trail behind the body; the rush ring wraps around it (far half behind)
-    if (fx) drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt, 'back');
+    if (fx) drawSpecialFx(ctx, fx, f.x, this.floorY(f), f.facing, 'back');
     drawFighterSprite(ctx, this.loaded(f), f.pose, f.x + jitter, this.floorY(f), this.shownFacing(f), {
       ...this.poseTiming(f),
       flash: f.flash > 0 && f.flash % 4 < 2,
@@ -1393,7 +1369,7 @@ export class FightScene implements Scene {
       rim: this.rimFor(f),
       pixelArt,
     });
-    if (fx?.kind === 'rush') drawSpecialFx(ctx, this.loaded(f), fx, f.x, this.floorY(f), f.facing, pixelArt, 'front');
+    if (fx?.kind === 'rush') drawSpecialFx(ctx, fx, f.x, this.floorY(f), f.facing, 'front');
   }
 
   /** This frame's light sources from the powers, for the fighters' rims (stage coordinates). */
@@ -1441,13 +1417,6 @@ export class FightScene implements Scene {
     for (const f of m.fighters) if (f.canAct) f.hp = f.maxHp;
   }
 
-  /** Stage light where an impact appears (stage coordinates), for its one-time lighting. */
-  private impactLight(x: number): StageLight | undefined {
-    const at = x - Math.round(this.camX);
-    const ambient = stageLightAt(this.stage, at, IMPACT_LIGHT_STEP);
-    return ambient ? { ambient, rim: stageRimAt(this.stage, at, IMPACT_LIGHT_STEP) } : undefined;
-  }
-
   /** Stage light on a fighter; on the winner it fades away during the victory zoom. */
   private ambientFor(f: Fighter): string | undefined {
     const light = stageLightAt(this.stage, f.x - Math.round(this.camX));
@@ -1472,7 +1441,13 @@ export class FightScene implements Scene {
   /** The uppercut effect (rising and a bit after) or the spinning rush effect (while advancing). */
   private specialFx(f: Fighter): SpecialFx | null {
     if (f.state !== 'special') return null;
-    const base = { color: specialColor(f), height: f.def.height, air: f.y, max: f.maxSpecial };
+    const base = {
+      color: specialColor(f),
+      height: f.def.height,
+      air: f.y,
+      max: f.maxSpecial,
+      style: f.def.vfx,
+    };
     if (f.specialKind === 'rising') {
       const t = f.t - f.def.rising.startup;
       if (t < 0) return null;

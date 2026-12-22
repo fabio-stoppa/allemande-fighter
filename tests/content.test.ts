@@ -4,13 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
-import {
-  shotImageProblems,
-  unknownImages,
-  validateFighter,
-  validateIndex,
-  validateStage,
-} from '../src/content/validate.ts';
+import { unknownImages, validateFighter, validateIndex, validateStage } from '../src/content/validate.ts';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');
 const readJSON = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
@@ -102,14 +96,6 @@ describe('teacher content (public/fighters)', () => {
       );
     });
 
-    it(`${id}: the animated shot images have whole cells`, () => {
-      for (const file of ['projectile-anim.png', 'projectile-max.png']) {
-        if (!existsSync(join(dir, file))) continue;
-        const { width, height } = pngSize(join(dir, file));
-        assert.deepEqual(shotImageProblems(file, width, height), []);
-      }
-    });
-
     it(`${id}: the small art (art-sd.png) is half of art.png`, () => checkHalf(dir, 'art.png', 'art-sd.png'));
 
     it(`${id}: the small sprite sheet (sheet-sd.png) is half of sheet.png`, () =>
@@ -192,6 +178,9 @@ describe('validators', () => {
     assert.deepEqual(validateFighter({ name: 'Chamy', heightCm: 182, build: 'big' }), []);
     assert.equal(validateFighter({ name: 'X', heightCm: 1.82 }).length, 1);
     assert.equal(validateFighter({ name: 'X', build: 'gordo' }).length, 1);
+    assert.deepEqual(validateFighter({ name: 'X', vfx: 'plasma' }), []);
+    assert.deepEqual(validateFighter({ name: 'X', vfx: 'sound' }), []);
+    assert.match(validateFighter({ name: 'X', vfx: 'fogo' }).join('\n'), /"vfx" precisa ser "glow", "plasma", "sound"/);
     assert.deepEqual(validateFighter({ name: 'X', nickname: 'Viking de Osasco' }), []);
     assert.match(validateFighter({ name: 'X', nickname: 7 }).join('\n'), /apelido/);
   });
@@ -226,15 +215,6 @@ describe('validators', () => {
 
   it('catches images with the wrong name', () => {
     assert.equal(unknownImages(['idle.png', 'sheet.png', 'Soco.png', 'punch.PNG', 'fighter.json']).length, 2);
-  });
-
-  it('checks the animated shot cells and explains the problem in Portuguese', () => {
-    assert.deepEqual(shotImageProblems('projectile-anim.png', 2160, 2160), []);
-    assert.deepEqual(shotImageProblems('projectile-max.png', 1200, 2400), []);
-    assert.deepEqual(shotImageProblems('projectile.png', 7, 3), []);
-    assert.match(shotImageProblems('projectile-anim.png', 2000, 2160)[0], /6 quadros por linha/);
-    assert.match(shotImageProblems('projectile-max.png', 1200, 1000)[0], /1 quadro por linha, cada um 3 vezes/);
-    assert.match(shotImageProblems('projectile-anim.png', 2160, 540)[0], /duas por variação/);
   });
 
   it('catches repeated or invalid folder names in index.json', () => {

@@ -199,34 +199,10 @@ export const POSES: readonly Pose[] = [
   'win',
 ];
 /**
- * Images that aren't poses. Special-move effects live outside the sprite, so the game
- * animates them separately: projectile.png (the shot, one still image), projectile-anim.png and
- * projectile-max.png (the animated shot, see SHOT_ANIM) and rising-fx.png (the uppercut trail).
- * Without them, the game draws effects in each special's color. The rush ring is always drawn
- * by the game (it wraps around the body: half behind the sprite, half in front).
+ * Images that aren't poses: the teacher's big art. Every effect (shot, uppercut, rush ring,
+ * impacts) is drawn by the game, in the special's color and the teacher's "vfx" style.
  */
-export const EXTRA_IMAGES = ['art', 'projectile', 'projectile-anim', 'projectile-max', 'rising-fx'] as const;
-/**
- * The animated shot, cut from AI sheets by tools/cut_projectile.py.
- * - projectile-anim.png: cells twice as wide as tall, `cols` per row and two rows per variation: the
- *   ball forming and flying right (its white-hot core at (`core`, 1/2) of the cell), then its impact
- *   (centered).
- * - projectile-max.png: the MAX shot, cells `maxWide` times as wide as tall, one per row, played in a
- *   loop (core at (`maxCore`, 1/2)). It grows from `maxGrowFrom` of its size to full size over the first
- *   pass through its frames.
- * Every cell shows for `ticks` game frames. On screen a cell is `height` times the special's size
- * tall (`maxHeight` for the MAX one); the hit area doesn't change.
- */
-export const SHOT_ANIM = {
-  cols: 6,
-  core: 0.75,
-  maxCore: 0.88,
-  maxWide: 3,
-  maxGrowFrom: 0.3,
-  ticks: 3,
-  height: 1.5,
-  maxHeight: 1.1,
-} as const;
+export const EXTRA_IMAGES = ['art'] as const;
 /** Fixed name of the sprite sheet in the teacher's folder. */
 export const SHEET_FILE = 'sheet.png';
 /**

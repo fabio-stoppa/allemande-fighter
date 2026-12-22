@@ -1,15 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import {
-  forwardTip,
-  maxShotGrowth,
-  maxShotRow,
-  sheetFrame,
-  SHOT_IMPACT_FRAMES,
-  shotCell,
-  shotImpactCell,
-} from '../src/core/animation.ts';
-import { DEFAULT_SHEET, SHOT_ANIM, withDefaults } from '../src/core/config.ts';
+import { forwardTip, sheetFrame } from '../src/core/animation.ts';
+import { DEFAULT_SHEET, withDefaults } from '../src/core/config.ts';
 
 // 6 fps = a new frame every 10 game frames
 const sheet = withDefaults(
@@ -90,39 +82,5 @@ describe('forwardTip', () => {
 
   it('is null for an empty cell', () => {
     assert.equal(forwardTip(cell(8, 8, []), 8, 8), null);
-  });
-});
-
-describe('animated shot', () => {
-  const { ticks, cols } = SHOT_ANIM;
-
-  it('forms over the flight row, then holds its last cell', () => {
-    assert.deepEqual(shotCell(0, 1), { col: 0, row: 0 });
-    assert.deepEqual(shotCell(ticks, 1), { col: 1, row: 0 });
-    assert.deepEqual(shotCell(ticks * 50, 1), { col: cols - 1, row: 0 });
-  });
-
-  it('switches variation with every cell, flight rows only (two rows per variation)', () => {
-    const rows = Array.from({ length: 8 }, (_, k) => shotCell(k * ticks, 3).row);
-    assert.deepEqual(rows, [0, 2, 4, 0, 2, 4, 0, 2]);
-  });
-
-  it('plays the impact row once, then ends', () => {
-    assert.deepEqual(shotImpactCell(0, 2), { col: 0, row: 5 });
-    assert.deepEqual(shotImpactCell(SHOT_IMPACT_FRAMES - 1, 2), { col: cols - 1, row: 5 });
-    assert.equal(shotImpactCell(SHOT_IMPACT_FRAMES, 2), null);
-  });
-
-  it('grows the MAX shot to full size over its first pass through the frames', () => {
-    assert.equal(maxShotGrowth(0, 6), SHOT_ANIM.maxGrowFrom);
-    assert.ok(maxShotGrowth(ticks * 3, 6) > SHOT_ANIM.maxGrowFrom && maxShotGrowth(ticks * 3, 6) < 1);
-    assert.equal(maxShotGrowth(ticks * 6, 6), 1);
-    assert.equal(maxShotGrowth(500, 6), 1);
-  });
-
-  it('loops the MAX shot frames', () => {
-    assert.equal(maxShotRow(0, 6), 0);
-    assert.equal(maxShotRow(ticks * 7, 6), 1);
-    assert.equal(maxShotRow(-5, 0), 0);
   });
 });

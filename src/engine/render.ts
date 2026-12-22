@@ -1,22 +1,12 @@
 // Canvas drawing. If there's no image, draws a placeholder figure
 // with the colors from fighter.json, so the game is playable from day one.
-import {
-  maxShotGrowth,
-  maxShotRow,
-  pickPose,
-  poseFallbacks,
-  poseFamily,
-  sheetFrame,
-  shotCell,
-  shotImpactCell,
-} from '../core/animation.ts';
+import { pickPose, poseFallbacks, poseFamily, sheetFrame } from '../core/animation.ts';
 import type { Projectile } from '../core/match.ts';
-import { SHOT_ANIM } from '../core/config.ts';
-import type { Pose } from '../core/types.ts';
+import type { Pose, VfxStyle } from '../core/types.ts';
 import type { LoadedFighter, Picture } from '../content/loader.ts';
 import { BODY, DISPLAY, IMPACT } from './fonts.ts';
-import { drawImpactFrame, glowSprite } from './fx.ts';
 import { roundColor } from '../core/light.ts';
+import { drawRising, drawRushGlow, drawRushRing, drawRushSparks, drawRushStreaks, drawShot } from './vfx.ts';
 import { view } from './view.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -351,29 +341,6 @@ function addRim(
     g.drawImage(rimCanvas, 0, 0, cw, ch, 0, 0, cw, ch);
   }
   g.globalAlpha = 1;
-}
-
-/**
- * Draws the w×h region at (x, y) of `img` into `g` at (dx, dy), lit like the fighters: `light`
- * multiplied in (its alpha is how strong) and, with `rim`, a rim light on each side. `pxPerGame`:
- * how many image pixels one game pixel covers (for the rim width). Used once per cell for things
- * that don't move once spawned (the fight's impacts), so it costs nothing on later frames.
- */
-export function drawLit(
-  g: CanvasRenderingContext2D,
-  dx: number,
-  dy: number,
-  img: CanvasImageSource,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  light: string,
-  rim: Rim | undefined,
-  pxPerGame: number,
-): void {
-  const c = lit(img, x, y, w, h, light, rim && { ...rim, off: RIM_PX * pxPerGame });
-  g.drawImage(c, 0, 0, w, h, dx, dy, w, h);
 }
 
 /** lit HUD images kept (each the size shown on screen); rebuilt only when their light changes */
@@ -1056,80 +1023,50 @@ export interface SpecialFx {
   alpha: number;
   /** the MAX version (the rush ring gets bigger, doubled and wilder) */
   max?: boolean;
+  /** the teacher's style ("vfx") */
+  style?: VfxStyle;
 }
 
 /**
- * Uppercut: a column of fire in the special's color, from the floor to the fist.
- * Spinning rush: a ring spinning around the body, the size of its attack box, with speed streaks behind. Drawn in two
+ * Uppercut: a pillar of light in the special's color, from the floor to the fist (vfx.drawRising).
+ * Spinning rush: a ring spinning around the body, around its attack box, with speed streaks behind. Drawn in two
  * layers: `back` (the far half of the ring and the streaks, before the sprite) and `front`
  * (the near half, after it), so the ring wraps around the body.
- * With rising-fx.png in the teacher's folder, the uppercut uses that image instead.
  * (x, y) are the fighter's feet on screen.
  */
 export function drawSpecialFx(
   ctx: Ctx,
-  f: LoadedFighter,
   fx: SpecialFx,
   x: number,
   y: number,
   facing: 1 | -1,
-  pixelArt = true,
   layer: FxLayer = 'all',
 ): void {
   if (fx.alpha <= 0) return;
   ctx.save();
   ctx.globalAlpha *= fx.alpha;
-  ctx.imageSmoothingEnabled = !pixelArt;
-  const B = 3; // size of the effects' "pixel"
-  const block = (px: number, py: number, size: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
-  };
 
   if (fx.kind === 'rising') {
     const fistX = x + facing * fx.reach * 0.55;
     const floor = y + fx.air;
     const top = y - fx.height * 1.05;
-    const img = f.images['rising-fx'];
-    if (img) {
-      const h = floor - top;
-      const w = (img.width / img.height) * h;
-      ctx.translate(fistX, floor);
-      ctx.scale(facing, 1);
-      ctx.drawImage(img, -w / 2, -h, w, h);
-    } else {
-      const len = floor - top;
-      for (let j = 0; j <= len; j += B) {
-        const k = j / len; // 0 at the floor, 1 at the fist
-        const wob = Math.sin(j * 0.25 - fx.t * 0.7) * 3 * (1 - k);
-        const w = Math.round((3 + k * 7) / B) * B;
-        ctx.globalAlpha = fx.alpha * (0.15 + k * 0.7);
-        block(fistX + wob, floor - j, w, fx.color);
-        if (k > 0.4) block(fistX + wob, floor - j, B, '#ffffff');
-      }
-      ctx.globalAlpha = fx.alpha;
-      for (let i = 0; i < 4; i++) {
-        const a = fx.t * 0.9 + i * 1.7;
-        block(fistX + Math.cos(a) * 10, top + Math.sin(a) * 6, B, i % 2 ? '#ffffff' : fx.color);
-      }
-    }
+    drawRising(ctx, fistX, floor, top, fx.t, fx.color, facing, !!fx.max, fx.alpha, fx.style);
   } else {
-    drawRushRing(ctx, fx, x, y, facing, layer, block, B);
+    drawRushFx(ctx, fx, x, y, facing, layer);
   }
   ctx.restore();
 }
 
-/** Points sampled around the ring. */
-const RING_STEPS = 72;
 /**
- * The rush ring is drawn this much bigger than the attack box (x: across, y: up and down), so it
- * reads as a whirlwind around the whole body; the hit area stays the box.
+ * The rush ring is drawn `x` times wider than the attack box's reach, lying flat like a belt around
+ * the waist (the middle of the box): seen almost edge-on, it's `flat` times as tall as it is wide.
+ * The hit area stays the box.
  */
-const RING_DRAW = { x: 1.3, y: 1.9 } as const;
+const RING_DRAW = { x: 2.2, flat: 0.2 } as const;
 /**
- * The ring's look, normal and MAX: bright heads running around it (each dragging a tail `tail`
- * radians long), spin speed (radians a frame), and for MAX a second, wider ring spinning the other way
- * (`outer` times the size), sparks flung off the heads and longer streaks.
+ * The ring's look, normal and MAX: bright heads racing around it (each with a tail `tail` radians
+ * long), spin speed (radians a frame), and for MAX a second, wider ring spinning the other way
+ * (`outer` times the size), sparks flung off the heads, a glow and longer streaks.
  */
 const RING_LOOK = {
   normal: { heads: 3, tail: 2.2, spin: 0.5, outer: 0, sparks: 0, streaks: 3, scale: 1 },
@@ -1137,286 +1074,56 @@ const RING_LOOK = {
 } as const;
 
 /**
- * The rush ring: an ellipse around the rush's attack box (RING_DRAW times it, so the whirlwind wraps
- * the body). Seen from slightly above: its far half (top of the ellipse on screen) passes behind the
- * body and its near half (bottom) in front. Bright heads spin around it in the fighter's turning
- * direction, each with a tail; the near half is thicker and stronger (closer to the camera).
+ * The rush ring (see vfx.drawRushRing): a flat ellipse around the waist like a belt (see RING_DRAW),
+ * its far half behind the body and its near half in front.
  * The MAX one is bigger and faster, with more heads, a glow, a second wider ring spinning the other
  * way, sparks flung off the heads and longer speed streaks.
  */
-function drawRushRing(
-  ctx: Ctx,
-  fx: SpecialFx,
-  x: number,
-  y: number,
-  facing: 1 | -1,
-  layer: FxLayer,
-  block: (px: number, py: number, size: number, color: string) => void,
-  B: number,
-): void {
+function drawRushFx(ctx: Ctx, fx: SpecialFx, x: number, y: number, facing: 1 | -1, layer: FxLayer): void {
   const look = fx.max ? RING_LOOK.max : RING_LOOK.normal;
   const boxY = fx.boxY ?? fx.height * 0.36;
   const boxH = fx.boxH ?? fx.height * 0.28;
   const cy = y - boxY - boxH / 2;
   const rx = fx.reach * RING_DRAW.x * look.scale;
-  const ry = Math.max(6, (boxH / 2) * RING_DRAW.y * look.scale);
+  const ry = rx * RING_DRAW.flat;
   const spin = fx.t * look.spin * facing;
-
   if (layer !== 'front') {
-    if (fx.max) {
-      // a glow in the special's color behind the body, pulsing
-      const glow = glowSprite(fx.color);
-      const g = rx * 2.6 * (1 + Math.sin(fx.t * 0.6) * 0.08);
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = fx.alpha * 0.45;
-      ctx.drawImage(glow, x - g / 2, cy - g * 0.35, g, g * 0.7);
-      ctx.restore();
-    }
-    // speed streaks behind
-    ctx.fillStyle = fx.color;
-    for (let i = 0; i < look.streaks; i++) {
-      const len = fx.max ? 24 : 14;
-      const lx = x - facing * (rx + 6 + ((fx.t * 5 + i * 11) % 22));
-      ctx.globalAlpha = fx.alpha * 0.5;
-      const ly = cy - ry + ((i + 0.5) / look.streaks) * ry * 2;
-      ctx.fillRect(Math.round(Math.min(lx, lx - facing * len)), Math.round(ly), len, 2);
-    }
+    if (fx.max) drawRushGlow(ctx, x, cy, rx, fx.t, fx.color, fx.alpha);
+    drawRushStreaks(ctx, x, cy, rx, ry, fx.t, facing, look.streaks, fx.max ? 26 : 16, fx.color, fx.alpha);
   }
-
-  ringPass(ctx, fx, x, cy, rx, ry, spin, facing, look.heads, look.tail, 1, layer, block, B);
+  const plasma = { t: fx.t, style: fx.style ?? 'glow' };
+  drawRushRing(ctx, x, cy, rx, ry, spin, facing, look.heads, look.tail, fx.color, fx.alpha, layer, plasma);
   if (look.outer) {
     // the second ring: wider, a bit lower, fainter, spinning the other way
-    const back = -facing as 1 | -1;
     const r2 = look.outer;
-    ringPass(ctx, fx, x, cy + ry * 0.25, rx * r2, ry * r2, -spin * 0.8, back, 3, 2.6, 0.6, layer, block, B);
+    drawRushRing(
+      ctx,
+      x,
+      cy + ry * 0.6,
+      rx * r2,
+      ry * r2,
+      -spin * 0.8,
+      -facing,
+      3,
+      2.6,
+      fx.color,
+      fx.alpha * 0.6,
+      layer,
+      plasma,
+    );
   }
   if (look.sparks && layer !== 'back') {
-    // sparks flung off the heads along the spin, a new batch every few frames
-    for (let i = 0; i < look.sparks; i++) {
-      const life = (fx.t + i * 3) % 12;
-      const head = spin + (i / look.sparks) * Math.PI * 2;
-      const out = 1 + life * 0.06;
-      const px = x + Math.cos(head) * rx * out - facing * Math.sin(head) * life * 1.5;
-      const py = cy + Math.sin(head) * ry * out - life * 0.8;
-      ctx.globalAlpha = fx.alpha * (1 - life / 12);
-      block(px, py, B, i % 3 ? fx.color : '#ffffff');
-    }
+    drawRushSparks(ctx, x, cy, rx, ry, spin, fx.t, facing, look.sparks, fx.color, fx.alpha);
   }
 }
-
-/** One ring around (x, cy): `heads` bright heads spinning with tails, `strength` its opacity. */
-function ringPass(
-  ctx: Ctx,
-  fx: SpecialFx,
-  x: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  spin: number,
-  facing: 1 | -1,
-  heads: number,
-  tail: number,
-  strength: number,
-  layer: FxLayer,
-  block: (px: number, py: number, size: number, color: string) => void,
-  B: number,
-): void {
-  for (let i = 0; i < RING_STEPS; i++) {
-    const a = (i / RING_STEPS) * Math.PI * 2;
-    const depth = Math.sin(a); // > 0: the near half (lower on screen)
-    const near = depth >= 0;
-    if ((layer === 'front' && !near) || (layer === 'back' && near)) continue;
-    // how close this point is behind the nearest head (1 at the head, 0 past the tail)
-    let streak = 0;
-    for (let k = 0; k < heads; k++) {
-      const head = spin + (k / heads) * Math.PI * 2;
-      let d = (head - a) * facing;
-      d = ((d % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      streak = Math.max(streak, 1 - d / tail);
-    }
-    const px = x + Math.cos(a) * rx;
-    const py = cy + depth * ry;
-    // dimmer far away, a faint band all around so the ring reads as one piece
-    ctx.globalAlpha = fx.alpha * strength * (0.15 + 0.85 * streak) * (near ? 1 : 0.5);
-    const size = near && streak > 0.5 ? B * 2 : B;
-    block(px, py, size, streak > 0.85 ? '#ffffff' : fx.color);
-    if (near && streak > 0.3) block(px, py + B, B, fx.color);
-  }
-}
-
-/** The shot is drawn this much bigger than its "size" (the hit area stays the same). */
-const PROJECTILE_DRAW_SCALE = 1.35;
-/** Frames the shot takes to swell from the hand to full size. */
-const PROJECTILE_GROW = 5;
 
 /**
- * The shot: a light pool on the floor under it, a pulsing aura in the special's color, a smear
- * of afterimages behind, the sprite itself (breathing a little) and a flickering white-hot head.
- * The MAX one gets a second, bigger aura and crackling arcs around it.
+ * The shot (see vfx.drawShot) in the teacher's style, its head on the shot's position (the middle
+ * of the hit area), at full size from the start.
  */
-export function drawProjectile(ctx: Ctx, p: Projectile, owner: LoadedFighter, screenY: number, pixelArt = true): void {
-  if (owner.images['projectile-anim'] || (p.max && owner.images['projectile-max'])) {
-    drawAnimatedShot(ctx, p, owner, screenY, pixelArt);
-    return;
-  }
-  const wobble = Math.sin(p.t * 0.4) * 2;
-  const img = owner.images.projectile;
+export function drawProjectile(ctx: Ctx, p: Projectile, owner: LoadedFighter, screenY: number): void {
+  const size = p.special.size * (p.max ? 1.25 : 1);
+  const y = screenY + Math.sin(p.t * 0.4) * 1.5;
   const dir = Math.sign(p.vx) || 1;
-  const color = p.special.color;
-  const grow = Math.min(1, 0.45 + (0.55 * p.t) / PROJECTILE_GROW);
-  const size = p.special.size * PROJECTILE_DRAW_SCALE * grow;
-  const pulse = 1 + Math.sin(p.t * 0.9) * 0.08;
-  const glow = glowSprite(color);
-  const floor = screenY + p.y;
-
-  ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.globalCompositeOperation = 'lighter';
-  // light cast on the floor, weaker the higher the shot flies
-  const lift = Math.max(0.15, 1 - p.y / 140);
-  ctx.globalAlpha = 0.45 * lift;
-  ctx.drawImage(glow, p.x - size * 0.9, floor - size * 0.12, size * 1.8, size * 0.24);
-
-  ctx.translate(p.x, screenY + wobble);
-  // aura: a wide soft halo and a tighter, brighter one, both breathing
-  const halo = size * (p.max ? 2.6 : 1.9) * pulse;
-  ctx.globalAlpha = p.max ? 0.55 : 0.4;
-  ctx.drawImage(glow, -halo / 2, -halo / 2, halo, halo);
-  const inner = size * 1.1 * (2 - pulse);
-  ctx.globalAlpha = 0.5;
-  ctx.drawImage(glow, -inner / 2 + dir * size * 0.15, -inner / 2, inner, inner);
-
-  ctx.scale(dir, 1);
-  // afterimages: fainter copies trailing behind
-  if (img) {
-    ctx.imageSmoothingEnabled = !pixelArt;
-    const s = size / Math.max(img.width, img.height);
-    const w = img.width * s;
-    const h = img.height * s;
-    const speed = Math.abs(p.vx);
-    for (let i = 3; i >= 1; i--) {
-      ctx.globalAlpha = 0.28 / i;
-      const k = 1 - i * 0.06;
-      ctx.drawImage(img, -w / 2 - i * speed * 2.2, (-h * k) / 2, w * k, h * k);
-    }
-    // the shot itself, in normal blending so it keeps its colors; it stretches a little as it pulses
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    ctx.drawImage(img, (-w * pulse) / 2, (-h * (2 - pulse)) / 2, w * pulse, h * (2 - pulse));
-    ctx.globalCompositeOperation = 'lighter';
-  } else {
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(0, 0, 11 + Math.sin(p.t * 0.6) * 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    drawText(ctx, p.special.symbol, 0, 0, { size: 20, color, outline: '#000', shadow: false });
-  }
-
-  // white-hot head, flickering
-  ctx.imageSmoothingEnabled = true;
-  const head = size * (0.45 + ((p.t * 7) % 5) * 0.04);
-  ctx.globalAlpha = 0.75;
-  ctx.drawImage(glowSprite('#ffffff'), size * 0.22 - head / 2, -head / 2, head, head);
-
-  if (p.max) {
-    // crackling arcs around the shot, a new frame every three game frames
-    ctx.imageSmoothingEnabled = !pixelArt;
-    ctx.globalAlpha = 0.9;
-    drawImpactFrame(ctx, 'arcs', Math.floor(p.t / 3), size * 0.1, 0, size * 1.9, color);
-  }
-  ctx.restore();
-}
-
-/**
- * The animated shot (projectile-anim.png, and projectile-max.png for the MAX one, see SHOT_ANIM):
- * the drawn frames carry their own lightning and glow, so the game only adds the light on the floor
- * and a soft halo. The white-hot core sits on the shot's position, which is the middle of its hit area.
- */
-function drawAnimatedShot(ctx: Ctx, p: Projectile, owner: LoadedFighter, screenY: number, pixelArt: boolean): void {
-  const maxImg = p.max ? owner.images['projectile-max'] : undefined;
-  const img = (maxImg ?? owner.images['projectile-anim'])!;
-  const dir = Math.sign(p.vx) || 1;
-  let cellW: number;
-  let cellH: number;
-  let sx: number;
-  let sy: number;
-  let coreX: number;
-  let height: number;
-  if (maxImg) {
-    cellW = img.width;
-    cellH = cellW / SHOT_ANIM.maxWide;
-    const frames = Math.round(img.height / cellH);
-    sx = 0;
-    sy = maxShotRow(p.t, frames) * cellH;
-    coreX = SHOT_ANIM.maxCore;
-    // it swells from the hand to full size over its first pass through the frames
-    height = p.special.size * SHOT_ANIM.maxHeight * maxShotGrowth(p.t, frames);
-  } else {
-    cellW = img.width / SHOT_ANIM.cols;
-    cellH = cellW / 2;
-    const { col, row } = shotCell(p.t, Math.max(1, Math.floor(img.height / cellH / 2)));
-    sx = col * cellW;
-    sy = row * cellH;
-    coreX = SHOT_ANIM.core;
-    // the ball forms in the hand, already at its size; the MAX one without its own image is just bigger
-    height = p.special.size * (p.max ? SHOT_ANIM.maxHeight * 1.4 : SHOT_ANIM.height);
-  }
-  const k = height / cellH;
-  const glow = glowSprite(p.special.color);
-  const size = p.special.size;
-  const y = screenY;
-
-  ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.globalCompositeOperation = 'lighter';
-  // light cast on the floor, weaker the higher the shot flies
-  const lift = Math.max(0.15, 1 - p.y / 140);
-  ctx.globalAlpha = 0.45 * lift;
-  ctx.drawImage(glow, p.x - size * 0.9, screenY + p.y - size * 0.12, size * 1.8, size * 0.24);
-  // a soft halo around the head
-  const halo = size * (p.max ? 2.4 : 1.6) * (1 + Math.sin(p.t * 0.9) * 0.08);
-  ctx.globalAlpha = p.max ? 0.45 : 0.3;
-  ctx.drawImage(glow, p.x - halo / 2, y - halo / 2, halo, halo);
-
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 1;
-  ctx.imageSmoothingEnabled = !pixelArt;
-  ctx.translate(p.x, y);
-  ctx.scale(dir * k, k);
-  ctx.drawImage(img, sx, sy, cellW, cellH, -coreX * cellW, -cellH / 2, cellW, cellH);
-  ctx.restore();
-}
-
-/**
- * The impact of an animated shot `t` frames after it landed (from projectile-anim.png), its middle on
- * (x, y), facing `dir`. False once it's over (or the teacher has no animated shot).
- */
-export function drawShotImpact(
-  ctx: Ctx,
-  owner: LoadedFighter,
-  variation: number,
-  t: number,
-  x: number,
-  y: number,
-  size: number,
-  dir: number,
-  pixelArt = true,
-): boolean {
-  const img = owner.images['projectile-anim'];
-  if (!img) return false;
-  const cellW = img.width / SHOT_ANIM.cols;
-  const cellH = cellW / 2;
-  const cell = shotImpactCell(t, variation % Math.max(1, Math.floor(img.height / cellH / 2)));
-  if (!cell) return false;
-  const k = (size * SHOT_ANIM.height) / cellH;
-  ctx.save();
-  ctx.imageSmoothingEnabled = !pixelArt;
-  ctx.translate(x, y);
-  ctx.scale(dir * k, k);
-  ctx.drawImage(img, cell.col * cellW, cell.row * cellH, cellW, cellH, -cellW / 2, -cellH / 2, cellW, cellH);
-  ctx.restore();
-  return true;
+  drawShot(ctx, p.x, y, screenY + p.y, size, dir, p.t, p.special.color, p.max, owner.vfx ?? 'glow');
 }

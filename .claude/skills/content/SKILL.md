@@ -15,6 +15,7 @@ Validation messages are in Portuguese on purpose (the content authors read them)
 3. In `fighter.json`, only `name` is required. Defaults are in `src/core/config.ts` (`DEFAULT_FIGHTER`).
    The real examples are `public/fighters/chamy/fighter.json` and `public/fighters/tio-gui/fighter.json`.
    Name the three specials: `special` (projectile), `rising`, `rush`, each with `name` and `color`.
+   `"vfx"` picks how the game draws them: `"glow"` (default), `"plasma"` (electric) or `"sound"` (sound waves).
 4. Images: see the `sprites` skill. Name sound: see the `audio` skill. Also add a `venceu-<id>` announcer line.
 5. The old format `"attacks": {"punch", "kick"}` still works: they become the medium attacks, and light and heavy are derived.
 6. Matchup feel, all data (logic-first, no per-frame boxes):

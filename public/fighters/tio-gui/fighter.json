@@ -3,6 +3,7 @@
   "instrument": "",
   "nickname": "Burguês Safado",
   "heightCm": 174,
+  "vfx": "plasma",
   "sheet": {
     "cols": 8,
     "rows": 8,
