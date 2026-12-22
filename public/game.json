@@ -6,7 +6,9 @@
   "menuVideo": "menu/background.mp4",
   "credits": [
     { "title": "Uma produção", "names": ["Escola de Música Allemande", "@allemandeescola"] },
-    { "title": "Direção", "names": ["Fabio Stoppa"] },
+    { "title": "Direção e direção de arte", "names": ["Fabio Stoppa"] },
+    { "title": "Design e programação", "names": ["Fabio Stoppa", "com a ajuda de Claude Code (Anthropic)"] },
+    { "title": "Trilha original", "names": ["Fabio Stoppa"] },
     { "title": "Tio Gui: voz e rosto", "names": ["Guilherme da Matta Marsi"] },
     { "title": "Chamy: voz e rosto", "names": ["Alexandre Chamy da Costa São José"] },
     {
@@ -30,8 +32,7 @@
         "Sound Garage"
       ]
     },
-    { "title": "Sprites e artes", "names": ["Nano Banana 3 (Google Gemini)"] },
-    { "title": "Vídeos de fundo", "names": ["Kling AI"] },
-    { "title": "Programação", "names": ["Feito com Claude Code (Anthropic)"] }
+    { "title": "Sprites e artes", "names": ["Gerados com Nano Banana 3 (Google Gemini)"] },
+    { "title": "Vídeos de fundo", "names": ["Kling AI"] }
   ]
 }
