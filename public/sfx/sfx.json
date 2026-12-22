@@ -17,5 +17,6 @@
   "guitar": ["guitar-1.mp3"],
   "whoosh": ["whoosh-1.mp3"],
   "coin": ["coin-1.mp3"],
-  "victory": ["victory-1.mp3"]
+  "victory": ["victory-1.mp3"],
+  "meter-full": ["meter-full-1.mp3"]
 }

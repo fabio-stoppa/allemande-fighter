@@ -43,6 +43,22 @@ describe('special meter', () => {
     assert.ok(a.meter > 0 && b.meter > 0 && a.meter > b.meter);
   });
 
+  it('emits meterFull once, on the hit that fills it', () => {
+    const { match, a } = fightingMatch();
+    a.meter = METER.max - 1;
+    placeClose(match);
+    const events = [...tap(match, 0, 'mp'), ...run(match, 10)];
+    const full = events.filter(e => e.type === 'meterFull');
+    assert.equal(full.length, 1);
+    assert.equal(full[0].type === 'meterFull' && full[0].fighter, a);
+
+    run(match, 60);
+    placeClose(match);
+    const again = [...tap(match, 0, 'mp'), ...run(match, 30)];
+    assert.ok(again.some(e => e.type === 'hit'));
+    assert.ok(!again.some(e => e.type === 'meterFull'));
+  });
+
   it('stops at the maximum and carries over to the next round', () => {
     const { a } = fightingMatch();
     a.gainMeter(500);

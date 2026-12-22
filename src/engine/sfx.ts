@@ -175,7 +175,8 @@ export type SampleKind =
   | 'guitar'
   | 'whoosh'
   | 'coin'
-  | 'victory';
+  | 'victory'
+  | 'meter-full';
 export type SampleBank = Partial<Record<SampleKind, AudioBuffer[]>>;
 
 /** Recording volume relative to the `vol` the synth functions take. */

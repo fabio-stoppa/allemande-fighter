@@ -13,6 +13,8 @@ export type MatchEvent =
   | { type: 'attack'; fighter: Fighter }
   | { type: 'special'; fighter: Fighter; name: string }
   | { type: 'super'; fighter: Fighter; name: string }
+  /** the fighter's special meter just reached the top */
+  | { type: 'meterFull'; fighter: Fighter }
   | { type: 'hit'; target: Fighter; x: number; y: number; damage: number }
   | { type: 'block'; target: Fighter; x: number; y: number }
   | { type: 'throw'; fighter: Fighter; target: Fighter }
@@ -196,8 +198,8 @@ export class Match implements Arena {
       target.x = attacker.x - attacker.facing * (attacker.def.width / 2 + 4);
     }
     target.hp = Math.max(0, target.hp - THROW.damage);
-    attacker.gainMeter(THROW.damage * METER.hit);
-    target.gainMeter(THROW.damage * METER.taken);
+    this.fill(attacker, THROW.damage * METER.hit);
+    this.fill(target, THROW.damage * METER.taken);
     target.flash = 8;
     this.hitstop = HITSTOP;
     const y = target.def.height * 0.6;
@@ -244,8 +246,8 @@ export class Match implements Arena {
   ): void {
     const dir = fromX < target.x ? 1 : -1;
     const blocked = target.isBlocking(fromX, info.level);
-    info.by?.gainMeter(damage * (blocked ? METER.block : METER.hit));
-    target.gainMeter(damage * (blocked ? METER.guarded : METER.taken));
+    if (info.by) this.fill(info.by, damage * (blocked ? METER.block : METER.hit));
+    this.fill(target, damage * (blocked ? METER.guarded : METER.taken));
     if (blocked) {
       target.hp = Math.max(1, target.hp - Math.ceil(damage * CHIP));
       // blocks low if holding ↙
@@ -429,6 +431,13 @@ export class Match implements Arena {
       if (winner.roundsWon >= this.roundsToWin) this.matchWinner = winner;
     }
     this.emit({ type: 'roundOver', winner, reason: this.roundEndReason });
+  }
+
+  /** Fills a fighter's meter and tells when it reaches the top. */
+  private fill(fighter: Fighter, amount: number): void {
+    const was = fighter.meterFull;
+    fighter.gainMeter(amount);
+    if (!was && fighter.meterFull) this.emit({ type: 'meterFull', fighter });
   }
 
   private emit(event: MatchEvent): void {

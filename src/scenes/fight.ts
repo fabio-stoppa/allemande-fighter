@@ -159,6 +159,11 @@ const CLOCK_TILT = (6 * Math.PI) / 180;
 const SIDE_COLORS = ['#ef4444', '#38bdf8'];
 /** special meter while charging (the same for both sides): a dull purple; full (MAX) turns bright blue */
 const METER_COLOR = ['#8b72b8', '#5a4387'];
+/** frames the special meter shakes, flashes and glows after it fills up */
+const METER_POP = 36;
+/** how far it shakes at the start (px), and how big the blue glow around it gets (px) */
+const METER_POP_SHAKE = 3;
+const METER_POP_GLOW = 14;
 const COMBO_LIFE = 70;
 /** combo count from which "COMBO MONSTRO!" shows up; the announcer shouts at every multiple of it */
 const MONSTER_COMBO = 5;
@@ -259,6 +264,8 @@ export class FightScene implements Scene {
   private shake = 0;
   /** shake of each side's life bar and portrait when that fighter gets hit */
   private hudShake: [number, number] = [0, 0];
+  /** frames left of each side's "meter full" shake and glow (METER_POP down to 0) */
+  private meterPop: [number, number] = [0, 0];
   /** stage darkened when a special comes out (1 = start, fades to 0) */
   private dim = 0;
   /** name of the MAX special that just came out, across the screen */
@@ -407,6 +414,7 @@ export class FightScene implements Scene {
       if (f.state !== 'hit' && f.state !== 'knockdown') this.combo[1 - i] = 0;
     });
     this.hudShake = this.hudShake.map(v => (v > 0.3 ? v * 0.85 : 0)) as [number, number];
+    this.meterPop = this.meterPop.map(v => Math.max(0, v - 1)) as [number, number];
     for (const c of this.comboShow) {
       if (c.life > 0) c.life--;
       c.shake = c.shake > 0.3 ? c.shake * 0.85 : 0;
@@ -659,6 +667,10 @@ export class FightScene implements Scene {
           { hits: 0, life: 0, shake: 0 },
         ];
         this.camX = this.cameraTarget();
+        break;
+      case 'meterFull':
+        cue('meter-full', 0.55);
+        this.meterPop[e.fighter.side] = METER_POP;
         break;
       case 'attack':
         playSfx(this.loaded(e.fighter).audio, 'attack', () => swing(power(e.fighter.attack?.damage ?? 8)));
@@ -1567,6 +1579,21 @@ export class FightScene implements Scene {
     const full = charge >= 1;
     const skew = left ? 3 : -3;
     const h = 7;
+    // just filled up: it shakes, flashes white and glows blue, all dying out over METER_POP frames
+    const pop = this.meterPop[f.side] / METER_POP;
+    ctx.save();
+    if (pop > 0) {
+      const amp = METER_POP_SHAKE * pop;
+      ctx.translate(Math.round((Math.random() - 0.5) * 2 * amp), Math.round((Math.random() - 0.5) * amp));
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = METER_POP_GLOW * pop;
+      ctx.fillStyle = `rgba(56,189,248,${0.8 * pop})`;
+      grownSlant(ctx, x, y, METER_W, h, skew, 2 + 3 * pop);
+      ctx.fill();
+      ctx.restore();
+    }
     // black shadow: the meter's shape, 3.5px bigger and turned a little behind it (like the life bars')
     tiltedShadow(ctx, x + METER_W / 2, y + h / 2, left, () => grownSlant(ctx, x, y, METER_W, h, skew, 3.5));
     trueOutline(ctx, () => slantPath(ctx, x, y, METER_W, h, skew));
@@ -1601,6 +1628,10 @@ export class FightScene implements Scene {
     }
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
     ctx.fillRect(x - 5, y + 1, METER_W + 10, 1);
+    if (pop > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${0.85 * pop ** 2})`;
+      ctx.fillRect(x - 5, y, METER_W + 10, h);
+    }
     ctx.restore();
     slantPath(ctx, x, y, METER_W, h, skew);
     ctx.strokeStyle = full ? '#38bdf8' : '#71717a';
@@ -1610,6 +1641,7 @@ export class FightScene implements Scene {
     const align = left ? 'left' : 'right';
     if (full) drawText(ctx, 'MAX', lx, y + h / 2, { size: 7, color: this.t % 20 < 10 ? '#38bdf8' : '#fff', align });
     else drawText(ctx, 'ESPECIAL', lx, y + h / 2, { size: 6, color: '#a1a1aa', align, font: 'body', shadow: false });
+    ctx.restore();
   }
 
   /**

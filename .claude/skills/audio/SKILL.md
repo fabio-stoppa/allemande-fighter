@@ -50,7 +50,7 @@ A missing line stays silent. `npm test` fails if announcer.json points at a miss
   has no files. Every other kind is recording only (silent without files): `block`, `clash`, `special` (teachers
   without their own), `fall` (KO, 0.45 s after the blow), `impact` (KO, intro badge, new challenger, "LUTEM!"), `impact-big`
   (intro slam), `boom` (perfect), `logo` (splash), `slash`, `whoosh` (`len` cuts it short),
-  `guitar` (an Em strum, once in the intro; `stab(semitones, vol, dur)`), `coin` (insert coin), `victory` (rock-guitar jingle under "X venceu!", with a stereo echo and hall reverb baked in: mix in 32-bit float and turn it down before `clean-sfx.sh`, whose peak reading caps at 0 dB), `riser` (`riserTo(dur)`
+  `meter-full` (a fighter's special meter reaches the top: `meterFull` event), `guitar` (an Em strum, once in the intro; `stab(semitones, vol, dur)`), `coin` (insert coin), `victory` (rock-guitar jingle under "X venceu!", with a stereo echo and hall reverb baked in: mix in 32-bit float and turn it down before `clean-sfx.sh`, whose peak reading caps at 0 dB), `riser` (`riserTo(dur)`
   lines its cut-off up with the next hit; the file must end at the cut). Stereo: `CH=2 tools/clean-sfx.sh ...`.
   `block-1..4` are made from `hit-light-1..3` and `hit-medium-1` (pitched up 20%, lows cut below ~900 Hz, boost at
   3.2 kHz, 0.22 s): `ffmpeg -i hit.mp3 -af "asetrate=44100*1.2,aresample=44100,highpass=f=900:poles=2,highpass=f=900:poles=2,equalizer=f=3200:t=q:w=1:g=4,atrim=0:0.22,afade=t=out:st=0.06:d=0.16" b.wav`
