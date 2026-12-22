@@ -20,7 +20,7 @@ trim cut a word, re-run with manual times (`ffprobe` gives the duration).
 
 **Keep the files dry.** Echo and reverb are applied at runtime in `src/engine/announcer.ts`.
 To change the effect, edit the constants at the top of that file (echo time and feedback,
-reverb length, pre-delay, EQ, exciter, extra send for "big" lines). Don't bake effects into the mp3s.
+reverb length, pre-delay, EQ, exciter, fake-stereo width, extra send for "big" lines). Don't bake effects into the mp3s.
 
 ## Where each sound goes
 

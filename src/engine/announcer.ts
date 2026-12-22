@@ -1,6 +1,6 @@
 // Fight announcer ("ROUND 1... LUTEM!").
 // With recordings (public/announcer/ and each teacher's "select"), plays the recorded voice through
-// a modern fighting-game announcer effect: mono in the center,
+// a modern fighting-game announcer effect: centered but widened into a fake stereo,
 // full and compressed, in a large stereo arena reverb, with a subtle echo that
 // bounces side to side ("Nocaute!" gets more echo and arena). The recordings stay "dry"
 // (tools/clean-voice.sh only cleans them); the effect is done entirely here, on the fly.
@@ -32,6 +32,13 @@ const HORN_DB = 3;
 const AIR_DB = 4;
 /** How much of the exciter (saturated highs) goes into the voice (0 = off). */
 const EXCITER = 0.12;
+/**
+ * Fake stereo: a delayed copy of the voice (above WIDTH_HZ) goes in at +WIDTH on the left and -WIDTH
+ * on the right. It sounds wider and cancels out in mono. 0 = mono; above ~0.7 it starts to sound phasey.
+ */
+const WIDTH = 0.5;
+const WIDTH_DELAY = 0.013;
+const WIDTH_HZ = 350;
 /** Pause between two consecutive recorded lines (s). */
 const GAP = 0.08;
 
@@ -149,6 +156,22 @@ function chain(ac: AudioContext): Chain {
   presence.connect(exHp).connect(exDrive).connect(exGain).connect(comp);
   // the dry voice is mono: it comes out the same on both sides (center)
   comp.connect(out);
+
+  // width: side signal = delayed highs, +left / -right (mid/side: the mono sum stays the plain voice)
+  const sideHp = ac.createBiquadFilter();
+  sideHp.type = 'highpass';
+  sideHp.frequency.value = WIDTH_HZ;
+  const sideDelay = ac.createDelay(0.05);
+  sideDelay.delayTime.value = WIDTH_DELAY;
+  const sideL = ac.createGain();
+  sideL.gain.value = WIDTH;
+  const sideR = ac.createGain();
+  sideR.gain.value = -WIDTH;
+  const sides = ac.createChannelMerger(2);
+  comp.connect(sideHp).connect(sideDelay);
+  sideDelay.connect(sideL).connect(sides, 0, 0);
+  sideDelay.connect(sideR).connect(sides, 0, 1);
+  sides.connect(out);
 
   // ping-pong echo: each repeat alternates left/right and comes back weaker and duller
   const echoSend = ac.createGain();
