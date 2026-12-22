@@ -50,8 +50,8 @@ import {
   drawSlantPortrait,
   slantPath,
 } from '../engine/ui.ts';
-import { Effects, texture } from '../engine/fx.ts';
-import { lightFromPowers, mixRGB, toRGB, type PowerLight, type SideLight } from '../core/light.ts';
+import { CLOUD_TONES, Effects, texture } from '../engine/fx.ts';
+import { lightFromPowers, litColor, mixRGB, toRGB, type PowerLight, type SideLight } from '../core/light.ts';
 import { view } from '../engine/view.ts';
 import { OptionsScene } from './options.ts';
 import type { Game, Scene } from './scene.ts';
@@ -181,6 +181,8 @@ const HIT_COLORS = ['#facc15', '#f97316', '#fff7d6'];
 const BLOCK_COLORS = ['#38bdf8', '#e0f2fe'];
 // warm dust, leaning toward the wood color: blends into the floor instead of looking like a glitch
 const DUST_COLORS = ['#d8b48a', '#b88c64', '#ecd2b0'];
+/** Color steps of the light read for dust, so nearby puffs share their cached sprites. */
+const DUST_LIGHT_STEP = 8;
 /** Special-move trail: how many ghosts, and how many frames apart. */
 const GHOSTS = 6;
 /** The MAX specials' trail: more ghosts, stronger, and they linger longer. */
@@ -932,14 +934,24 @@ export class FightScene implements Scene {
 
   /** Floor dust (dir: which way it goes, 0 = both ways). */
   private dust(x: number, count: number, dir: -1 | 0 | 1 = 0, power = 1): void {
-    this.fx.dust(x, FLOOR, DUST_COLORS, count, dir, power);
+    this.fx.dust(x, FLOOR, this.litTones(x, DUST_COLORS), count, dir, power);
   }
 
-  /** A dust or smoke cloud on the floor at x (see Effects.cloud). */
+  /** A dust or smoke cloud on the floor at x, lit by the stage there (see Effects.cloud). */
   private cloud(kind: 'ground' | 'dash' | 'smoke', x: number, size: number, dir: -1 | 0 | 1, life: number): void {
-    this.fx.cloud(kind, x, FLOOR, size, dir, life);
+    this.fx.cloud(kind, x, FLOOR, size, dir, life, this.litTones(x, CLOUD_TONES));
   }
 
+  /**
+   * Dust colors as the stage lights them at x (stage coordinates): multiplied by the room's light
+   * there, like the fighters, with a touch of its light sources. Read once, when the dust appears.
+   */
+  private litTones(x: number, tones: readonly string[]): string[] {
+    const at = x - Math.round(this.camX);
+    const ambient = stageLightAt(this.stage, at, DUST_LIGHT_STEP);
+    const glow = stageGlowAt(this.stage, at, DUST_LIGHT_STEP);
+    return tones.map(c => litColor(c, ambient ? toRGB(ambient) : undefined, glow ? toRGB(glow) : undefined));
+  }
 
   /** Effects that depend on how the fighter changed: jumping, landing, getting up, spinning, trails. */
   private fighterEffects(): void {

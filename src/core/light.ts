@@ -65,6 +65,19 @@ export function mixRGB(a: RGB, b: RGB, k: number): RGB {
   return [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * k)) as RGB;
 }
 
+/**
+ * A surface color under the room's light, as '#rrggbb': multiplied by the `ambient` light (as the
+ * fighters are) and brightened by `glow` (that share of the light sources' color). No light: as is.
+ */
+export function litColor(base: string, ambient?: RGB, glow?: RGB, share = 0.2): string {
+  const b = toRGB(base);
+  const out = b.map((v, i) => {
+    const lit = ambient ? (v * ambient[i]) / 255 : v;
+    return Math.min(255, Math.round(lit + (glow ? glow[i] * share : 0)));
+  });
+  return '#' + out.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+
 const parsed = new Map<string, RGB>();
 /** '#rrggbb', '#rgb' or 'rgb(r,g,b)' as numbers (black when it can't be read). Cached. */
 export function toRGB(color: string): RGB {
