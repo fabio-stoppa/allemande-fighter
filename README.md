@@ -422,3 +422,18 @@ The main rule: **`src/core` doesn't know about the browser.** The fight reports 
 
 - Different specials for each teacher (today everyone has the projectile, uppercut and spin)
 - Story mode with a sequence of fights
+
+## 📜 License
+
+The game is split in two:
+
+- **The code is open source**, under the [Apache License 2.0](LICENSE): everything in `src/`, `tests/` and `tools/`,
+  plus the build and config files (`index.html`, `style.css`, `vite.config.ts` and the like). You may use, change
+  and share it under that license's terms.
+- **The content is not**: all rights reserved. That covers everything in `public/` (images, sprites, portraits,
+  videos, songs, sound effects, voice recordings and the announcer) and the game's text (teacher, move and stage
+  names, lore and dialogue), as well as the Allemande name and crest, which belong to the Escola de Música
+  Allemande. The voices and faces belong to the people who lent them, and the songs to their artists (see the
+  CRÉDITOS screen). Don't copy, reuse or redistribute any of it without permission.
+
+To build on the code, replace the content in `public/` with your own.

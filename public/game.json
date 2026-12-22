@@ -36,6 +36,14 @@
       ]
     },
     { "title": "Sprites e artes", "names": ["Gerados com Nano Banana 3 (Google Gemini)"] },
-    { "title": "Vídeos de fundo", "names": ["Kling AI"] }
+    { "title": "Vídeos de fundo", "names": ["Kling AI"] },
+    {
+      "title": "Licença",
+      "names": [
+        "Código: Apache 2.0",
+        "Imagens, músicas, sons e textos:",
+        "todos os direitos reservados"
+      ]
+    }
   ]
 }
