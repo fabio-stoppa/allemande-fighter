@@ -26,10 +26,10 @@ type Row = 'crt' | 'resolution' | 'quality' | 'fullscreen' | 'fps' | 'music' | '
 /** the full-screen row only shows where the browser allows it (not on iPhone Safari, nor inside some iframes) */
 const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
 const ROWS: Row[] = [
-  'crt',
+  ...(canFullscreen ? ['fullscreen' as const] : []),
   'resolution',
   'quality',
-  ...(canFullscreen ? ['fullscreen' as const] : []),
+  'crt',
   'fps',
   'music',
   'sfx',
