@@ -9,6 +9,7 @@ import {
   JUMP_LANDING,
   JUMP_SQUAT,
   KNOCKDOWN_FRAMES,
+  KO_BOUNCE,
   MAX,
   METER,
   RISING_POWER,
@@ -115,6 +116,8 @@ export class Fighter {
   private jumpV0 = 0;
   /** frames standing still after landing from a jump */
   landLag = 0;
+  /** times the knocked-out body has bounced off the floor */
+  bounces = 0;
 
   constructor(def: FighterData, controls: Controls, side: Side) {
     this.def = def;
@@ -245,6 +248,7 @@ export class Fighter {
   setState(state: FighterState): void {
     this.state = state;
     this.t = 0;
+    this.bounces = 0;
   }
 
   /**
@@ -666,8 +670,16 @@ export class Fighter {
       this.y += this.vy;
       if (this.y <= 0) {
         this.y = 0;
+        const fall = -this.vy;
         this.vy = 0;
-        if (this.state === 'special' && this.specialKind === 'rising') {
+        if (this.state === 'ko') {
+          // the body bounces (the sideways drift carries on in the air)
+          const up = Math.max(fall * KO_BOUNCE.keep, this.bounces === 0 ? KO_BOUNCE.first : 0);
+          if (up >= KO_BOUNCE.min) {
+            this.vy = up;
+            this.bounces++;
+          }
+        } else if (this.state === 'special' && this.specialKind === 'rising') {
           // whiffed uppercut: stays stuck for a while (and can't block) on landing
           this.landLag = this.def.rising.recovery;
           this.vx = 0;

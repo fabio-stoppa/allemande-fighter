@@ -272,7 +272,7 @@ export class FightScene implements Scene {
   /** recent positions of each fighter (for the special-move ghosts) */
   private trails: [Ghost[], Ghost[]] = [[], []];
   /** how each fighter was in the previous frame (to kick up dust on jump, landing...) */
-  private before: { state: string; air: boolean }[] = [];
+  private before: { state: string; air: boolean; bounces: number }[] = [];
   private shownHp: [number, number];
   private announced = '';
   private announcedT = 0;
@@ -881,16 +881,22 @@ export class FightScene implements Scene {
   /** Effects that depend on how the fighter changed: jumping, landing, getting up, spinning, trails. */
   private fighterEffects(): void {
     this.match.fighters.forEach((f, i) => {
-      const was = this.before[i] ?? { state: f.state, air: f.airborne };
-      if (!was.air && f.airborne) {
+      const was = this.before[i] ?? { state: f.state, air: f.airborne, bounces: f.bounces };
+      // a knocked-out body bouncing back up kicks no dust: the landing just before did
+      if (!was.air && f.airborne && f.state !== 'ko') {
         const away = (-Math.sign(f.vx) || 0) as -1 | 0 | 1;
         this.dust(f.x, 6, away, 0.8);
         // a running jump kicks a streak of dust back
         if (away) this.fx.impact('dash', f.x, FLOOR, 40, away, 18);
       }
       if (was.air && !f.airborne) {
-        const hard = f.state === 'knockdown' || f.state === 'ko';
-        this.dust(f.x, hard ? 18 : 8, 0, hard ? 1.6 : 1);
+        // the knocked-out body's bounces land softer and softer
+        const rebound = f.state === 'ko' && was.bounces > 0;
+        const hard = (f.state === 'knockdown' || f.state === 'ko') && !rebound;
+        if (rebound) {
+          this.dust(f.x, was.bounces === 1 ? 10 : 6, 0, 1.1);
+          this.shake = Math.max(this.shake, was.bounces === 1 ? 3 : 1.5);
+        } else this.dust(f.x, hard ? 18 : 8, 0, hard ? 1.6 : 1);
         if (hard) {
           this.shake = Math.max(this.shake, 5);
           this.fx.impact('ground', f.x, FLOOR, 64, 0, 24);
@@ -905,7 +911,7 @@ export class FightScene implements Scene {
         this.dust(f.x + f.facing * f.attack.reach * 0.8, 10, f.facing, 1.2);
         this.fx.impact('dash', f.x + f.facing * f.attack.reach * 0.6, FLOOR, 48, f.facing, 18);
       }
-      this.before[i] = { state: f.state, air: f.airborne };
+      this.before[i] = { state: f.state, air: f.airborne, bounces: f.bounces };
 
       const trail = this.trails[i];
       trail.unshift({ x: f.x, y: this.floorY(f), pose: f.pose, ...this.poseTiming(f), facing: this.shownFacing(f) });

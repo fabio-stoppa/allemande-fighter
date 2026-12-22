@@ -304,6 +304,32 @@ describe('rounds', () => {
     assert.equal(match.roundEndReason, 'ko');
   });
 
+  it('the knocked-out body bounces off the floor, lower each time, then settles', () => {
+    const { match, b } = fightingMatch();
+    b.hp = 5;
+    placeClose(match);
+    tap(match, 0, 'mp');
+    const peaks: number[] = [];
+    let peak = 0;
+    let wasUp = false;
+    for (let i = 0; i < 120; i++) {
+      run(match, 1);
+      if (b.y > 0) peak = Math.max(peak, b.y);
+      else if (wasUp) {
+        peaks.push(peak);
+        peak = 0;
+      }
+      wasUp = b.y > 0;
+    }
+    assert.equal(b.state, 'ko');
+    assert.equal(b.bounces, 2);
+    // the first arc is the fall itself, then two bounces, each lower than the one before
+    assert.equal(peaks.length, 3);
+    assert.ok(peaks[1] < peaks[0] && peaks[2] < peaks[1]);
+    assert.equal(b.y, 0);
+    assert.equal(b.vy, 0);
+  });
+
   it('the next round restarts with full life', () => {
     const { match, b } = fightingMatch();
     b.hp = 5;

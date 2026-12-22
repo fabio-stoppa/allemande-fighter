@@ -28,6 +28,12 @@ export const CROUCH_HEIGHT = 0.66;
 export const CROUCH_RANGE = [0.45, 0.85] as const;
 /** Frames lying on the ground after falling (can't be hit). */
 export const KNOCKDOWN_FRAMES = 36;
+/**
+ * The knocked-out body bounces off the floor: each bounce keeps this fraction of the falling speed
+ * (the first one at least "first", so even a short fall pops up), and it settles once a bounce would
+ * be slower than "min".
+ */
+export const KO_BOUNCE = { keep: 0.45, first: 3, min: 1 };
 /** Frames getting up (also can't be hit). */
 export const GETUP_FRAMES = 18;
 /**
