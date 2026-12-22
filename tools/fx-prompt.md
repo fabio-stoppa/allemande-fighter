@@ -14,7 +14,7 @@ and the teachers' folders; a new sheet needs its boxes measured again in that sc
 
 Always attach `Sprite Sheet de Impactos Arcade Retro.png` as the style reference: same pixel size, same
 dark outline, same chunky shapes. For the per-teacher images, also attach the teacher's `art.png` and
-`projectile.png`, so the effect matches the shot.
+`projectile-anim.png` (or `projectile.png`), so the effect matches the shot.
 
 If the tool can't do transparency, ask for a **flat pure black background** instead: the cutting script
 can key it out. No soft glow or haze around the shapes either way: the game adds its own glow.

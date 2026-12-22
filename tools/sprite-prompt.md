@@ -158,6 +158,10 @@ Frame 0 (idle) comes from strip 1's reference pose.
 
 ## 3. Projectile (`projectile.png`)
 
+Better: an animated shot, as Chamy and Tio Gui have. Ask for a few sheets of 6 × 2 square cells (top row:
+the ball forming and flying right; bottom row: its impact) and a few long MAX shot images, then run
+`tools/cut_projectile.py` (see the sprites skill). The single image below is the simple fallback.
+
 Attach `art.png`.
 
 ```

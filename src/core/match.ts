@@ -33,6 +33,8 @@ export type MatchEvent =
   | { type: 'tech'; x: number; y: number }
   | { type: 'ko'; target: Fighter }
   | { type: 'clash'; x: number; y: number }
+  /** a shot hit someone (or their guard), or died meeting another one: its impact plays at x, y (y above the floor) */
+  | { type: 'shotLanded'; owner: Fighter; x: number; y: number; max: boolean }
   | { type: 'roundOver'; winner: Fighter | null; reason: 'ko' | 'time' }
   | { type: 'win'; fighter: Fighter };
 
@@ -394,6 +396,7 @@ export class Match implements Arena {
         // the MAX one doesn't fill its owner's meter; its last hit knocks down
         const info: HitInfo = p.max ? { knockdown: p.dead } : { by: p.owner };
         this.applyHit(target, p.special.damage, p.max && !p.dead ? 1 : 2.5, p.x - p.vx * 10, p.x, p.y, info);
+        this.emit({ type: 'shotLanded', owner: p.owner, x: p.x, y: p.y, max: p.max });
       }
     }
     // two projectiles from opposite sides cancel each other out
@@ -410,6 +413,8 @@ export class Match implements Arena {
           // each loses one whole hit (the MAX one, MAX_SPLIT split hits): it beats a normal one and keeps going
           for (const s of [p, q]) s.dead = (s.hits -= hitSplit(s.max)) <= 0;
           this.emit({ type: 'clash', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+          for (const s of [p, q])
+            if (s.dead) this.emit({ type: 'shotLanded', owner: s.owner, x: s.x, y: s.y, max: s.max });
         }
       }
     }

@@ -167,6 +167,16 @@ describe('special move', () => {
     assert.equal(match.projectiles.length, 0);
   });
 
+  it('tells where the shot landed, so its impact plays there', () => {
+    const { match, a, b } = fightingMatch();
+    const events = tap(match, 0, 'special').concat(run(match, 120));
+    const landed = events.filter(e => e.type === 'shotLanded');
+    assert.equal(landed.length, 1);
+    const [e] = landed;
+    assert.ok(e.type === 'shotLanded' && e.owner === a && !e.max);
+    assert.ok(Math.abs(e.x - b.x) < 40);
+  });
+
   it('also comes out with ↓ ↘ → + punch', () => {
     const { match, a } = fightingMatch();
     run(match, 2, { down: true });
@@ -206,6 +216,12 @@ describe('special move', () => {
     assert.ok(types(events).includes('clash'));
     assert.equal(a.hp, 100);
     assert.equal(b.hp, 100);
+    // both shots burst where they met
+    const landed = events.filter(e => e.type === 'shotLanded');
+    assert.deepEqual(
+      landed.map(e => e.type === 'shotLanded' && e.owner),
+      [a, b],
+    );
   });
 });
 

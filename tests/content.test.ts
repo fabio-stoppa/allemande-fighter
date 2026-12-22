@@ -4,7 +4,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
-import { unknownImages, validateFighter, validateIndex, validateStage } from '../src/content/validate.ts';
+import {
+  shotImageProblems,
+  unknownImages,
+  validateFighter,
+  validateIndex,
+  validateStage,
+} from '../src/content/validate.ts';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');
 const readJSON = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
@@ -94,6 +100,14 @@ describe('teacher content (public/fighters)', () => {
         width % cols === 0 && height % rows === 0,
         `sheet.png tem ${width}×${height}, que não divide certinho em ${cols} colunas × ${rows} linhas`,
       );
+    });
+
+    it(`${id}: the animated shot images have whole cells`, () => {
+      for (const file of ['projectile-anim.png', 'projectile-max.png']) {
+        if (!existsSync(join(dir, file))) continue;
+        const { width, height } = pngSize(join(dir, file));
+        assert.deepEqual(shotImageProblems(file, width, height), []);
+      }
     });
 
     it(`${id}: the small art (art-sd.png) is half of art.png`, () => checkHalf(dir, 'art.png', 'art-sd.png'));
@@ -212,6 +226,15 @@ describe('validators', () => {
 
   it('catches images with the wrong name', () => {
     assert.equal(unknownImages(['idle.png', 'sheet.png', 'Soco.png', 'punch.PNG', 'fighter.json']).length, 2);
+  });
+
+  it('checks the animated shot cells and explains the problem in Portuguese', () => {
+    assert.deepEqual(shotImageProblems('projectile-anim.png', 2160, 2160), []);
+    assert.deepEqual(shotImageProblems('projectile-max.png', 1200, 2400), []);
+    assert.deepEqual(shotImageProblems('projectile.png', 7, 3), []);
+    assert.match(shotImageProblems('projectile-anim.png', 2000, 2160)[0], /6 quadros por linha/);
+    assert.match(shotImageProblems('projectile-max.png', 1200, 1000)[0], /1 quadro por linha, cada um 3 vezes/);
+    assert.match(shotImageProblems('projectile-anim.png', 2160, 540)[0], /duas por variação/);
   });
 
   it('catches repeated or invalid folder names in index.json', () => {

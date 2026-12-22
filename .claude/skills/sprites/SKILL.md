@@ -63,6 +63,15 @@ including air frames (the game raises the fighter), which is right for full shee
   squashed standing one, an air attack uses the standing one, knockdown uses ko, rising uses chp, rush uses hk
   (mirrored to fake a spin).
 
+## Animated projectile
+
+`python3 tools/cut_projectile.py public/fighters/<id> NORMAL_DIR [MAX_DIR]` turns AI sheets into
+`projectile-anim.png` (6×2-cell sheets, any number of variations: row 1 the ball forming and flying, row 2
+the impact) and `projectile-max.png` (one image per MAX frame, looped). It lines each flight frame up on its
+white-hot core (sheets whose frames touch are split between their bright heads). Layout and on-screen size:
+`SHOT_ANIM` in `config.ts`. Chamy and Tio Gui both have one; projectile.png is only the fallback for a new teacher.
+Takes ~20 s (pure-Pillow blob split). Check the result with a preview on a dark background, not in the game first.
+
 ## Portraits
 
 `art.png` + `"hudFace": {"x", "y", "size"}` (a face square in art.png pixels) gives the select and HUD portraits.

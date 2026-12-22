@@ -22,12 +22,13 @@ import {
   punch,
   swing,
 } from '../engine/sfx.ts';
-import { hasSpinFrames, sheetFrame } from '../core/animation.ts';
+import { hasSpinFrames, SHOT_IMPACT_FRAMES, sheetFrame } from '../core/animation.ts';
 import {
   drawFighterShadow,
   drawLit,
   drawFighterSprite,
   drawProjectile,
+  drawShotImpact,
   drawSpecialFx,
   drawText,
   textWidth,
@@ -257,6 +258,16 @@ export class FightScene implements Scene {
   /** sparks, dust, rings and flares */
   /** impacts lit by the stage like the fighters (read when one appears, so after the constructor) */
   private fx = new Effects({ at: x => this.impactLight(x), draw: drawLit });
+  /** impacts of the teachers' animated shots still playing (t: frames since the shot landed) */
+  private shotImpacts: {
+    owner: Fighter;
+    variation: number;
+    t: number;
+    x: number;
+    y: number;
+    size: number;
+    dir: number;
+  }[] = [];
   /** this frame's light sources from the powers (see gatherPowerLights) */
   private powerLights: PowerLight[] = [];
   /** zoom punch toward a heavy hit (k: strength, fading), in stage coordinates */
@@ -475,6 +486,8 @@ export class FightScene implements Scene {
     this.projectileWakes();
 
     this.fx.update();
+    for (const s of this.shotImpacts) s.t++;
+    this.shotImpacts = this.shotImpacts.filter(s => s.t < SHOT_IMPACT_FRAMES);
     this.punchZoom.k = this.punchZoom.k > 0.02 ? this.punchZoom.k * 0.78 : 0;
     this.kick = Math.abs(this.kick) > 0.25 ? this.kick * -0.62 : 0;
     if (this.dim > 0) this.dim = Math.max(0, this.dim - 1 / SPECIAL_DIM);
@@ -686,7 +699,25 @@ export class FightScene implements Scene {
           { hits: 0, life: 0, shake: 0 },
         ];
         this.camX = this.cameraTarget();
+        this.shotImpacts = [];
         break;
+      case 'shotLanded': {
+        // the teacher's own impact animation, when they have an animated shot (a random variation)
+        const def = this.loaded(e.owner);
+        if (!def.images['projectile-anim']) break;
+        const y = FLOOR - e.y;
+        this.shotImpacts.push({
+          owner: e.owner,
+          variation: Math.floor(Math.random() * 64),
+          t: 0,
+          x: e.x,
+          y,
+          size: def.special.size * (e.max ? MAX.projectile.size * 1.2 : 1),
+          dir: e.owner.facing,
+        });
+        this.fx.flare(e.x, y, def.special.color, e.max ? 64 : 44, 9);
+        break;
+      }
       case 'meterFull':
         cue('meter-full', 0.55);
         this.meterPop[e.fighter.side] = METER_POP;
@@ -1049,6 +1080,9 @@ export class FightScene implements Scene {
     for (const f of order) this.drawFighter(ctx, f, pixelArt);
 
     for (const p of m.projectiles) drawProjectile(ctx, p, this.loaded(p.owner), FLOOR - p.y, pixelArt);
+    for (const s of this.shotImpacts) {
+      drawShotImpact(ctx, this.loaded(s.owner), s.variation, s.t, s.x, s.y, s.size, s.dir, pixelArt);
+    }
     this.fx.draw(ctx);
     if (SHOW_BOXES) this.drawBoxes(ctx);
     ctx.restore();

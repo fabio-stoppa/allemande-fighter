@@ -100,6 +100,10 @@ describe('MAX projectile', () => {
     const events = run(match, 150);
     const hits = events.filter(e => e.type === 'hit');
     assert.equal(hits.length, MAX.projectile.hits * MAX_SPLIT);
+    // every hit bursts on the target
+    const landed = events.filter(e => e.type === 'shotLanded');
+    assert.equal(landed.length, hits.length);
+    assert.ok(landed.every(e => e.type === 'shotLanded' && e.max));
     const each = splitDamage(Math.round(a.def.special.damage * MAX.projectile.damage), true);
     assert.equal(b.hp, 100 - hits.length * each);
     assert.ok(['knockdown', 'getup'].includes(b.state));

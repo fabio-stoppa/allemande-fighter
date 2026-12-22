@@ -1,7 +1,17 @@
 // Canvas drawing. If there's no image, draws a placeholder figure
 // with the colors from fighter.json, so the game is playable from day one.
-import { pickPose, poseFallbacks, poseFamily, sheetFrame } from '../core/animation.ts';
+import {
+  maxShotGrowth,
+  maxShotRow,
+  pickPose,
+  poseFallbacks,
+  poseFamily,
+  sheetFrame,
+  shotCell,
+  shotImpactCell,
+} from '../core/animation.ts';
 import type { Projectile } from '../core/match.ts';
+import { SHOT_ANIM } from '../core/config.ts';
 import type { Pose } from '../core/types.ts';
 import type { LoadedFighter } from '../content/loader.ts';
 import { BODY, DISPLAY, IMPACT } from './fonts.ts';
@@ -1181,6 +1191,10 @@ const PROJECTILE_GROW = 5;
  * The MAX one gets a second, bigger aura and crackling arcs around it.
  */
 export function drawProjectile(ctx: Ctx, p: Projectile, owner: LoadedFighter, screenY: number, pixelArt = true): void {
+  if (owner.images['projectile-anim'] || (p.max && owner.images['projectile-max'])) {
+    drawAnimatedShot(ctx, p, owner, screenY, pixelArt);
+    return;
+  }
   const wobble = Math.sin(p.t * 0.4) * 2;
   const img = owner.images.projectile;
   const dir = Math.sign(p.vx) || 1;
@@ -1249,4 +1263,95 @@ export function drawProjectile(ctx: Ctx, p: Projectile, owner: LoadedFighter, sc
     drawImpactFrame(ctx, 'arcs', Math.floor(p.t / 3), size * 0.1, 0, size * 1.9, color);
   }
   ctx.restore();
+}
+
+/**
+ * The animated shot (projectile-anim.png, and projectile-max.png for the MAX one, see SHOT_ANIM):
+ * the drawn frames carry their own lightning and glow, so the game only adds the light on the floor
+ * and a soft halo. The white-hot core sits on the shot's position, which is the middle of its hit area.
+ */
+function drawAnimatedShot(ctx: Ctx, p: Projectile, owner: LoadedFighter, screenY: number, pixelArt: boolean): void {
+  const maxImg = p.max ? owner.images['projectile-max'] : undefined;
+  const img = (maxImg ?? owner.images['projectile-anim'])!;
+  const dir = Math.sign(p.vx) || 1;
+  let cellW: number;
+  let cellH: number;
+  let sx: number;
+  let sy: number;
+  let coreX: number;
+  let height: number;
+  if (maxImg) {
+    cellW = img.width;
+    cellH = cellW / SHOT_ANIM.maxWide;
+    const frames = Math.round(img.height / cellH);
+    sx = 0;
+    sy = maxShotRow(p.t, frames) * cellH;
+    coreX = SHOT_ANIM.maxCore;
+    // it swells from the hand to full size over its first pass through the frames
+    height = p.special.size * SHOT_ANIM.maxHeight * maxShotGrowth(p.t, frames);
+  } else {
+    cellW = img.width / SHOT_ANIM.cols;
+    cellH = cellW / 2;
+    const { col, row } = shotCell(p.t, Math.max(1, Math.floor(img.height / cellH / 2)));
+    sx = col * cellW;
+    sy = row * cellH;
+    coreX = SHOT_ANIM.core;
+    // the ball forms in the hand, already at its size; the MAX one without its own image is just bigger
+    height = p.special.size * (p.max ? SHOT_ANIM.maxHeight * 1.4 : SHOT_ANIM.height);
+  }
+  const k = height / cellH;
+  const glow = glowSprite(p.special.color);
+  const size = p.special.size;
+  const y = screenY;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalCompositeOperation = 'lighter';
+  // light cast on the floor, weaker the higher the shot flies
+  const lift = Math.max(0.15, 1 - p.y / 140);
+  ctx.globalAlpha = 0.45 * lift;
+  ctx.drawImage(glow, p.x - size * 0.9, screenY + p.y - size * 0.12, size * 1.8, size * 0.24);
+  // a soft halo around the head
+  const halo = size * (p.max ? 2.4 : 1.6) * (1 + Math.sin(p.t * 0.9) * 0.08);
+  ctx.globalAlpha = p.max ? 0.45 : 0.3;
+  ctx.drawImage(glow, p.x - halo / 2, y - halo / 2, halo, halo);
+
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = !pixelArt;
+  ctx.translate(p.x, y);
+  ctx.scale(dir * k, k);
+  ctx.drawImage(img, sx, sy, cellW, cellH, -coreX * cellW, -cellH / 2, cellW, cellH);
+  ctx.restore();
+}
+
+/**
+ * The impact of an animated shot `t` frames after it landed (from projectile-anim.png), its middle on
+ * (x, y), facing `dir`. False once it's over (or the teacher has no animated shot).
+ */
+export function drawShotImpact(
+  ctx: Ctx,
+  owner: LoadedFighter,
+  variation: number,
+  t: number,
+  x: number,
+  y: number,
+  size: number,
+  dir: number,
+  pixelArt = true,
+): boolean {
+  const img = owner.images['projectile-anim'];
+  if (!img) return false;
+  const cellW = img.width / SHOT_ANIM.cols;
+  const cellH = cellW / 2;
+  const cell = shotImpactCell(t, variation % Math.max(1, Math.floor(img.height / cellH / 2)));
+  if (!cell) return false;
+  const k = (size * SHOT_ANIM.height) / cellH;
+  ctx.save();
+  ctx.imageSmoothingEnabled = !pixelArt;
+  ctx.translate(x, y);
+  ctx.scale(dir * k, k);
+  ctx.drawImage(img, cell.col * cellW, cell.row * cellH, cellW, cellH, -cellW / 2, -cellH / 2, cellW, cellH);
+  ctx.restore();
+  return true;
 }
