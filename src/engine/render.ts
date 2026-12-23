@@ -5,7 +5,7 @@ import type { Projectile } from '../core/match.ts';
 import type { Pose, VfxStyle } from '../core/types.ts';
 import type { LoadedFighter, Picture } from '../content/loader.ts';
 import { BODY, DISPLAY, IMPACT } from './fonts.ts';
-import { roundColor } from '../core/light.ts';
+import { closeLight, colorChannels, roundColor } from '../core/light.ts';
 import { drawRising, drawRushGlow, drawRushRing, drawRushSparks, drawRushStreaks, drawShot } from './vfx.ts';
 import { view } from './view.ts';
 import { shadowCopy, sheetCopy, sheetStep } from './sheets.ts';
@@ -465,9 +465,26 @@ function lit(
 
 /** lit fighter frames kept (each one cell as shown on screen); the least recently used go first */
 const LIT_CELLS_MAX = 48;
-const litCells = new Map<string, HTMLCanvasElement>();
 /** the light's channels are rounded to this step, so a fighter walking under a changing light reuses frames */
 const LIT_STEP = 8;
+/**
+ * How far the light may drift (0-255 per channel; a power's strength ×255) before a kept frame is
+ * lit again: the stage light, and the rim, which shifts with every step a fighter takes between
+ * the stage lights and with every power flaring nearby. Without it, a light hovering at a rounding
+ * step relit the same frame over and over (3 of every 4 lit frames were a rim color change).
+ */
+const LIT_TOLERANCE = 12;
+const RIM_TOLERANCE = 40;
+
+interface LitCell {
+  c: HTMLCanvasElement;
+  /** the image region it was lit from */
+  cell: string;
+  /** the light and rim it was lit under, as channels */
+  light: number[];
+  rim: number[];
+}
+const litCells = new Map<string, LitCell>();
 
 /** A rim with its colors rounded and its power strength to 1/16 (see LIT_STEP). */
 function roundRim(rim: Rim & { off: number }): Rim & { off: number } {
@@ -481,10 +498,22 @@ function roundRim(rim: Rim & { off: number }): Rim & { off: number } {
   };
 }
 
+/** The rim as channels: both colors, then both powers (×255). */
+function rimChannels(rim: Rim | undefined): number[] {
+  if (!rim) return [];
+  return [
+    ...colorChannels(rim.left),
+    ...colorChannels(rim.right),
+    (rim.leftPower ?? 0) * 255,
+    (rim.rightPower ?? 0) * 255,
+  ];
+}
+
 /**
- * Like lit(), but each result is kept: a fighter standing still (or coming back to a frame under the
- * same light) costs one drawImage instead of eleven blended draws. `light` and `rim` should already
- * be rounded (roundColor, roundRim). The canvas of the entry dropped from the cache is reused.
+ * Like lit(), but each result is kept: a fighter standing still (or coming back to a frame under
+ * about the same light, see LIT_TOLERANCE) costs one drawImage instead of eleven blended draws.
+ * `light` and `rim` should already be rounded (roundColor, roundRim). The canvas of the entry
+ * dropped from the cache is reused.
  */
 function litCached(
   img: CanvasImageSource,
@@ -497,21 +526,32 @@ function litCached(
 ): HTMLCanvasElement {
   let id = imageIds.get(img);
   if (id === undefined) imageIds.set(img, (id = nextImageId++));
-  const r = rim ? `${rim.left}|${rim.right}|${rim.leftPower ?? 0}|${rim.rightPower ?? 0}|${rim.off}` : '';
-  const key = `${id}|${x}|${y}|${w}|${h}|${light}|${r}`;
-  let out = litCells.get(key);
-  if (out) {
-    litCells.delete(key); // move to the end: most recently used
-  } else {
+  const cell = `${id}|${x}|${y}|${w}|${h}|${rim?.off ?? ''}`;
+  const r = rim ? `${rim.left}|${rim.right}|${rim.leftPower ?? 0}|${rim.rightPower ?? 0}` : '';
+  const key = `${cell}|${light}|${r}`;
+  let entry = litCells.get(key);
+  if (!entry) {
+    // this frame lit under a close enough light
+    const want = colorChannels(light);
+    const wantRim = rimChannels(rim);
+    for (const [k, e] of litCells) {
+      if (e.cell === cell && closeLight(e.light, want, LIT_TOLERANCE) && closeLight(e.rim, wantRim, RIM_TOLERANCE)) {
+        entry = e;
+        litCells.delete(k);
+        break;
+      }
+    }
+  } else litCells.delete(key);
+  if (!entry) {
     let reuse: HTMLCanvasElement | undefined;
     if (litCells.size >= LIT_CELLS_MAX) {
       const oldest = litCells.keys().next().value!;
-      reuse = litCells.get(oldest);
+      reuse = litCells.get(oldest)!.c;
       litCells.delete(oldest);
     }
     const cw = Math.ceil(w);
     const ch = Math.ceil(h);
-    out = reuse ?? document.createElement('canvas');
+    const out = reuse ?? document.createElement('canvas');
     if (out.width !== cw || out.height !== ch) {
       out.width = cw;
       out.height = ch;
@@ -519,9 +559,11 @@ function litCached(
     const g = out.getContext('2d')!;
     g.clearRect(0, 0, cw, ch);
     g.drawImage(lit(img, x, y, w, h, light, rim), 0, 0, cw, ch, 0, 0, cw, ch);
+    entry = { c: out, cell, light: colorChannels(light), rim: rimChannels(rim) };
   }
-  litCells.set(key, out);
-  return out;
+  // kept under the key asked for now (most recently used), so the next frame finds it at once
+  litCells.set(key, entry);
+  return entry.c;
 }
 
 /**

@@ -114,3 +114,14 @@ export function roundColor(color: string, step = 8): string {
   rounded.set(key, out);
   return out;
 }
+
+/** A CSS color as [r, g, b, alpha × 255] (alpha 1 unless it's rgba). */
+export function colorChannels(color: string): number[] {
+  const alpha = /^rgba\([^)]*,\s*([\d.]+)\s*\)$/.exec(color);
+  return [...toRGB(color), alpha ? Number(alpha[1]) * 255 : 255];
+}
+
+/** Are the two lights (as channel lists) within `tolerance` of each other on every channel? */
+export function closeLight(a: readonly number[], b: readonly number[], tolerance: number): boolean {
+  return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tolerance);
+}
