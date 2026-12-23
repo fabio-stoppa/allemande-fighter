@@ -14,7 +14,6 @@ import {
   refillMeter,
   roundTime,
   roundsToWin,
-  sanitizeSetup,
   startMeter,
   withLife,
 } from '../src/core/setup.ts';
@@ -82,12 +81,5 @@ describe('match setup', () => {
     f.maxSpecial = true;
     refillMeter([f], 'infinite');
     assert.equal(f.meter, 0);
-  });
-
-  it('a saved setup keeps what is valid and falls back to the default for the rest', () => {
-    const good = { rounds: 1, time: 99, life: [75, 125], meter: 'full', cpu: 'easy', control: 'cpu-cpu' };
-    assert.deepEqual(sanitizeSetup(good), good);
-    assert.deepEqual(sanitizeSetup(null), DEFAULT_SETUP);
-    assert.deepEqual(sanitizeSetup({ rounds: 2, time: 'x', life: 'full', meter: 1 }), DEFAULT_SETUP);
   });
 });

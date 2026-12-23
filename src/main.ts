@@ -17,7 +17,14 @@ import { keepOffline, prepareOffline } from './engine/pwa.ts';
 import { loadFonts } from './engine/fonts.ts';
 import { drawText, textWidth } from './engine/render.ts';
 import { drawSlant, preloadButtonIcons } from './engine/ui.ts';
-import { lowQuality, onSettingsChange, renderScale, settings, updateSettings } from './engine/settings.ts';
+import {
+  lowQuality,
+  onSettingsChange,
+  renderScale,
+  resetMatchRules,
+  settings,
+  updateSettings,
+} from './engine/settings.ts';
 import { view } from './engine/view.ts';
 import { FightScene } from './scenes/fight.ts';
 import { OptionsScene } from './scenes/options.ts';
@@ -406,7 +413,10 @@ class App implements Game {
   }
 
   goSelect(o: { newGame?: boolean; training?: boolean } = {}): void {
-    if (o.newGame) this.mode = o.training ? 'training' : 'cpu';
+    if (o.newGame) {
+      this.mode = o.training ? 'training' : 'cpu';
+      resetMatchRules(); // the rules (REGRAS) start from the defaults in every new game
+    }
     this.go(() => {
       playMusic(this.content.menuMusic);
       return new SelectScene(this);

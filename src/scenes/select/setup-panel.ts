@@ -1,4 +1,5 @@
-// REGRAS DA LUTA: the match options picked once the stage is locked (saved with the options for next time).
+// REGRAS DA LUTA: the match options picked once the stage is locked (kept through this game, not
+// saved: each new game starts from the defaults).
 import { H, W } from '../../core/config.ts';
 import {
   CONTROL_MODES,
@@ -63,7 +64,10 @@ export class SetupPanel {
     this.game = game;
   }
 
-  /** The panel shows up: it starts on LUTAR! (the options are the ones picked last time, so one press fights again). */
+  /**
+   * The panel shows up: it starts on LUTAR! (the options are the ones picked earlier in this game,
+   * or the defaults, so one press fights again).
+   */
   open(): void {
     this.row = this.rows.length - 1;
     this.t = 0;
@@ -119,7 +123,7 @@ export class SetupPanel {
     }
   }
 
-  /** Puts choice `i` on a row (saved with the options, for next time). */
+  /** Puts choice `i` on a row (kept for the rest of this game; a new game starts from the defaults). */
   private setChoice(row: SetupRow, i: number): void {
     const m: MatchSetup = { ...settings.match, life: [...settings.match.life] };
     if (row === 'control') m.control = CONTROL_MODES[i].id;

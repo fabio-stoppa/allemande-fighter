@@ -1,6 +1,6 @@
 // Player options (OPÇÕES screen): TV filter, graphics and volumes. Saved in the browser.
 import { H } from '../core/config.ts';
-import { DEFAULT_SETUP, sanitizeSetup, type MatchSetup } from '../core/setup.ts';
+import { DEFAULT_SETUP, type MatchSetup } from '../core/setup.ts';
 
 /**
  * Lines past which the art has no more detail: the teachers' sheets reach full detail at about
@@ -74,7 +74,11 @@ export interface Settings {
   voice: number;
   /** FPS counter in the corner (F3, or R3 + Y on the gamepad) */
   fps: boolean;
-  /** the match options last picked after the stage (rounds, clock, life, meter, CPU) */
+  /**
+   * the match rules picked after the stage (REGRAS: rounds, clock, life, meter, CPU): kept through
+   * the game being played (RECOMEÇAR, back to the select screen), never saved: each new game starts
+   * from the defaults (resetMatchRules)
+   */
   match: MatchSetup;
 }
 
@@ -102,7 +106,6 @@ function load(): Settings {
     if (isResolution(saved.resolution)) s.resolution = saved.resolution;
     if (isQuality(saved.quality)) s.quality = saved.quality;
     if (typeof saved.fps === 'boolean') s.fps = saved.fps;
-    if (saved.match !== undefined) s.match = sanitizeSetup(saved.match);
     // before its own row, the announcer followed the effects volume
     if (saved.voice === undefined && typeof saved.sfx === 'number') saved.voice = saved.sfx;
     for (const k of ['music', 'sfx', 'voice'] as const) {
@@ -127,12 +130,18 @@ export function onSettingsChange(fn: () => void): void {
 export function updateSettings(change: Partial<Settings>): void {
   Object.assign(settings, change);
   try {
-    localStorage.setItem(KEY, JSON.stringify(settings)); // also drops the old "pixels" field
+    // the match rules stay out (and so do the old "pixels" field and rules saved by older versions)
+    localStorage.setItem(KEY, JSON.stringify({ ...settings, match: undefined }));
     localStorage.removeItem('crt');
   } catch {
     // no localStorage: lasts only until the page closes
   }
   for (const fn of listeners) fn();
+}
+
+/** Back to the default match rules: a new game is starting. */
+export function resetMatchRules(): void {
+  settings.match = { ...DEFAULT_SETUP, life: [...DEFAULT_SETUP.life] };
 }
 
 /** Music volume from 0 to 1. */

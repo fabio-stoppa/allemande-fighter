@@ -93,32 +93,3 @@ export function refillMeter(fighters: readonly { gainMeter(n: number): void }[],
   if (mode !== 'infinite') return;
   for (const f of fighters) f.gainMeter(METER.max);
 }
-
-const pick = <T>(list: readonly T[], v: unknown, fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
-
-/** A saved setup, with anything missing or not among the choices back at its default. */
-export function sanitizeSetup(raw: unknown): MatchSetup {
-  const s = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof MatchSetup, unknown>>;
-  const d = DEFAULT_SETUP;
-  const life = Array.isArray(s.life) ? s.life : [];
-  return {
-    rounds: pick(ROUND_CHOICES, s.rounds, d.rounds),
-    time: pick(TIME_CHOICES, s.time, d.time),
-    life: [pick(LIFE_CHOICES, life[0], d.life[0]), pick(LIFE_CHOICES, life[1], d.life[1])],
-    meter: pick(
-      METER_MODES.map(m => m.id),
-      s.meter,
-      d.meter,
-    ),
-    cpu: pick(
-      CPU_LEVELS.map(c => c.id),
-      s.cpu,
-      d.cpu,
-    ),
-    control: pick(
-      CONTROL_MODES.map(c => c.id),
-      s.control,
-      d.control,
-    ),
-  };
-}

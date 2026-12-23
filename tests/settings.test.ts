@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, vi } from 'vitest';
 import type * as SettingsModuleNS from '../src/engine/settings.ts';
-import { DEFAULT_SETUP } from '../src/core/setup.ts';
+import { DEFAULT_SETUP, type MatchSetup } from '../src/core/setup.ts';
 
 type SettingsModule = typeof SettingsModuleNS;
 
@@ -92,10 +92,27 @@ describe('settings', () => {
     );
   });
 
-  it('brings back the match options picked last time, fixing the ones not among the choices', async () => {
-    const match = { rounds: 5, time: 0, life: [150, 33], meter: 'infinite', cpu: 'hard', control: 'nobody' };
-    const s = await load(fakeStorage({ options: JSON.stringify({ match }) }));
-    assert.deepEqual(s.settings.match, { ...match, life: [150, 100], control: 'p1-cpu' });
+  it('never saves the match rules: each game starts from the defaults', async () => {
+    // rules saved by an older version are ignored
+    const match: MatchSetup = {
+      rounds: 5,
+      time: 0,
+      life: [150, 150],
+      meter: 'infinite',
+      cpu: 'hard',
+      control: 'cpu-cpu',
+    };
+    const storage = fakeStorage({ options: JSON.stringify({ music: 3, match }) });
+    const s = await load(storage);
+    assert.deepEqual(s.settings.match, DEFAULT_SETUP);
+    // picked during a game: kept until the next one, but not written down
+    s.updateSettings({ match });
+    assert.deepEqual(s.settings.match, match);
+    const saved = JSON.parse(storage.data.get('options')!) as Record<string, unknown>;
+    assert.equal(saved.music, 3);
+    assert.equal('match' in saved, false);
+    s.resetMatchRules();
+    assert.deepEqual(s.settings.match, DEFAULT_SETUP);
   });
 
   it('turns the old 16-BIT / HD choice into a resolution', async () => {
