@@ -5,40 +5,47 @@ import { unlockAudio } from './audio.ts';
 
 const BUTTONS: Button[] = ['left', 'right', 'up', 'down', ...ATTACKS, 'special', 'start'];
 
-// Six buttons in two rows, punches on top and kicks below (light, medium, heavy from left to right).
-// No special key on the keyboard: it comes out with ↓ ↘ → + punch (on the gamepad, LT fires it directly).
+// Hitbox-style: the left hand moves on A S D with Space to jump, the right hand has six buttons in two
+// rows, punches on top and kicks below (light, medium, heavy from left to right), plus one special key
+// (the motion ↓ ↘ → + punch still works too; on the gamepad, LT is the special).
 export const KEYS: [Record<Button, string[]>, Record<Button, string[]>] = [
   {
-    // Player 1: WASD + R T Y / F G H
+    // Player 1: A S D + Space (W also jumps) · U I O / J K L · P special
     left: ['KeyA'],
     right: ['KeyD'],
-    up: ['KeyW'],
+    up: ['Space', 'KeyW'],
     down: ['KeyS'],
-    lp: ['KeyR'],
-    mp: ['KeyT'],
-    hp: ['KeyY'],
-    lk: ['KeyF'],
-    mk: ['KeyG'],
-    hk: ['KeyH'],
-    special: [],
-    start: ['Enter', 'Space'],
+    lp: ['KeyU'],
+    mp: ['KeyI'],
+    hp: ['KeyO'],
+    lk: ['KeyJ'],
+    mk: ['KeyK'],
+    hk: ['KeyL'],
+    special: ['KeyP'],
+    start: ['Enter'],
   },
   {
-    // Player 2: arrows + numpad 4 5 6 / 1 2 3 (or I O P / K L Ç)
+    // Player 2: arrows · numpad 4 5 6 / 1 2 3 · numpad 0 special
     left: ['ArrowLeft'],
     right: ['ArrowRight'],
     up: ['ArrowUp'],
     down: ['ArrowDown'],
-    lp: ['Numpad4', 'KeyI'],
-    mp: ['Numpad5', 'KeyO'],
-    hp: ['Numpad6', 'KeyP'],
-    lk: ['Numpad1', 'KeyK'],
-    mk: ['Numpad2', 'KeyL'],
-    hk: ['Numpad3', 'Semicolon'],
-    special: [],
+    lp: ['Numpad4'],
+    mp: ['Numpad5'],
+    hp: ['Numpad6'],
+    lk: ['Numpad1'],
+    mk: ['Numpad2'],
+    hk: ['Numpad3'],
+    special: ['Numpad0'],
     start: ['NumpadEnter', 'Backspace'],
   },
 ];
+
+/**
+ * In menus Space confirms, like Enter (it's player 1's jump in the fight, where moving up a menu
+ * with it would only get in the way).
+ */
+const MENU_KEYS: Partial<Record<string, Button>> = { Space: 'start' };
 
 /** Buttons of the standard layout (navigator.getGamepads, mapping 'standard'). */
 const PAD = {
@@ -276,7 +283,11 @@ export class Input {
       if (this.padTapped[i]) this.leaveTouch();
       this.padPrev[i] = pad;
       const s: ButtonState = { ...pad };
-      for (const b of BUTTONS) s[b] ||= KEYS[i][b].some(code => this.keys.has(code) || this.tapped.has(code));
+      const held = (code: string) => (this.keys.has(code) || this.tapped.has(code)) && !(this.menu && MENU_KEYS[code]);
+      for (const b of BUTTONS) s[b] ||= KEYS[i][b].some(held);
+      if (i === 0 && this.menu)
+        for (const [code, b] of Object.entries(MENU_KEYS))
+          if (this.keys.has(code) || this.tapped.has(code)) s[b!] = true;
       if (i === 0) for (const b of BUTTONS) s[b] ||= !!this.touch[b] || !!this.touchTapped[b];
       player.set(s);
     });

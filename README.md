@@ -38,17 +38,21 @@ While `npm run dev` runs, saving a code file or anything in `public/` (JSON, ima
 
 There are six buttons, as in classic arcade games: **punch and kick, each light, medium and heavy**. Light is fast and deals little damage; heavy is slow to come out, reaches further and deals a lot (and leaves you open if it misses).
 
+The keyboard uses a hitbox-style layout: the left hand moves, the right hand attacks.
+
 |                              | Player 1                                                 | Player 2                                         |
 | ---------------------------- | -------------------------------------------------------- | ------------------------------------------------ |
-| Move / jump                  | W A S D                                                  | Arrows                                           |
-| Light · medium · heavy punch | R · T · Y                                                | Numpad 4 · 5 · 6 (or I · O · P)                  |
-| Light · medium · heavy kick  | F · G · H                                                | Numpad 1 · 2 · 3 (or K · L · Ç)                  |
+| Move / jump                  | A · S · D, Space to jump (W also jumps)                  | Arrows                                           |
+| Light · medium · heavy punch | U · I · O                                                | Numpad 4 · 5 · 6                                 |
+| Light · medium · heavy kick  | J · K · L                                                | Numpad 1 · 2 · 3                                 |
+| Special key                  | P                                                        | Numpad 0                                         |
+| Start / pause                | Enter (Space also confirms in menus)                     | Numpad Enter or Backspace                        |
 | Crouch                       | S                                                        | ↓                                                |
 | Special: projectile          | ↓ ↘ → + punch                                            | ↓ ↘ → + punch                                    |
 | Special: rising uppercut     | → ↓ ↘ + punch                                            | → ↓ ↘ + punch                                    |
 | Special: spinning rush       | ↓ ↙ ← + kick                                             | ↓ ↙ ← + kick                                     |
 | Block                        | Hold back (crouching: ↙)                                 | Hold back (crouching: ↙)                         |
-| Throw (up close)             | Light punch + light kick (R + F); with ← throws backward | Light punch + light kick; with → throws backward |
+| Throw (up close)             | Light punch + light kick (U + J); with ← throws backward | Light punch + light kick; with → throws backward |
 
 **Three specials per teacher**, as in Street Fighter:
 
@@ -56,7 +60,7 @@ There are six buttons, as in classic arcade games: **punch and kick, each light,
 - **Rising uppercut** (→ ↓ ↘ + punch): rises with an uppercut, is invincible at the start, and knocks down. Great against jumpers. But if it misses, you're stuck on landing and can't block. Heavy punch rises higher and deals more.
 - **Spinning rush** (↓ ↙ ← + kick): advances spinning and hits up to 3 times; the last hit knocks down. Heavy kick goes further.
 
-Each one has its own cooldown. On mobile, **ESP** alone fires the projectile, **▼ + ESP** the uppercut and **◀/▶ + ESP** the spin.
+Each one has its own cooldown. The special key (P, Numpad 0, LT on the gamepad, **ESP** on mobile) is a shortcut: alone it fires the projectile, with ↓ the uppercut and with ← or → the spin.
 
 If you press two attacks together, the stronger one wins.
 

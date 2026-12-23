@@ -101,10 +101,11 @@ export function controlsLayout(kind: ControlsKind, pad: PadFamily = 'xbox'): Con
     };
   }
   // keyboard: one column per player
-  const player = (tag: string, color: string, move: Item[], punches: Item[], kicks: Item[]): Row[] => [
+  const player = (tag: string, color: string, move: Item[], punches: Item[], kicks: Item[], more: Item[]): Row[] => [
     { tag, color, items: move },
     { tag: 'SOCO', color, items: punches },
     { tag: 'CHUTE', color, items: kicks },
+    { tag: 'MAIS', color, items: more },
   ];
   return {
     columns: [
@@ -112,22 +113,20 @@ export function controlsLayout(kind: ControlsKind, pad: PadFamily = 'xbox'): Con
         '1P',
         '#ef4444',
         [
-          ['WASD', 'mover'],
+          ['A S D', 'mover'],
+          ['Espaço', 'pula'],
+        ],
+        strengths('U', 'I', 'O'),
+        strengths('J', 'K', 'L'),
+        [
+          ['P', 'especial'],
           ['Enter', 'start'],
         ],
-        strengths('R', 'T', 'Y'),
-        strengths('F', 'G', 'H'),
       ),
-      player(
-        '2P',
-        '#38bdf8',
-        [
-          ['Setas', 'mover'],
-          ['Backspace', 'entra'],
-        ],
-        strengths('4', '5', '6'),
-        strengths('1', '2', '3'),
-      ),
+      player('2P', '#38bdf8', [['Setas', 'mover']], strengths('4', '5', '6'), strengths('1', '2', '3'), [
+        ['0', 'especial'],
+        ['Backspace', 'entra'],
+      ]),
     ],
     footer: { tag: 'TELA', color: '#a78bfa', items: KEY_SHORTCUTS },
   };
