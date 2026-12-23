@@ -22,7 +22,7 @@ const ECHO_FEEDBACK = 0.3;
 const REVERB_TIME = 3;
 const PRE_DELAY = 0.045;
 /** Low-end weight of the voice, at ~140 Hz (dB). */
-const WEIGHT_DB = 3;
+const WEIGHT_DB = 7;
 /** Big lines ("Nocaute!"): how much extra goes to the echo and the reverb. */
 const BIG_ECHO = 0.35;
 const BIG_REVERB = 0.3;
@@ -101,7 +101,7 @@ function chain(ac: AudioContext): Chain {
   const input = ac.createGain();
   const hp = ac.createBiquadFilter();
   hp.type = 'highpass';
-  hp.frequency.value = 85;
+  hp.frequency.value = 70;
   const body = ac.createBiquadFilter();
   body.type = 'peaking';
   body.frequency.value = 140;
