@@ -138,17 +138,28 @@ export function drawPortrait(
     }
     const dw = art.width * s;
     const dh = art.height * s;
-    let src: CanvasImageSource = art;
+    const ax = x - fx * s;
+    const ay = y + (h - w) * 0.2 - fy * s;
     if (o.light) {
-      // a lit copy at the size shown on screen (rebuilt only when the light changes)
-      const m = ctx.getTransform();
-      const px = Math.hypot(m.a, m.b);
-      // mirrored: the image's left edge is on the screen's right
-      const rim = o.light.rim && (mirror ? { left: o.light.rim.right, right: o.light.rim.left } : o.light.rim);
-      src = litImage(art, Math.max(1, Math.round(dw * px)), Math.max(1, Math.round(dh * px)), o.light.ambient, rim, px);
-      ctx.imageSmoothingEnabled = true;
-    }
-    ctx.drawImage(src, x - fx * s, y + (h - w) * 0.2 - fy * s, dw, dh);
+      // a lit copy at the size shown on screen (rebuilt only when the light changes), of only the part
+      // that can show: the box, a box width to each side and a box height above (drawSlantPortrait
+      // shows the head over the frame and the body beside it). Lighting the whole art cost ~8× more.
+      const vx0 = Math.max(ax, x - w);
+      const vx1 = Math.min(ax + dw, x + 2 * w);
+      const vy0 = Math.max(ay, y - h);
+      const vy1 = Math.min(ay + dh, y + h);
+      if (vx1 > vx0 && vy1 > vy0) {
+        const m = ctx.getTransform();
+        const px = Math.hypot(m.a, m.b);
+        // mirrored: the image's left edge is on the screen's right
+        const rim = o.light.rim && (mirror ? { left: o.light.rim.right, right: o.light.rim.left } : o.light.rim);
+        const crop = { x: (vx0 - ax) / s, y: (vy0 - ay) / s, w: (vx1 - vx0) / s, h: (vy1 - vy0) / s };
+        const cw = Math.max(1, Math.round((vx1 - vx0) * px));
+        const ch = Math.max(1, Math.round((vy1 - vy0) * px));
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(litImage(art, crop, cw, ch, o.light.ambient, rim, px), vx0, vy0, vx1 - vx0, vy1 - vy0);
+      }
+    } else ctx.drawImage(art, ax, ay, dw, dh);
   } else if (face) {
     // crops the square to the box's aspect ratio, without stretching
     const sw = w >= h ? face.sw : face.sw * (w / h);

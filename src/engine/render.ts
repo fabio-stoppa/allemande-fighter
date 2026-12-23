@@ -357,12 +357,14 @@ const litImages = new Map<string, HTMLCanvasElement>();
 const shrunkImages = new Map<string, HTMLCanvasElement>();
 
 /**
- * A still image (a HUD portrait) at w×h canvas pixels, lit like the fighters: `light` multiplied in
- * and, with `rim`, a rim light on each side. `pxPerGame` is how many canvas pixels one game pixel
- * covers (for the rim width). Kept and reused: it's only rebuilt when the light changes.
+ * The `crop` of a still image (a HUD portrait, in image pixels) at w×h canvas pixels, lit like the
+ * fighters: `light` multiplied in and, with `rim`, a rim light on each side. `pxPerGame` is how many
+ * canvas pixels one game pixel covers (for the rim width). Kept and reused: it's only rebuilt when
+ * the light changes.
  */
 export function litImage(
   img: CanvasImageSource,
+  crop: { x: number; y: number; w: number; h: number },
   w: number,
   h: number,
   light: string,
@@ -371,12 +373,13 @@ export function litImage(
 ): HTMLCanvasElement {
   let id = imageIds.get(img);
   if (id === undefined) imageIds.set(img, (id = nextImageId++));
-  const key = `${id}|${w}|${h}|${light}|${rim?.left ?? ''}|${rim?.right ?? ''}`;
+  const area = `${id}|${Math.round(crop.x)}|${Math.round(crop.y)}|${Math.round(crop.w)}|${Math.round(crop.h)}|${w}|${h}`;
+  const key = `${area}|${light}|${rim?.left ?? ''}|${rim?.right ?? ''}`;
   let out = litImages.get(key);
   if (out) {
     litImages.delete(key); // move to the end: most recently used
   } else {
-    const sizeKey = `${id}|${w}|${h}`;
+    const sizeKey = area;
     let small = shrunkImages.get(sizeKey);
     if (!small) {
       small = document.createElement('canvas');
@@ -384,7 +387,7 @@ export function litImage(
       small.height = h;
       const g = small.getContext('2d')!;
       g.imageSmoothingQuality = 'high';
-      g.drawImage(img, 0, 0, w, h);
+      g.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
       if (shrunkImages.size >= LIT_IMAGES_MAX) shrunkImages.delete(shrunkImages.keys().next().value!);
       shrunkImages.set(sizeKey, small);
     }
