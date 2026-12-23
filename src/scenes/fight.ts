@@ -35,7 +35,7 @@ import { spawnRipple } from '../engine/ripple.ts';
 import { hasSpinFrames, sheetFrame } from '../core/animation.ts';
 import { drawFighterShadow, drawFighterSprite, drawProjectile, drawSpecialFx, type Rim } from '../engine/render.ts';
 import { cameraFor, drawStage, stageGlowAt, stageLightAt, stageRimAt } from '../engine/stage.ts';
-import { altColors } from '../engine/palette.ts';
+import { altColorsNow } from '../engine/palette.ts';
 import { CLOUD_TONES, Effects } from '../engine/fx.ts';
 import { lightFromPowers, litColor, mixRGB, toRGB, type PowerLight, type SideLight } from '../core/light.ts';
 import type { Game, Scene } from './scene.ts';
@@ -162,7 +162,7 @@ export class FightScene implements Scene {
     this.setup = this.training ? DEFAULT_SETUP : setup;
     this.picked = defs;
     // mirror match: player 2 in the second color (sprites, portrait and the MAX cut-in art)
-    const colored: [LoadedFighter, LoadedFighter] = defs[0].id === defs[1].id ? [defs[0], altColors(defs[1])] : defs;
+    const colored: [LoadedFighter, LoadedFighter] = defs[0].id === defs[1].id ? [defs[0], altColorsNow(defs[1])] : defs;
     // each side's life (VIDA), as a share of the teacher's own
     this.defs = [withLife(colored[0], this.setup.life[0]), withLife(colored[1], this.setup.life[1])];
     this.stage = stage;

@@ -2,9 +2,9 @@
 // ~1000×700) but shown at a fraction of that, so the fight draws from copies shrunk to a multiple of
 // 1/8 of the sheet's size. The sheets stay decoded (ImageBitmap): drawing from an <img> made the
 // browser decode the whole sheet again (8192×5824, ~150-250 ms) in the middle of a fight. The
-// loader makes the copies a fight needs (prepareSheet); a size nobody made yet (window resized
-// mid-fight) is drawn from a bigger copy while it's made in the background, so drawing never
-// waits for one.
+// loader makes the copies a fight needs (prepareSheet; the recolor worker makes the second
+// color's); a size nobody made yet (window resized mid-fight) is drawn from a bigger copy while
+// it's made in the background, so drawing never waits for one.
 import { VICTORY_ZOOM } from '../core/config.ts';
 import { view } from './view.ts';
 
@@ -28,6 +28,11 @@ interface Copies {
 const copies = new WeakMap<object, Copies>();
 /** each sheet's file, so its copies are decoded from it (off the main thread) */
 const files = new WeakMap<object, Blob>();
+
+/** The file a sheet was loaded from (decoded again elsewhere, e.g. by the recolor worker), if it was. */
+export function sheetFile(img: object): Blob | undefined {
+  return files.get(img);
+}
 
 function copiesOf(img: SheetImage): Copies {
   let c = copies.get(img);
@@ -104,6 +109,20 @@ export async function prepareSheet(
         : prepareCopy(img, sheet.cols, sheet.rows, size.r),
     ),
   );
+}
+
+/**
+ * Takes copies of `img` made elsewhere (the recolor worker makes the second color's), as if made
+ * here; one of the wrong size (a browser that ignored the resize) is left out and made when needed.
+ */
+export function adoptCopies(img: SheetImage, sizes: CopySize[], made: SheetImage[]): void {
+  const c = copiesOf(img);
+  sizes.forEach((size, i) => {
+    const copy = made[i];
+    if (copy?.width !== size.w || copy.height !== size.h) return;
+    if (size.shadow) c.shadow = { r: size.r, img: copy };
+    else keepCopy(c, size.r, copy);
+  });
 }
 
 function keepCopy(c: Copies, r: number, copy: SheetImage): void {

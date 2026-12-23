@@ -20,7 +20,7 @@ import {
 } from '../engine/ui.ts';
 import { settings } from '../engine/settings.ts';
 import type { Game, Scene } from './scene.ts';
-import { altColors } from '../engine/palette.ts';
+import { altArt } from '../engine/palette.ts';
 import { CoverFlow } from './select/cover-flow.ts';
 import { SetupPanel } from './select/setup-panel.ts';
 import { drawLiveStage, drawNoise } from './select/stage-backdrop.ts';
@@ -416,9 +416,10 @@ export class SelectScene implements Scene {
     // large art, still; all the motion is in the colored shadow behind it
     const hasArt: [boolean, boolean] = [false, false];
     for (const p of [0, 1] as const) {
-      // the same teacher on both sides: player 2 shows the second color, as in the fight
+      // the same teacher on both sides: player 2 shows the second color, as in the fight (made in
+      // the background: the first colors stay up for the split second it takes)
       const same = p === 1 && this.shown(0) === this.shown(1);
-      const f = same ? altColors(fighters[this.shown(p)]) : fighters[this.shown(p)];
+      const f = (same && altArt(fighters[this.shown(p)])) || fighters[this.shown(p)];
       const x = p === 0 ? ART_X : W - ART_X;
       const enter = 1 - (1 - Math.min(1, this.artT[p] / 6)) ** 2;
       const settle = 1 - (1 - Math.min(1, this.artT[p] / 14)) ** 3;
