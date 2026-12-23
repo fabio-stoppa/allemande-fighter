@@ -39,7 +39,7 @@
   },
   "rising": { "name": "Solo nas Alturas", "maxName": "Solo Lendário", "color": "#7dffb0" },
   "rush": { "name": "Distorção Giratória", "maxName": "Distorção no Talo", "color": "#34d399" },
-  "quotes": { "win": "Isso aqui é rock, meu filho!" },
+  "quotes": { "win": "Pague a mensalidade!" },
   "sounds": {
     "select": "sounds/nome.mp3",
     "special": ["sounds/special-1.mp3", "sounds/special-2.mp3", "sounds/special-3.mp3", "sounds/special-4.mp3", "sounds/special-5.mp3", "sounds/special-6.mp3", "sounds/special-7.mp3"],

@@ -41,7 +41,7 @@
   },
   "rising": { "name": "Salto do Menestrel", "maxName": "Voo do Menestrel", "color": "#ffbf3b" },
   "rush": { "name": "Ciranda do Bardo", "maxName": "Ciranda Sem Fim", "color": "#f5c542", "cooldown": 30, "speed": 3.6 },
-  "quotes": { "win": "Afinado como sempre!" },
+  "quotes": { "win": "Hoje é beber até cair!" },
   "sounds": {
     "select": "sounds/nome.mp3",
     "special": ["sounds/special-1.mp3", "sounds/special-2.mp3", "sounds/special-3.mp3", "sounds/special-4.mp3", "sounds/special-5.mp3", "sounds/special-6.mp3"],
