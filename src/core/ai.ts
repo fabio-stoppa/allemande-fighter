@@ -1,7 +1,8 @@
 // The CPU: walks, attacks when close, blocks (crouching against low attacks) or parries, knocks
 // jumpers down, sweeps, throws and fires specials from afar. The sharper play grows with the level
 // (see `skill`): punishing openings (with specials too), linking hits into combos, hitting landings,
-// reading the opponent's habits, keeping its distance to poke, and mixing up after a blocked attack.
+// reading the opponent's habits, keeping its distance to poke, mixing up after a blocked attack, and
+// juggling a falling opponent with a special, and cancelling a special that connected into the MAX.
 import { GRAVITY, MAX, METER, PARRY, THROW_TECH } from './config.ts';
 import { Controls } from './controls.ts';
 import { CHARGE } from './motion.ts';
@@ -128,6 +129,16 @@ export function framesToLand(f: Fighter): number {
   return n;
 }
 
+/** How high an airborne fighter will be `frames` frames from now (0 once landed). */
+export function heightIn(f: Fighter, frames: number): number {
+  let { y, vy } = f;
+  for (let n = 0; n < frames && y > 0; n++) {
+    vy -= GRAVITY;
+    y += vy;
+  }
+  return Math.max(0, y);
+}
+
 interface Option {
   move: Punisher;
   startup: number;
@@ -135,8 +146,15 @@ interface Option {
   damage: number;
 }
 
-/** The ground attacks `me` has ready, with when they hit, how far and how hard. */
-function options(me: Fighter, specials: boolean): Option[] {
+const isMax = (move: Punisher): boolean => move.startsWith('max');
+
+/** The ground attacks `me` has ready, with when they hit, how far and how hard. `maxOnly`: only the MAX ones. */
+function options(me: Fighter, specials: boolean, maxOnly = false): Option[] {
+  const all = allOptions(me, specials);
+  return maxOnly ? all.filter(o => isMax(o.move)) : all;
+}
+
+function allOptions(me: Fighter, specials: boolean): Option[] {
   const list: Option[] = NORMALS.map(move => {
     const a = me.def.attacks[move];
     return { move, startup: a.startup, reach: a.reach, damage: a.damage };
@@ -167,11 +185,42 @@ function options(me: Fighter, specials: boolean): Option[] {
  * (none is fast enough, or none reaches). `specials`: the uppercut and spin count too (and their MAX
  * versions with the meter full).
  */
-export function punishWith(me: Fighter, opponent: Fighter, frames: number, specials = false): Punisher | null {
+export function punishWith(
+  me: Fighter,
+  opponent: Fighter,
+  frames: number,
+  specials = false,
+  maxOnly = false,
+): Punisher | null {
   const dist = Math.abs(opponent.x - me.x);
   let best: Option | null = null;
-  for (const o of options(me, specials)) {
+  for (const o of options(me, specials, maxOnly)) {
     const fits = o.startup + PUNISH_DELAY < frames && o.reach + opponent.def.width / 2 > dist;
+    if (fits && (!best || o.damage > best.damage)) best = o;
+  }
+  return best?.move ?? null;
+}
+
+/** stands for a move that hasn't hit yet, to ask whether the fall still takes one more (see juggleable) */
+const NEW_MOVE = {};
+
+/**
+ * The strongest special of `me` that juggles `opponent` (falling, see Fighter.juggleable) before
+ * they land, or null: it must start in time and reach, and the rush, which spins low, only catches
+ * a body that has come down to its height.
+ */
+export function juggleWith(me: Fighter, opponent: Fighter, maxOnly = false): Punisher | null {
+  if (!opponent.juggleable(NEW_MOVE)) return null;
+  const land = framesToLand(opponent);
+  const dist = Math.abs(opponent.x - me.x);
+  const { rush } = me.def;
+  let best: Option | null = null;
+  for (const o of options(me, true, maxOnly)) {
+    if ((NORMALS as readonly string[]).includes(o.move)) continue;
+    const at = o.startup + PUNISH_DELAY;
+    const low = o.move === 'rush' || o.move === 'maxRush';
+    const fits =
+      at < land && o.reach + opponent.def.width / 2 > dist && (!low || heightIn(opponent, at) < rush.y + rush.h);
     if (fits && (!best || o.damage > best.damage)) best = o;
   }
   return best?.move ?? null;
@@ -215,6 +264,12 @@ export class CpuControls extends Controls {
   private landing: 'unrolled' | 'go' | 'skip' = 'unrolled';
   /** grabbed: whether it breaks this throw (rolled once per grab) */
   private tech: 'unrolled' | 'go' | 'skip' = 'unrolled';
+  /** the opponent is falling where a special can juggle them: whether it tries (rolled once per fall) */
+  private juggle: 'unrolled' | 'go' | 'skip' = 'unrolled';
+  /** our uppercut or rush connected with the meter full: whether it cancels into the MAX (rolled once per special) */
+  private superCancel: 'unrolled' | 'go' | 'skip' = 'unrolled';
+  /** the MAX it cancels into: held until it starts (a tap during the hit's freeze would lose the stick) */
+  private superMove: Punisher | null = null;
   /** our light or medium attack connected: whether it cancels into a special (rolled once per attack) */
   private cancel: 'unrolled' | 'go' | 'skip' = 'unrolled';
   /** the opponent blocked our attack: once out of block stun, a low attack or a throw */
@@ -267,14 +322,16 @@ export class CpuControls extends Controls {
     // our light or medium attack connected: cancels it into a special (on a hit, the combo goes on)
     if (!me.cancelable) this.cancel = 'unrolled';
     else {
+      // knocked into the air by it: a special that juggles them (see juggleWith)
+      const juggle = juggleWith(me, opponent);
       if (this.cancel === 'unrolled') {
-        const hit = opponent.state === 'hit';
+        const hit = opponent.state === 'hit' || !!juggle;
         this.cancel = this.random() < this.skill * (hit ? 0.9 : 0.3) + (hit ? 0.1 * this.level : 0) ? 'go' : 'skip';
       }
       if (this.cancel === 'go') {
         this.cancel = 'skip';
         const dist = Math.abs(opponent.x - me.x);
-        const move = punishWith(me, opponent, Infinity, true);
+        const move = juggle ?? punishWith(me, opponent, Infinity, true);
         // up close the strongest special that reaches; otherwise the shot
         this.set(
           this.buttonsFor(
@@ -286,6 +343,29 @@ export class CpuControls extends Controls {
         return;
       }
     }
+    // our uppercut or rush connected and the meter is full: cancels it into the MAX that reaches
+    // (a juggle if they're falling, or the combo goes on)
+    if (!me.superCancelable) {
+      this.superCancel = 'unrolled';
+      this.superMove = null;
+    } else {
+      // launched: during the hit's freeze the body hasn't left the floor yet, so its juggle is picked after
+      const launched = opponent.state === 'knockdown' && opponent.juggleOpen;
+      if (this.superCancel === 'unrolled') {
+        const open = opponent.state === 'hit' || launched;
+        this.superCancel = open && this.random() < 0.8 * this.skill + 0.1 * this.level ? 'go' : 'skip';
+      }
+      if (this.superCancel === 'go')
+        this.superMove ??= launched
+          ? juggleWith(me, opponent, true)
+          : opponent.state === 'hit'
+            ? punishWith(me, opponent, Infinity, true, true)
+            : null;
+      if (this.superMove) {
+        this.set(this.buttonsFor(me, opponent, this.superMove));
+        return;
+      }
+    }
     const restarted = opponent.state !== this.seenState || opponent.t < this.seenT;
     if (restarted) this.watch(opponent);
     this.seenState = opponent.state;
@@ -294,6 +374,7 @@ export class CpuControls extends Controls {
     const dist = Math.abs(opponent.x - me.x);
     this.defend(me, opponent, match, dist);
     this.hitOpenings(me, opponent, restarted);
+    this.juggleFalling(me, opponent, restarted);
     this.hitLanding(me, opponent);
     this.antiAir(me, opponent, dist);
     this.mixUp(me, opponent, dist);
@@ -397,6 +478,23 @@ export class CpuControls extends Controls {
     }
     // 2 frames: the countdown in think takes one this same frame; a combo doesn't chase
     if (move || !stunned) this.setPlan(move ?? 'approach', 2);
+  }
+
+  /**
+   * The opponent is falling where a special can still hit them (see juggleWith): the strongest one
+   * that catches them before they land. One roll per fall; each juggle sends them up into a new one.
+   */
+  private juggleFalling(me: Fighter, opponent: Fighter, restarted: boolean): void {
+    if (opponent.state !== 'knockdown' || !opponent.airborne || restarted) this.juggle = 'unrolled';
+    if (!opponent.juggleable(NEW_MOVE) || !me.canAct || me.airborne || this.juggle === 'skip') return;
+    const move = juggleWith(me, opponent);
+    if (!move) return;
+    if (this.juggle === 'unrolled') this.juggle = this.random() < 0.85 * this.skill + 0.1 * this.level ? 'go' : 'skip';
+    if (this.juggle !== 'go') return;
+    this.juggle = 'skip';
+    this.parryPending = false;
+    // 2 frames: the countdown in think takes one this same frame
+    this.setPlan(move, 2);
   }
 
   /** The opponent is coming down nearby: an attack timed to hit as they land (one roll per jump). */

@@ -3,6 +3,7 @@
 import {
   AIR_TUCK,
   FPS,
+  JUGGLE,
   MARGIN,
   MAX,
   METER,
@@ -88,6 +89,10 @@ export interface HitInfo {
   shot?: boolean;
   /** the move this hit belongs to (the attack's data, the shot): a multi-hit move counts once in a combo */
   source?: object;
+  /** a special or a MAX: the fall it causes can be juggled, and it can juggle (see JUGGLE) */
+  juggle?: boolean;
+  /** the uppercut: the body it knocks down flies up high (JUGGLE.launch) */
+  launch?: boolean;
 }
 
 /** Where a shot hits: its core (the drawing has tips and a trail around it). */
@@ -203,7 +208,9 @@ export class Match implements Arena {
   }
 
   tryHit(attacker: Fighter, target: Fighter, attack: AttackData): void {
-    if (target.state === 'ko' || target.invulnerable) return;
+    if (target.state === 'ko') return;
+    const juggle = attacker.state === 'special';
+    if (target.invulnerable && !(juggle && target.juggleable(attack))) return;
     const box = attacker.hitbox(attack);
     const part = target.hurtBy(box);
     if (!part) return;
@@ -216,7 +223,14 @@ export class Match implements Arena {
       attacker.x,
       target.x - attacker.facing * (target.def.width / 2),
       y,
-      { ...attack, by: attacker, parryable: attacker.parryableHit, source: attack },
+      {
+        ...attack,
+        by: attacker,
+        parryable: attacker.parryableHit,
+        source: attack,
+        juggle,
+        launch: juggle && attacker.specialKind === 'rising',
+      },
     );
   }
 
@@ -347,7 +361,10 @@ export class Match implements Arena {
 
     // in a combo, each move after the first two does less (see comboScale); a punish counter, more
     const combo = this.combos[target.side];
-    if (target.state !== 'hit') combo.moves = 0;
+    // a juggle (hitting a falling body) carries the combo on
+    const juggled = target.state === 'knockdown';
+    if (target.state !== 'hit' && !juggled) combo.moves = 0;
+    if (juggled && target.juggleSource !== info.source) target.juggleMoves++;
     if (combo.moves === 0 || combo.source !== info.source) {
       combo.source = info.source;
       combo.moves++;
@@ -361,8 +378,11 @@ export class Match implements Arena {
     if (target.hp === 0) {
       this.knockOut(target, dir);
     } else if (target.airborne || info.knockdown) {
-      // whoever gets hit in the air falls; the sweep knocks down whoever is on the ground
-      target.knockDown(dir * Math.max(1.5, push * 0.8), target.airborne ? 3 : 2.5);
+      // whoever gets hit in the air falls; the sweep knocks down whoever is on the ground. A fall
+      // from an air hit or from a special can be juggled; a sweep's can't
+      const up = info.launch ? JUGGLE.launch : target.airborne ? 3 : 2.5;
+      target.knockDown(dir * Math.max(1.5, push * 0.8), up, target.airborne || !!info.juggle);
+      target.juggleSource = info.source;
     } else {
       target.setState('hit');
       target.stun = 16 + damage + (punish ? PUNISH.stun : 0);
@@ -448,13 +468,14 @@ export class Match implements Arena {
       p.t++;
       const target = this.fighters.find(f => f !== p.owner)!;
       const box = shotBox(p);
-      if (!p.dead && p.wait === 0 && target.state !== 'ko' && !target.invulnerable && target.hurtBy(box)) {
+      const open = !target.invulnerable || (p.max && target.juggleable(p));
+      if (!p.dead && p.wait === 0 && target.state !== 'ko' && open && target.hurtBy(box)) {
         p.hits--;
         p.dead = p.hits <= 0;
         if (!p.dead) p.wait = MAX.projectile.rehit;
         // the MAX one doesn't fill its owner's meter; its last hit knocks down
         const info: HitInfo = p.max
-          ? { knockdown: p.dead, source: p }
+          ? { knockdown: p.dead, source: p, juggle: true }
           : { by: p.owner, parryable: true, shot: true, source: p };
         this.applyHit(target, p.special.damage, p.max && !p.dead ? 1 : 2.5, p.x - p.vx * 10, p.x, p.y, info);
         this.emit({ type: 'shotLanded', owner: p.owner, x: p.x, y: p.y, max: p.max });

@@ -10,7 +10,10 @@ import {
   JUMP_FORWARD,
   JUMP_LANDING,
   JUMP_SQUAT,
+  JUGGLE,
+  FALL_BODY,
   KNOCKDOWN_FRAMES,
+  SUPER_CANCEL,
   KO_BOUNCE,
   MAX,
   METER,
@@ -136,6 +139,8 @@ export class Fighter {
   /** how many times the uppercut has already hit, and when the last one landed */
   risingHits = 0;
   private risingHitAt = 0;
+  /** frame (of the rush) its last hit connected */
+  private rushHitAt = 0;
   /** cooldown of the uppercut and the spinning rush (the projectile's is "cooldown") */
   cooldowns = { rising: 0, rush: 0 };
   attackHit = false;
@@ -149,6 +154,11 @@ export class Fighter {
   private jumpV0 = 0;
   /** frames standing still after landing from a jump */
   landLag = 0;
+  /** knocked into the air by a hit that allows juggles (not a sweep or a throw): see JUGGLE */
+  juggleOpen = false;
+  /** moves that juggled it during this fall, and the last move that hit it */
+  juggleMoves = 0;
+  juggleSource: object | undefined = undefined;
   /** times the knocked-out body has bounced off the floor */
   bounces = 0;
   /** frames left in which a parryable hit is parried (opened by tapping forward) */
@@ -219,7 +229,16 @@ export class Fighter {
     }
   }
 
-  /** Down or getting up: nothing hits (as in Street Fighter). */
+  /**
+   * Falling from a hit that allows juggles: `source` (a special's or a MAX's move) can still hit,
+   * if it's the move already hitting or the fall hasn't used up its JUGGLE.moves.
+   */
+  juggleable(source: object): boolean {
+    if (this.state !== 'knockdown' || !this.airborne || !this.juggleOpen) return false;
+    return source === this.juggleSource || this.juggleMoves < JUGGLE.moves;
+  }
+
+  /** Down or getting up: nothing hits (as in Street Fighter; only a juggle, see juggleable, reaches a falling body). */
   get invulnerable(): boolean {
     if (this.state === 'special' && this.specialKind === 'rising') {
       // the MAX uppercut is invincible the whole way up
@@ -397,7 +416,8 @@ export class Fighter {
   hurtbox(): Box {
     const half = this.def.width / 2;
     const down = this.state === 'ko' || this.state === 'knockdown';
-    const height = down ? 20 : this.crouching ? Math.round(this.def.height * this.def.crouch) : this.def.height;
+    const lying = this.airborne ? Math.round(this.def.height * FALL_BODY) : 20;
+    const height = down ? lying : this.crouching ? Math.round(this.def.height * this.def.crouch) : this.def.height;
     return { x1: this.x - half, x2: this.x + half, y1: this.y, y2: this.y + height };
   }
 
@@ -474,6 +494,18 @@ export class Fighter {
     if (this.controls.pressed(b)) return true;
     const at = this.pressedAt[b];
     return buffered && at !== undefined && this.inputClock - at <= CANCEL.buffer;
+  }
+
+  /** The uppercut or rush connected moments ago and the meter is full: the MAX command cancels it (SUPER_CANCEL). */
+  get superCancelable(): boolean {
+    if (this.state !== 'special' || this.maxSpecial || !this.meterFull || this.parriedNow) return false;
+    const at =
+      this.specialKind === 'rising' && this.risingHits > 0
+        ? this.risingHitAt
+        : this.specialKind === 'rush' && this.rushHits > 0
+          ? this.rushHitAt
+          : null;
+    return at !== null && this.t - at <= SUPER_CANCEL.window;
   }
 
   /** A light or medium normal on the ground that hit or was blocked (not parried): a special can cancel it. */
@@ -600,8 +632,16 @@ export class Fighter {
     arena.throwLanded(this, p.dir);
   }
 
-  /** Falls to the floor (sweep, throw or air hit). Gets up on its own afterward. */
-  knockDown(vx: number, vy: number): void {
+  /**
+   * Falls to the floor (sweep, throw or air hit). Gets up on its own afterward. `juggle`: while
+   * still in the air, a special or a MAX can hit it again (see juggleable).
+   */
+  knockDown(vx: number, vy: number, juggle = false): void {
+    if (this.state !== 'knockdown') {
+      this.juggleMoves = 0;
+      this.juggleSource = undefined;
+    }
+    this.juggleOpen = juggle;
     this.crouching = false;
     this.attack = null;
     this.vx = vx;
@@ -660,6 +700,7 @@ export class Fighter {
     this.specialPower = power;
     this.maxSpecial = max;
     this.attackHit = false;
+    this.parriedNow = false;
     this.vx = 0;
     this.crouching = false;
     this.motion.clear();
@@ -715,9 +756,16 @@ export class Fighter {
         if (this.throwHit && this.t === THROW.startup + THROW.hold + 1) this.facing = this.throwDir;
         if (this.t >= (this.throwHit ? THROW.frames : THROW.whiff)) this.setState('idle');
         break;
-      case 'special':
+      case 'special': {
+        // a special that connected turns into a MAX (only a MAX command counts here)
+        const pick = this.superCancelable ? this.pickSpecial(true) : null;
+        if (pick?.max) {
+          this.startPicked(pick, arena);
+          break;
+        }
         this.updateSpecial(opponent, arena);
         break;
+      }
       case 'dash': {
         const d = this.dashDir === 1 ? DASH.forward : DASH.back;
         // full speed, easing off over the last third
@@ -798,7 +846,10 @@ export class Fighter {
           if (!this.attackHit && this.rushHits < hits) {
             this.attack!.knockdown = this.rushHits === hits - 1;
             arena.tryHit(this, opponent, this.attack!);
-            if (this.attackHit) this.rushHits++;
+            if (this.attackHit) {
+              this.rushHits++;
+              this.rushHitAt = this.t;
+            }
           }
         } else this.vx = 0;
         if (this.t >= r.startup + duration + r.recovery) this.setState('idle');
@@ -882,11 +933,15 @@ export class Fighter {
   private trySpecials(arena: Arena, buffered = false): boolean {
     const pick = this.pickSpecial(buffered);
     if (!pick) return false;
+    this.startPicked(pick, arena);
+    return true;
+  }
+
+  private startPicked(pick: { kind: SpecialKind; power: number; max: boolean }, arena: Arena): void {
     const { kind, power, max } = pick;
     if (kind === 'projectile') this.startSpecial(power, arena, max);
     else if (kind === 'rising') this.startRising(power, arena, max);
     else this.startRush(power, arena, max);
-    return true;
   }
 
   /** Which special the buttons ask for now (null: none), with its strength. */
@@ -924,7 +979,8 @@ export class Fighter {
     }
 
     if (!pressed('special')) return null;
-    const max = full && ATTACKS.some(b => c.held[b]);
+    // in a cancel, an attack button pressed during the hit's freeze counts even if already let go
+    const max = full && ATTACKS.some(b => c.held[b] || pressed(b));
     if (c.held.down) return (max || rising === 0) && (!charge || m.downCharged) ? up(1, max) : null;
     if (c.held.left || c.held.right) return (max || rush === 0) && (!charge || m.backCharged) ? spin(1, max) : null;
     return (max || shot) && (!charge || m.backCharged) ? projectile(1, max) : null;

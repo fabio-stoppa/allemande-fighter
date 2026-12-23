@@ -34,6 +34,17 @@ export const KNOCKDOWN_FRAMES = 36;
  * be slower than "min".
  */
 export const KO_BOUNCE = { keep: 0.45, first: 3, min: 1 };
+/**
+ * Juggles (as in Street Fighter Alpha, III, IV, V and 6): a fighter knocked into the air can be hit
+ * again while falling, but only by a special (uppercut, rush) or a MAX, and by at most `moves`
+ * moves after the one that sent it up (each hit of a multi-hit move counts once). The fall from a
+ * sweep or a throw can't be juggled; on the floor and getting up, nothing hits. The uppercut is
+ * the launcher: the body it knocks down flies up at `launch` (px/frame), high enough for the MAX
+ * it cancels into (SUPER_CANCEL) to catch.
+ */
+export const JUGGLE = { moves: 2, launch: 7 } as const;
+/** A knocked-down body still flying is hit on a box this share of its height (lying on the floor, 20 px). */
+export const FALL_BODY = 0.5;
 /** Frames getting up (also can't be hit). */
 export const GETUP_FRAMES = 18;
 /**
@@ -489,6 +500,13 @@ export const CANCEL = {
   moves: ['lp', 'mp', 'lk', 'mk', 'clp', 'cmp', 'clk', 'cmk'] as readonly MoveName[],
   buffer: 6,
 } as const;
+
+/**
+ * Super cancel (as in Street Fighter IV, V and 6): with the meter full, the uppercut or the rush that
+ * connected (hit or blocked; not parried) turns into a MAX if its command comes within `window`
+ * frames of the last hit. It makes juggles reachable: uppercut → MAX, rush → MAX.
+ */
+export const SUPER_CANCEL = { window: 12 } as const;
 
 /**
  * Combo damage: the moves of a combo (a multi-hit move counts once) after the first two do less
