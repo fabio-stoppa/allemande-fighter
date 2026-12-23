@@ -20,11 +20,9 @@
 
     <!-- Touch controls (only show on phones/tablets) -->
     <div id="touch" hidden>
-      <div class="dpad">
-        <button data-btn="up" class="up">▲</button>
-        <button data-btn="left" class="left">◀</button>
-        <button data-btn="right" class="right">▶</button>
-        <button data-btn="down" class="down">▼</button>
+      <!-- analog stick: touch anywhere in the left zone, it centers under the thumb; drag to move -->
+      <div class="stick" data-stick>
+        <div class="stick-base"><div class="stick-knob"></div></div>
       </div>
       <div class="actions">
         <!-- punches on top, kicks below: light, medium, heavy -->

@@ -225,6 +225,8 @@ export class Input {
   }
 
   bindTouch(root: HTMLElement): void {
+    const stick = root.querySelector<HTMLElement>('[data-stick]');
+    if (stick) this.bindStick(stick);
     root.querySelectorAll<HTMLElement>('[data-btn]').forEach(el => {
       const button = el.dataset.btn as Button;
       const set = (value: boolean) => (e: Event) => {
@@ -238,6 +240,68 @@ export class Input {
       el.addEventListener('pointerleave', set(false));
       el.addEventListener('contextmenu', e => e.preventDefault());
     });
+  }
+
+  /**
+   * The on-screen analog stick. A touch anywhere in its zone puts the base under the thumb (kept whole
+   * on screen); dragging moves the knob up to the rim and turns the offset into 8 directions, like a
+   * gamepad's stick (stickDirections). Letting go sends the base back to its rest spot.
+   */
+  private bindStick(zone: HTMLElement): void {
+    const base = zone.querySelector<HTMLElement>('.stick-base')!;
+    const knob = zone.querySelector<HTMLElement>('.stick-knob')!;
+    const DIRS = ['left', 'right', 'up', 'down'] as const;
+    let finger: number | null = null;
+    let cx = 0;
+    let cy = 0;
+    const setDirs = (next: ButtonState) => {
+      for (const d of DIRS) {
+        if (next[d] && !this.touch[d]) this.touchTapped[d] = true;
+        this.touch[d] = !!next[d];
+      }
+    };
+    const move = (e: PointerEvent) => {
+      const radius = base.offsetWidth / 2;
+      let dx = e.clientX - cx;
+      let dy = e.clientY - cy;
+      const len = Math.hypot(dx, dy);
+      if (len > radius) {
+        dx *= radius / len;
+        dy *= radius / len;
+      }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      setDirs(stickDirections(dx / radius, dy / radius));
+    };
+    const release = (e: PointerEvent) => {
+      if (e.pointerId !== finger) return;
+      finger = null;
+      zone.classList.remove('active');
+      base.style.left = base.style.top = base.style.bottom = '';
+      knob.style.transform = '';
+      setDirs({});
+    };
+    zone.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (finger !== null) return;
+      finger = e.pointerId;
+      zone.setPointerCapture(e.pointerId);
+      zone.classList.add('active');
+      // the base centers under the thumb, but stays whole inside the zone
+      const box = zone.getBoundingClientRect();
+      const r = base.offsetWidth / 2;
+      cx = Math.min(Math.max(e.clientX, box.left + r), box.right - r);
+      cy = Math.min(Math.max(e.clientY, box.top + r), box.bottom - r);
+      base.style.left = `${cx - box.left - r}px`;
+      base.style.top = `${cy - box.top - r}px`;
+      base.style.bottom = 'auto';
+      move(e);
+    });
+    zone.addEventListener('pointermove', e => {
+      if (e.pointerId === finger) move(e);
+    });
+    zone.addEventListener('pointerup', release);
+    zone.addEventListener('pointercancel', release);
+    zone.addEventListener('contextmenu', e => e.preventDefault());
   }
 
   /** The buttons the player's gamepad is pressing now. */
