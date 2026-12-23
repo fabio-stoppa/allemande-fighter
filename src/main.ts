@@ -13,6 +13,7 @@ import { Crt } from './engine/crt.ts';
 import { activeRipples, drawRippleFallback } from './engine/ripple.ts';
 import { Input, type Shortcut } from './engine/input.ts';
 import { toggleFullscreen } from './engine/fullscreen.ts';
+import { keepOffline, prepareOffline } from './engine/pwa.ts';
 import { loadFonts } from './engine/fonts.ts';
 import { drawText, textWidth } from './engine/render.ts';
 import { drawSlant, preloadButtonIcons } from './engine/ui.ts';
@@ -282,8 +283,8 @@ function drawWipe(w: Wipe): void {
   }
 }
 
-/** "BETA v0.1.0" at the bottom center ("DEV v0.1.0" on the dev site). The version comes from package.json. */
-const VERSION_LABEL = `${import.meta.env.VITE_CHANNEL === 'dev' ? 'DEV' : 'BETA'} v${pkg.version}`;
+/** "BETA v0.1.0" at the bottom center. The version comes from package.json. */
+const VERSION_LABEL = `BETA v${pkg.version}`;
 function drawVersion(): void {
   drawText(ctx, VERSION_LABEL, W / 2, H - 5, {
     size: 6,
@@ -448,6 +449,8 @@ document.addEventListener('visibilitychange', () => {
 async function start(): Promise<void> {
   initAudio();
   message(['CARREGANDO...']);
+  // a new version installed last time: switch to it now, before anything loads
+  if (await prepareOffline()) return;
   let content: Content;
   try {
     preloadButtonIcons();
@@ -475,6 +478,11 @@ async function start(): Promise<void> {
   }
   document.title = content.game.title;
   setSamples(content.sfx);
+  keepOffline(
+    [content.menuMusic, content.menuVideo, ...content.stages.flatMap(s => [s.musicAudio, s.backgroundVideo])]
+      .filter(m => m !== null)
+      .map(m => m.currentSrc || m.src),
+  );
   const app = new App(content);
   (window as unknown as { game: App }).game = app; // handy for debugging in the console
 

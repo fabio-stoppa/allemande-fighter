@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vitest/config';
+import { pwa } from './tools/vite-pwa.ts';
 
 /**
  * Dev server only: reload the page when anything in public/ changes. The game fetches its content
@@ -28,7 +29,7 @@ function reloadOnPublicChange(): Plugin {
 export default defineConfig({
   // Relative paths: works on GitHub Pages in any subfolder.
   base: './',
-  plugins: [reloadOnPublicChange()],
+  plugins: [reloadOnPublicChange(), pwa()],
   build: {
     outDir: 'dist',
     assetsInlineLimit: 0,
