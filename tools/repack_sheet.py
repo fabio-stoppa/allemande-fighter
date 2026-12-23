@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cleans up a hand-drawn (or AI-drawn) sprite sheet for the game to use.
 
-Usage:  python3 tools/repack_sheet.py INPUT.png public/fighters/<id>/sheet.png [--cols 4] [--rows 5] [--jump 7] [--each]
+Usage:  python3 tools/repack_sheet.py INPUT.png public/fighters/<id>/sheet.webp [--cols 4] [--rows 5] [--jump 7] [--each]
 
 The game needs an exact grid (width and height divided by the columns and
 rows give whole numbers) and each frame's feet at the cell's base. Generated
@@ -20,6 +20,8 @@ game pixels) so the fighter is the right size. Only needs Pillow.
 import argparse
 from collections import deque
 from PIL import Image
+
+import webp
 
 ap = argparse.ArgumentParser()
 ap.add_argument('src')
@@ -125,7 +127,7 @@ for cell, cs in members.items():
     ox = col * cellW + cellW / 2 + (x0 - center(cell))
     oy = row * cellH + cellH - (floor_of(cell) - y0)
     out.alpha_composite(crop, (round(ox), round(oy)))
-out.save(args.dst, optimize=True)
+webp.save(out, args.dst)
 
 idle = frames.get(0)
 print(f'{len(frames)} frames, {cellW}x{cellH} cells, sheet {out.width}x{out.height}')

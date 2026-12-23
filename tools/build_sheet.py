@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Builds sheet.png from several AI-generated strips (a few poses per image).
+"""Builds sheet.webp from several AI-generated strips (a few poses per image).
 
 Usage:
-  python3 tools/build_sheet.py public/fighters/<id>/sheet.png strip01.png strip02.png ... [--height 400]
+  python3 tools/build_sheet.py public/fighters/<id>/sheet.webp strip01.png strip02.png ... [--height 400]
 
 Generating the whole sheet (64 frames) in a single image leaves each figure small and without detail.
 That's why the prompt in tools/sprite-prompt.md generates strips: in each one, the idle pose
@@ -35,8 +35,10 @@ import argparse
 from collections import deque
 from PIL import Image
 
+import webp
+
 ap = argparse.ArgumentParser()
-ap.add_argument('dst', help='where to save sheet.png')
+ap.add_argument('dst', help='where to save the sheet (.webp for the game, .png for a lossless master)')
 ap.add_argument('strips', nargs='+', help='the strips, in order')
 ap.add_argument('--cols', type=int, default=8)
 ap.add_argument('--height', type=int, default=400, help='height of the idle pose on the sheet, in pixels')
@@ -276,7 +278,7 @@ for i, ((img, cx), b) in enumerate(zip(frames, boxes)):
     x = col * cellW + cellW / 2 - cx
     y = row * cellH + cellH - b[3]  # the lowest pixel at the cell's base
     sheet.paste(img, (round(x), round(y)), img)
-sheet.save(args.dst, optimize=True)
+webp.save(sheet, args.dst)
 mp = sheet.width * sheet.height / 1e6
 print(f'{len(frames)} frames, {cellW}x{cellH} cells, sheet {sheet.width}x{sheet.height} ({mp:.1f} megapixels), "rows": {rows}')
 if mp > 16:

@@ -1,27 +1,34 @@
 ---
 name: sprites
-description: Make or fix a teacher's sprite sheet (sheet.png), art.png or portraits (hudFace). Use for AI image prompts, assembling strips with tools/build_sheet.py, fixing crooked sheets with tools/repack_sheet.py, and tuning spriteHeight/feet.
+description: Make or fix a teacher's sprite sheet (sheet.webp), art.webp or portraits (hudFace). Use for AI image prompts, assembling strips with tools/build_sheet.py, fixing crooked sheets with tools/repack_sheet.py, and tuning spriteHeight/feet.
 ---
 
 # Sprites
 
+The game loads WebP (`sheet.webp`, `art.webp`, their `-sd` copies): quality 95, alpha exact (the game and
+`npm run balance` measure the body from it). Work on **lossless PNG masters** kept outside the repo, in
+`../allemande-fighter-media/masters/<id>/`, and export with `python3 tools/to_webp.py MASTER.png public/fighters/<id>/sheet.webp --sd`
+(also writes the exact-half `-sd` copy). Never edit a WebP and save it again: each save loses a little more.
+The save settings live in `tools/webp.py`.
+
 ## The pipeline (64-frame sheet, the current standard)
 
-1. **Prompts**: `tools/sprite-prompt.md` has everything (art.png, 16 strips). Fill the
+1. **Prompts**: `tools/sprite-prompt.md` has everything (art, 16 strips). Fill the
    `[brackets]`. Each strip = the idle pose + 4 poses. Strip 16 has 3 poses.
-2. **Assemble**: `python3 tools/build_sheet.py public/fighters/<id>/sheet.png <dir>/strip*.png`
+2. **Assemble** into the master, then export: `python3 tools/build_sheet.py ../allemande-fighter-media/masters/<id>/sheet.png <dir>/strip*.png`,
+   then `python3 tools/to_webp.py ../allemande-fighter-media/masters/<id>/sheet.png public/fighters/<id>/sheet.webp --sd`
    - The idle pose of strip 1 sets the scale for every strip (`--height`, default 400 px).
    - It prints the figures found per strip. Expected: 5, and 4 for the last strip. A different count means
      two figures touched or one got split: regenerate that strip, or use `--pick`.
    - `--pick tools/picks/<id>.txt`: frame-by-frame source (`3.2` = strip 3, 2nd figure counting the idle;
      `old:N` = frame N of `--fill OLD.png`). A `scale 11 1.25` line enlarges a strip drawn too small.
      Existing examples: `tools/picks/chamy.txt`, `tools/picks/tio-gui.txt`.
-   - `--fill OLD_SHEET.png`: frames not covered yet come from the old sheet (gradual replacement).
+   - `--fill OLD_SHEET.png` (the master): frames not covered yet come from the old sheet (gradual replacement).
    - One image per frame (idle + that pose, file named `24._Light_punch_….png`): `tools/frames_to_picks.py`
      reads the frame numbers from the names, links the strips in order and writes the picks file
      (with `ref`: each strip is scaled by its own idle). Usage in its docstring.
-   - Full-size + SD (Chamy): build `sheet.png` with `--height 720` (keeps it under 8192 px wide) and make
-     `sheet-sd.png` exactly half of it (Pillow LANCZOS, `w//2, h//2`); `feet` is in sheet.png pixels (18 at 720).
+   - Full-size + SD: build the master with `--height 720` (keeps it under 8192 px wide); `to_webp.py --sd` makes
+     `sheet-sd.webp` exactly half of it; `feet` is in sheet.webp pixels (18 at 720).
      The SD one loads on phones, 16-BIT, 480p, 720p and BAIXA; the test checks it's exactly half.
 3. **fighter.json**: paste the `sheet` block from the end of `tools/sprite-prompt.md` (8×8, fps 8, feet 10).
 4. `npm test` checks that the grid divides evenly and that the frame numbers exist.
@@ -54,8 +61,8 @@ Needs only Pillow (`pip install pillow`). Run the scripts with `python3`, outsid
 
 ## Crooked single-image sheets
 
-`python3 tools/repack_sheet.py IN.png public/fighters/<id>/sheet.png --cols 4 --rows 5 --jump 7 [--each]`
-finds each blob, re-grids it, and puts the feet at the cell base. `--each` puts every frame on the base,
+`python3 tools/repack_sheet.py IN.png ../allemande-fighter-media/masters/<id>/sheet.png --cols 4 --rows 5 --jump 7 [--each]`
+finds each blob, re-grids it, and puts the feet at the cell base (then export with `to_webp.py`). `--each` puts every frame on the base,
 including air frames (the game raises the fighter), which is right for full sheets.
 
 ## Rules that save regenerations
@@ -69,7 +76,7 @@ including air frames (the game raises the fighter), which is right for full shee
 
 ## Effects: all drawn in code
 
-Hand-made art is only the characters (sheet, art), icons, backgrounds and the MAX cut-ins (art.png).
+Hand-made art is only the characters (sheet, art), icons, backgrounds and the MAX cut-ins (art.webp).
 Every effect is code: shots, impacts, uppercut, rush ring, hits, guards, specials powering up
 (`src/engine/vfx.ts`), floor dust and KO smoke (`vfx.drawDust`), sparks and flares (`src/engine/fx.ts`).
 A teacher's `"vfx"` in fighter.json picks the specials' style: `"glow"` (default, soft light),
@@ -78,5 +85,5 @@ bars bouncing like a live meter, in lines, rings and around the belt, plus music
 
 ## Portraits
 
-`art.png` + `"hudFace": {"x", "y", "size"}` (a face square in art.png pixels) gives the select and HUD portraits.
-Find the square by opening art.png in an image viewer, not by reading the file.
+`art.webp` + `"hudFace": {"x", "y", "size"}` (a face square in art.webp pixels) gives the select and HUD portraits.
+Find the square by opening art.webp (or its master) in an image viewer, not by reading the file.

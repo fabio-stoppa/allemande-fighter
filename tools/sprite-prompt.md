@@ -2,8 +2,8 @@
 
 Two images per fighter, in this order (the first is the reference for the second):
 
-1. `art.png`: full-body character art (character select screen, MAX cut-in, and the reference for the sheet)
-2. `sheet.png`: the 64-frame sprite sheet (all moves, **body only, no effects**), generated in 16 strips
+1. `art.png`: full-body character art (shipped as `art.webp`: `tools/to_webp.py`) (character select screen, MAX cut-in, and the reference for the sheet)
+2. `sheet.png`: the 64-frame sprite sheet (shipped as `sheet.webp`) (all moves, **body only, no effects**), generated in 16 strips
 
 No effect images: the game draws every effect in code, in each special's color and the style set by
 `"vfx"` in fighter.json (`glow`, `plasma` or `sound`).
@@ -162,7 +162,8 @@ Frame 0 (idle) comes from strip 1's reference pose.
 Put the 16 strips in one folder and assemble the sheet (the strips go in name order):
 
 ```bash
-python3 tools/build_sheet.py public/fighters/<id>/sheet.png ~/Downloads/<id>-strips/strip*.png
+python3 tools/build_sheet.py ../allemande-fighter-media/masters/<id>/sheet.png ~/Downloads/<id>-strips/strip*.png
+python3 tools/to_webp.py ../allemande-fighter-media/masters/<id>/sheet.png public/fighters/<id>/sheet.webp --sd
 ```
 
 It prints how many figures it found in each strip (5, and 4 in the last one). If a strip shows
