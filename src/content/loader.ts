@@ -20,6 +20,7 @@ import type { FighterData, Pose, SheetData, SoundKey, StageData } from '../core/
 import { forwardTip } from '../core/animation.ts';
 import { validateFighter, validateStage } from './validate.ts';
 import { loadClip, type AnnouncerClips } from '../engine/announcer.ts';
+import { loadSheet, prepareSheet } from '../engine/sheets.ts';
 import type { SampleBank, SampleKind } from '../engine/sfx.ts';
 
 export type ImageName = Pose | (typeof EXTRA_IMAGES)[number];
@@ -51,8 +52,11 @@ function creditSections(raw: unknown): CreditSection[] {
   });
 }
 
-/** A loaded image, or a canvas made from one (the second-color copies of a mirror match). */
-export type Picture = HTMLImageElement | HTMLCanvasElement;
+/**
+ * A loaded image, a sheet decoded once and kept decoded (ImageBitmap), or a canvas made from one
+ * (the second-color copies of a mirror match).
+ */
+export type Picture = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
 export interface LoadedFighter extends FighterData {
   id: string;
@@ -163,9 +167,9 @@ async function loadFighter(id: string, smallArt: boolean, smallSheet: boolean): 
   const def = fighterDefaults(raw);
   if (def.sheet) def.sheet = withDefaults(def.sheet, DEFAULT_SHEET);
   // the half-size copy where the sprites are small anyway ("feet" is in sheet.webp pixels: halved with it)
-  const sdSheet = def.sheet && smallSheet ? await loadImage(base + SHEET_SD_FILE) : null;
+  const sdSheet = def.sheet && smallSheet ? await loadSheet(base + SHEET_SD_FILE) : null;
   if (def.sheet && sdSheet) def.sheet = { ...def.sheet, feet: def.sheet.feet / 2 };
-  const sheetImage = sdSheet ?? (def.sheet ? await loadImage(base + SHEET_FILE) : null);
+  const sheetImage = sdSheet ?? (def.sheet ? await loadSheet(base + SHEET_FILE) : null);
   if (def.sheet && !sheetImage) console.warn(`${base}fighter.json tem "sheet", mas ${SHEET_FILE} não foi encontrada`);
 
   const images: LoadedFighter['images'] = {};
@@ -188,6 +192,8 @@ async function loadFighter(id: string, smallArt: boolean, smallSheet: boolean): 
   fitAttacksToBody(def);
   scaleFighter(def, FIGHTER_SCALE);
   const tips = def.sheet && sheetImage ? measureTips(def.sheet, sheetImage, def.spriteHeight) : {};
+  // the shrunk copies a fight draws from, made now so the fight never stops to make them
+  if (def.sheet && sheetImage) await prepareSheet(sheetImage, def.sheet, def.spriteHeight);
 
   const audio: LoadedFighter['audio'] = {};
   await Promise.all(
@@ -238,7 +244,7 @@ function applySize(
 const MEASURE_SCALE = 0.5;
 
 /** Every cell's limb tip (forwardTip), in game pixels for a sheet drawn `spriteHeight` tall. Once per teacher. */
-function measureTips(sheet: SheetData, img: HTMLImageElement, spriteHeight: number): LoadedFighter['tips'] {
+function measureTips(sheet: SheetData, img: Picture, spriteHeight: number): LoadedFighter['tips'] {
   const cw = img.width / sheet.cols;
   const ch = img.height / sheet.rows;
   const w = Math.max(1, Math.round(cw * MEASURE_SCALE));

@@ -8,6 +8,7 @@ import { BODY, DISPLAY, IMPACT } from './fonts.ts';
 import { roundColor } from '../core/light.ts';
 import { drawRising, drawRushGlow, drawRushRing, drawRushSparks, drawRushStreaks, drawShot } from './vfx.ts';
 import { view } from './view.ts';
+import { shadowCopy, sheetCopy, sheetStep } from './sheets.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -121,21 +122,38 @@ interface TintedCell {
  * is filtered once into a canvas of its own and reused.
  * `s` is how many screen-canvas pixels one sheet pixel covers.
  */
+/**
+ * Where a cell copy at `r` of the sheet's size is cut from: the sheet already shrunk to that size
+ * (or a bigger copy until that one is made; sheets.ts), not the full sheet.
+ */
+function cellFrom(
+  img: Picture,
+  cols: number,
+  rows: number,
+  frame: number,
+  r: number,
+): { cw: number; ch: number; src: { img: CanvasImageSource; x: number; y: number; w: number; h: number } } {
+  const cw = img.width / cols;
+  const ch = img.height / rows;
+  const at = sheetSource(img, cols, rows, frame, r);
+  return { cw, ch, src: { img: at.img, x: at.x, y: at.y, w: cw * at.rx, h: ch * at.ry } };
+}
+
 function tintedCell(
-  img: CanvasImageSource & { width: number; height: number },
-  sx: number,
-  sy: number,
-  cw: number,
-  ch: number,
+  img: Picture,
+  cols: number,
+  rows: number,
+  frame: number,
   s: number,
   brightness: number,
   halo: string | undefined,
   tint?: string,
 ): TintedCell {
-  const r = Math.min(1, Math.ceil(s * 8) / 8);
+  const r = sheetStep(s);
+  const { cw, ch, src } = cellFrom(img, cols, rows, frame, r);
   let id = imageIds.get(img);
   if (id === undefined) imageIds.set(img, (id = nextImageId++));
-  const key = `${id}|${sx}|${sy}|${r}|${brightness}|${halo ?? ''}|${tint ?? ''}`;
+  const key = `${id}|${frame}|${r}|${brightness}|${halo ?? ''}|${tint ?? ''}`;
   let cell = cellCache.get(key);
   if (cell) {
     cellCache.delete(key); // move to the end: most recently used
@@ -153,7 +171,7 @@ function tintedCell(
     g.filter = parts.join(' ') || 'none';
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(img, sx, sy, cw, ch, padPx, padPx, cw * r, ch * r);
+    g.drawImage(src.img, src.x, src.y, src.w, src.h, padPx, padPx, cw * r, ch * r);
     if (tint) {
       // paints the color only over what's already drawn (the figure and its halo)
       g.filter = 'none';
@@ -176,19 +194,12 @@ const AURA_PX = 4;
  * The cell as a blurred silhouette in one color (the aura). Blurred first, then recolored with
  * 'source-in', so the blur keeps its soft alpha. Built once per frame and color, like the tinted cells.
  */
-function auraCell(
-  img: CanvasImageSource & { width: number; height: number },
-  sx: number,
-  sy: number,
-  cw: number,
-  ch: number,
-  s: number,
-  color: string,
-): TintedCell {
-  const r = Math.min(1, Math.ceil(s * 8) / 8);
+function auraCell(img: Picture, cols: number, rows: number, frame: number, s: number, color: string): TintedCell {
+  const r = sheetStep(s);
+  const { cw, ch, src } = cellFrom(img, cols, rows, frame, r);
   let id = imageIds.get(img);
   if (id === undefined) imageIds.set(img, (id = nextImageId++));
-  const key = `aura|${id}|${sx}|${sy}|${r}|${color}`;
+  const key = `aura|${id}|${frame}|${r}|${color}`;
   let cell = cellCache.get(key);
   if (cell) {
     cellCache.delete(key);
@@ -201,10 +212,10 @@ function auraCell(
     const g = c.getContext('2d')!;
     g.filter = `blur(${radius}px)`;
     g.imageSmoothingEnabled = true;
-    g.drawImage(img, sx, sy, cw, ch, padPx, padPx, cw * r, ch * r);
+    g.drawImage(src.img, src.x, src.y, src.w, src.h, padPx, padPx, cw * r, ch * r);
     // a second, sharper pass: a solid body under the blur, so it reads as energy and not as fog
     g.filter = `blur(${radius * 0.35}px)`;
-    g.drawImage(img, sx, sy, cw, ch, padPx, padPx, cw * r, ch * r);
+    g.drawImage(src.img, src.x, src.y, src.w, src.h, padPx, padPx, cw * r, ch * r);
     g.filter = 'none';
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = color;
@@ -252,10 +263,6 @@ function drawAura(ctx: Ctx, cell: TintedCell, k: number, left: number, top: numb
   }
   ctx.restore();
 }
-
-/** sizes of a shrunk sheet kept per image (fight, select screen, a resize) */
-const SCALED_SHEETS_MAX = 3;
-const scaledSheets = new WeakMap<object, Map<number, HTMLCanvasElement>>();
 
 let litCanvas: HTMLCanvasElement | null = null;
 let rimCanvas: HTMLCanvasElement | null = null;
@@ -518,10 +525,9 @@ function litCached(
 }
 
 /**
- * Where to read a sheet cell from. The sheets are drawn big (cells of ~350×450) but shown at a
- * fraction of that; shrinking the whole image on every draw is slow, so when the screen shows the
- * sheet smaller than 1:1 it's shrunk once (to a multiple of 1/8, at least the shown size) and kept.
- * `s` is how many screen-canvas pixels one sheet pixel covers; rx/ry are the copy's pixels per sheet pixel.
+ * Where to read a sheet cell from: the sheet shrunk to the size shown (sheets.ts), so the whole big
+ * sheet isn't shrunk on every draw. `s` is how many screen-canvas pixels one sheet pixel covers;
+ * rx/ry are the copy's pixels per sheet pixel.
  */
 function sheetSource(
   img: Picture,
@@ -530,66 +536,16 @@ function sheetSource(
   frame: number,
   s: number,
 ): { img: CanvasImageSource; x: number; y: number; rx: number; ry: number } {
-  const cw = img.width / cols;
-  const ch = img.height / rows;
-  const col = frame % cols;
-  const line = Math.floor(frame / cols);
-  const r = Math.ceil(s * 8) / 8;
-  if (r >= 1) return { img, x: col * cw, y: line * ch, rx: 1, ry: 1 };
-
-  let bySize = scaledSheets.get(img);
-  if (!bySize) scaledSheets.set(img, (bySize = new Map<number, HTMLCanvasElement>()));
-  let c = bySize.get(r);
-  if (c) {
-    bySize.delete(r); // move to the end: most recently used
-  } else {
-    c = shrinkSheet(img, cols, rows, r);
-    if (bySize.size >= SCALED_SHEETS_MAX) bySize.delete(bySize.keys().next().value!);
-  }
-  bySize.set(r, c);
-  // cells are cut at exact multiples of the shrunk cell size, so no cell bleeds into the next
+  const c = sheetCopy(img, cols, rows, sheetStep(s));
+  const cw = c.width / cols;
+  const ch = c.height / rows;
   return {
     img: c,
-    x: col * (c.width / cols),
-    y: line * (c.height / rows),
-    rx: c.width / cols / cw,
-    ry: c.height / rows / ch,
+    x: (frame % cols) * cw,
+    y: Math.floor(frame / cols) * ch,
+    rx: c.width / img.width,
+    ry: c.height / img.height,
   };
-}
-
-/** The sheet at r of its size, halving first for a clean downscale; each cell in its own slot. */
-function shrinkSheet(img: Picture, cols: number, rows: number, r: number): HTMLCanvasElement {
-  const cw = img.width / cols;
-  const ch = img.height / rows;
-  let src: CanvasImageSource = img;
-  let w = img.width;
-  let h = img.height;
-  while (w / 2 >= img.width * r && h / 2 >= img.height * r) {
-    const half = document.createElement('canvas');
-    half.width = Math.round(w / 2);
-    half.height = Math.round(h / 2);
-    const g = half.getContext('2d')!;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(src, 0, 0, w, h, 0, 0, half.width, half.height);
-    src = half;
-    w = half.width;
-    h = half.height;
-  }
-  const scw = Math.max(1, Math.round(cw * r));
-  const sch = Math.max(1, Math.round(ch * r));
-  const out = document.createElement('canvas');
-  out.width = scw * cols;
-  out.height = sch * rows;
-  const g = out.getContext('2d')!;
-  g.imageSmoothingQuality = 'high';
-  const kx = w / img.width;
-  const ky = h / img.height;
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < cols; i++) {
-      g.drawImage(src, i * cw * kx, j * ch * ky, cw * kx, ch * ky, i * scw, j * sch, scw, sch);
-    }
-  }
-  return out;
 }
 
 /** Crouching pose without its own drawing: the standing pose at this fraction of the height. */
@@ -661,19 +617,33 @@ export function drawFighterSprite(
     const cw = sheetImg.width / sheet.cols;
     const ch = sheetImg.height / sheet.rows;
     const k = f.spriteHeight / ch;
-    const sx = (frame % sheet.cols) * cw;
-    const sy = Math.floor(frame / sheet.cols) * ch;
     const left = (-cw * k) / 2;
     const top = -(ch - sheet.feet) * k;
     if (o.glow) {
       const m = ctx.getTransform();
-      drawAura(ctx, auraCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, o.glow), k, left, top, o.auraT ?? t);
+      drawAura(
+        ctx,
+        auraCell(sheetImg, sheet.cols, sheet.rows, frame, Math.hypot(m.a, m.b) * k, o.glow),
+        k,
+        left,
+        top,
+        o.auraT ?? t,
+      );
     }
     if (tinted) {
       // pre-filtered copy of this cell (no breathing: flash, block and ghosts are brief)
       poseMotion(ctx, general, t, still, missing);
       const m = ctx.getTransform();
-      const cell = tintedCell(sheetImg, sx, sy, cw, ch, Math.hypot(m.a, m.b) * k, brightness, o.halo, o.tint);
+      const cell = tintedCell(
+        sheetImg,
+        sheet.cols,
+        sheet.rows,
+        frame,
+        Math.hypot(m.a, m.b) * k,
+        brightness,
+        o.halo,
+        o.tint,
+      );
       pickSmoothing(ctx, k / cell.r, o.pixelArt ?? true);
       const { pad } = cell;
       const c = ambient ? litCached(cell.c, 0, 0, cell.c.width, cell.c.height, ambient, rimFor(cell.r, k)) : cell.c;
@@ -818,9 +788,13 @@ function buildShadow(
   s.clearRect(0, 0, SHADOW_W, SHADOW_H);
 
   if (f.sheet && f.sheetImage && pick) {
-    const { sheet, sheetImage: img } = f;
+    const { sheet } = f;
+    // a copy at about the shadow's size: reading the full sheet would be slow
+    const img = shadowCopy(f.sheetImage, sheet.cols, sheet.rows, f.spriteHeight);
     const cw = img.width / sheet.cols;
     const ch = img.height / sheet.rows;
+    // `feet` is counted in pixels of the full sheet
+    const feet = sheet.feet * (ch / (f.sheetImage.height / sheet.rows));
     const k = (f.spriteHeight / ch) * shrink;
     const kv = k * (pick.squash ? CROUCH_SQUASH : 1);
     s.save();
@@ -835,7 +809,7 @@ function buildShadow(
       cw,
       ch,
       -cw / 2,
-      -(ch - sheet.feet),
+      -(ch - feet),
       cw,
       ch,
     );

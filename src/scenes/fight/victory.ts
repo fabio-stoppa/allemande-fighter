@@ -1,11 +1,10 @@
 // End of the fight: the zoom on the winner and the background behind them (wobble, rays, static).
-import { FLOOR, H, W } from '../../core/config.ts';
+import { FLOOR, H, VICTORY_ZOOM, W } from '../../core/config.ts';
 import type { Fighter } from '../../core/fighter.ts';
 import { texture } from '../../engine/fx.ts';
 import { view } from '../../engine/view.ts';
 
-/** How far the camera zooms in on the winner (1 = none) and how fast it gets there. */
-const VICTORY_ZOOM = 1.4;
+/** How fast the camera zooms in on the winner (how far: VICTORY_ZOOM). */
 export const VICTORY_EASE = 0.05;
 /** how much everything behind the winner and the banner (stage, rays, HUD, the loser) dims at the end */
 export const VICTORY_FOCUS = 0.5;

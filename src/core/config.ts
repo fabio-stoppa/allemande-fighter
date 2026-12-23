@@ -130,6 +130,9 @@ export const HEIGHT_CM_RANGE = [100, 230] as const;
  */
 export const FIGHTER_SCALE = 1.15;
 
+/** How far the camera zooms in on the winner at the end of a fight (1 = none); the sheets are shrunk ahead for it. */
+export const VICTORY_ZOOM = 1.4;
+
 /** Applies the scale to the drawing size, body, attacks, special and jump. */
 export function scaleFighter(def: FighterData, k: number): void {
   def.spriteHeight = Math.round(def.spriteHeight * k);
