@@ -322,8 +322,10 @@ export class Fighter {
    * poses run out of step between the two sides, so the two fighters don't breathe in sync.
    */
   get animTime(): { t: number; progress: number } {
-    // thrown: the knockdown pose stays on its first (falling) frame while flying
-    if (this.state === 'thrown') return { t: 0, progress: 1 };
+    // thrown, knocked down or KO'd: the pose stays on its first (falling) frame while flying,
+    // and lies down from the first touch of the floor (a KO's bounces afterward stay lying)
+    const falling = (this.state === 'knockdown' || this.state === 'ko') && this.airborne && this.bounces === 0;
+    if (this.state === 'thrown' || falling) return { t: 0, progress: 1 };
     return { t: this.t + this.side * 17, progress: this.state === 'jump' ? this.jumpProgress : this.attackProgress };
   }
 

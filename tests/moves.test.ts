@@ -110,6 +110,44 @@ describe('block height', () => {
 });
 
 describe('falling and getting up', () => {
+  const sheet = withDefaults({ frames: { idle: 0, knockdown: [16, 17], ko: [16, 17] } }, DEFAULT_SHEET);
+  const frame = (f: ReturnType<typeof fightingMatch>['b']) =>
+    sheetFrame(sheet, f.pose, f.animTime.t, f.animTime.progress).frame;
+
+  it('knocked down in the air: the falling frame until the floor, then lying down', () => {
+    const { match, b } = fightingMatch();
+    b.y = 1;
+    b.knockDown(0, 8);
+    const seen: number[] = [];
+    while (b.airborne) {
+      run(match, 1);
+      if (b.airborne) seen.push(frame(b));
+    }
+    assert.ok(seen.length > 10);
+    assert.deepEqual([...new Set(seen)], [16]);
+    assert.equal(b.state, 'knockdown');
+    assert.equal(frame(b), 17);
+  });
+
+  it('knocked out in the air: falls on the falling frame, the bounces stay lying', () => {
+    const { match, b } = fightingMatch();
+    b.y = 1;
+    b.vy = 8;
+    b.setState('ko');
+    while (b.bounces === 0) {
+      assert.equal(frame(b), 16);
+      run(match, 1);
+    }
+    // the landing frame, then the bounce back up: lying down all the way
+    let bounced = 0;
+    for (let i = 0; i < 30; i++) {
+      assert.equal(frame(b), 17);
+      if (b.airborne) bounced++;
+      run(match, 1);
+    }
+    assert.ok(bounced > 0);
+  });
+
   it('the sweep knocks down; while down cannot be hit; then gets up', () => {
     const { match, b } = fightingMatch();
     placeClose(match);
