@@ -97,3 +97,14 @@ export class SlowWatch {
     this.since = null;
   }
 }
+
+/** Renderer names of the browser drawing without the graphics card (on the CPU). */
+const SOFTWARE_RENDERERS = /swiftshader|llvmpipe|softpipe|software|microsoft basic render/i;
+
+/**
+ * Does the browser draw without the graphics card? `renderer` is the WebGL renderer's name, or null
+ * when no WebGL context comes up that doesn't fall back to software (failIfMajorPerformanceCaveat).
+ */
+export function drawsInSoftware(renderer: string | null): boolean {
+  return renderer === null || SOFTWARE_RENDERERS.test(renderer);
+}

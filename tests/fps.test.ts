@@ -1,7 +1,7 @@
 // FPS counter: average over a window, worst frame gap, and reset.
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { FPS_WINDOW, FpsMeter, SlowWatch, WindowAverage } from '../src/core/fps.ts';
+import { drawsInSoftware, FPS_WINDOW, FpsMeter, SlowWatch, WindowAverage } from '../src/core/fps.ts';
 
 /** Feeds frames spaced by `gap` ms, starting at `from`; returns the last timestamp. */
 function feed(m: FpsMeter, count: number, gap: number, from = 0): number {
@@ -84,5 +84,18 @@ describe('SlowWatch', () => {
     w.add(2000, 30);
     w.add(4000, 30);
     assert.equal(w.slow, false);
+  });
+});
+
+describe('drawsInSoftware', () => {
+  it('tells a graphics card from drawing on the CPU', () => {
+    assert.equal(drawsInSoftware('ANGLE (Intel, Mesa Intel(R) Graphics (RPL-P), OpenGL ES 3.2)'), false);
+    assert.equal(drawsInSoftware('ANGLE (NVIDIA, Vulkan 1.4 (NVIDIA GeForce RTX 3050 Laptop GPU), NVIDIA)'), false);
+    assert.equal(
+      drawsInSoftware('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)'),
+      true,
+    );
+    assert.equal(drawsInSoftware('llvmpipe (LLVM 17.0.6, 256 bits)'), true);
+    assert.equal(drawsInSoftware(null), true); // no WebGL without the software fallback
   });
 });

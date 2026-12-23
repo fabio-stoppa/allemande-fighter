@@ -5,7 +5,7 @@ import '@fontsource/alfa-slab-one/400.css';
 import '@fontsource/anton/400.css';
 import pkg from '../package.json';
 import { H, W } from './core/config.ts';
-import { FpsMeter, SlowWatch, WindowAverage } from './core/fps.ts';
+import { drawsInSoftware, FpsMeter, SlowWatch, WindowAverage } from './core/fps.ts';
 import { loadContent, type Content } from './content/loader.ts';
 import { initAudio, playMusic } from './engine/audio.ts';
 import { onMenuSound, setSamples } from './engine/sfx.ts';
@@ -118,7 +118,7 @@ function drawFps(): void {
   // and the FPS is still low, the GPU is the one that can't keep up
   const ms = (v: number) => v.toFixed(1);
   const detail = `lógica ${ms(cpu.logic.value)} · desenho ${ms(cpu.draw.value)} · tela ${ms(cpu.screen.value)} ms`;
-  const info = `${canvas.width}×${canvas.height} · ${VERSION_LABEL}`;
+  const info = `${canvas.width}×${canvas.height} · ${gpuLabel()} · ${VERSION_LABEL}`;
   const w = Math.max(...[label, detail, info].map(t => textWidth(ctx, t, 6, 'body'))) + 8;
   const top = H - 31;
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -128,6 +128,22 @@ function drawFps(): void {
   line(label, 6, color);
   line(detail, 15, '#d4d4d8');
   line(info, 24, '#a1a1aa');
+}
+
+let gpu: string | undefined;
+/**
+ * "GPU", or "SEM GPU" when the browser draws on the CPU (graphics acceleration off or blocked): then
+ * drawing costs many times more, and high resolutions can't keep up. Found out once, on first use.
+ */
+function gpuLabel(): string {
+  if (gpu === undefined) {
+    const gl = document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: true });
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    const renderer = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    gpu = drawsInSoftware(renderer) ? 'SEM GPU' : 'GPU';
+  }
+  return gpu;
 }
 
 /** set when the canvas was cleared (resize): the next animation frame draws even without a game step */
