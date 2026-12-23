@@ -35,8 +35,12 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
 - `src/sw/`: the service worker (offline play): `worker.ts` (built to `sw.js`), `cache.ts` (pure helpers, tested).
   `tools/vite-pwa.ts` builds it with the hashed file list and writes `manifest.webmanifest`; the app icons in
   `public/icons/` come from `tools/make_icons.sh` (run it again after changing `public/favicon.svg`). Production build only.
-- `src/scenes/`: one file per screen (`credits.ts`: the CRÉDITOS roll). **`fight.ts` (~1350 lines) and `select.ts` (~960) are big: grep
-  for the method you need and read a range instead of the whole file.**
+- `src/scenes/`: one file per screen (`credits.ts`: the CRÉDITOS roll). The two big screens keep their parts in a
+  folder of the same name: `fight.ts` (the match, its events, fighters and effects) uses `fight/` (`hud.ts`,
+  `pause.ts` with the move list, `banners.ts`, `voice.ts` announcer lines, `victory.ts` end zoom and backdrop,
+  `cut-in.ts` MAX panel, `ghosts.ts` trails, `training.ts`, `specials.ts`); `select.ts` (fighter select and the
+  stage/rules flow) uses `select/` (`cover-flow.ts`, `setup-panel.ts` REGRAS, `stage-backdrop.ts`, `text.ts` names).
+  `fight.ts` (~900 lines) and `select.ts` (~780) are still long: grep for the method you need and read a range.
 - `tests/helpers.ts` has `fighter()`, `fightingMatch()`, `run()`, `tap()`, `placeClose()`: reuse them in new tests.
 - Core emits events (`match.step()` returns `MatchEvent[]`); scenes turn them into sound and effects.
   Keep `src/core` free of DOM and audio.
