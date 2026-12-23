@@ -110,7 +110,8 @@ describe('settings', () => {
     assert.equal(s.renderScale('1080p', 8), 4); // 1080p on a 4K screen
     assert.equal(s.renderScale('720p', 8), 720 / 270);
     assert.equal(s.renderScale('2160p', 4), 4); // a 1080p screen caps it
-    assert.equal(s.renderScale('max', 6), 6);
+    assert.equal(s.renderScale('max', 3), 3); // AUTO follows the screen...
+    assert.equal(s.renderScale('max', 8), s.ART_MAX_LINES / 270); // ...up to where the art stops gaining detail
     assert.equal(s.renderScale('480p', 0.5), 1); // never below the game's own size
     // with the CRT filter: at most 1080p, and lower choices stay as they are
     assert.equal(s.renderScale('max', 8, true), s.CRT_MAX_LINES / 270);

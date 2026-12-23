@@ -3,8 +3,16 @@ import { H } from '../core/config.ts';
 import { DEFAULT_SETUP, sanitizeSetup, type MatchSetup } from '../core/setup.ts';
 
 /**
+ * Lines past which the art has no more detail: the teachers' sheets reach full detail at about
+ * 1200 (a ~730-pixel cell drawn ~165 game pixels tall) and the stage backgrounds are 540. Drawing
+ * more only costs time (4K is 3.2× the pixels of this, for nothing new to see).
+ */
+export const ART_MAX_LINES = 1200;
+
+/**
  * Drawing resolution. 16bit draws at the game's own 480 x 270 and scales up in blocks, like a console;
- * the others draw at that many lines (never more than the screen has); max follows the screen.
+ * the others draw at that many lines (never more than the screen has). AUTO (id "max", the name it
+ * had before) follows the screen up to ART_MAX_LINES.
  */
 export const RESOLUTIONS = [
   { id: '16bit', label: '16-BIT 270p', lines: H },
@@ -13,7 +21,7 @@ export const RESOLUTIONS = [
   { id: '1080p', label: '1080p', lines: 1080 },
   { id: '1440p', label: '1440p', lines: 1440 },
   { id: '2160p', label: '2160p', lines: 2160 },
-  { id: 'max', label: 'MÁX', lines: Infinity },
+  { id: 'max', label: 'AUTO', lines: ART_MAX_LINES },
 ] as const;
 export type Resolution = (typeof RESOLUTIONS)[number]['id'];
 const isResolution = (v: unknown): v is Resolution => RESOLUTIONS.some(r => r.id === v);
