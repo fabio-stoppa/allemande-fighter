@@ -1,0 +1,7 @@
+{
+  "name": "Carvalho Retorcido",
+  "width": 632,
+  "music": "music.mp3",
+  "lore": "Trovões lá fora, alaúde e lareira acesa aqui dentro. Na taverna do Carvalho Retorcido, toda discussão termina no meio do salão.",
+  "colors": { "top": "#140a08", "bottom": "#3a1c10", "floor": "#24140e", "floorLine": "#c8742c" }
+}
