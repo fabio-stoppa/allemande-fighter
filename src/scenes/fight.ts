@@ -224,6 +224,10 @@ const GHOST_ALPHA = 0.5;
 const GHOST_FALLOFF = 1;
 const MAX_GHOST_ALPHA = 0.9;
 const MAX_GHOST_FALLOFF = 0.65;
+/** The dash's trail: a few faint, uncolored afterimages that clear quickly once it ends. */
+const DASH_GHOSTS = 4;
+const DASH_GHOST_ALPHA = 0.38;
+const DASH_GHOST_LINGER = 10;
 /** End of the fight: how far the camera zooms in on the winner (1 = none) and how fast it gets there. */
 const VICTORY_ZOOM = 1.4;
 const VICTORY_EASE = 0.05;
@@ -339,6 +343,8 @@ export class FightScene implements Scene {
   private ghostMax = [false, false];
   /** did a special leave them? (those are washed in its color; a throw's aren't) */
   private ghostSpecial = [false, false];
+  /** did a dash leave them? (fewer and fainter, no halo) */
+  private ghostDash = [false, false];
   /** how each fighter was in the previous frame (to kick up dust on jump, landing...) */
   private before: { state: string; air: boolean; bounces: number }[] = [];
   private shownHp: [number, number];
@@ -1119,9 +1125,12 @@ export class FightScene implements Scene {
       // a dash kicks dust and a streak back from where it pushes off
       if (f.state === 'dash' && was.state !== 'dash') {
         const behind = (-f.facing * f.dashDir) as -1 | 1;
-        this.dust(f.x, 6, behind, 0.9);
-        this.cloud('dash', f.x, 40, behind, 16);
+        this.dust(f.x, 10, behind, 1.1);
+        this.cloud('dash', f.x, 56, behind, 20);
       }
+      // and keeps scuffing the floor behind it while it slides
+      if (f.state === 'dash' && !f.airborne && this.t % 3 === 0)
+        this.dust(f.x, 2, (-f.facing * f.dashDir) as -1 | 1, 0.8);
       // the spin kicks up dust behind; the sweep, where the foot scrapes the floor
       if (f.rushing && this.t % 4 === 0) this.dust(f.x - f.facing * 10, 2, -f.facing as -1 | 1, 0.9);
       if (f.state === 'attack' && f.attackName === 'chk' && f.attack && f.t === f.attack.startup + 1) {
@@ -1139,16 +1148,18 @@ export class FightScene implements Scene {
         this.ghostColor[i] = f.state === 'special' ? specialColor(f) : '#ffffff';
         this.ghostMax[i] = f.state === 'special' && f.maxSpecial;
         this.ghostSpecial[i] = f.state === 'special';
+        this.ghostDash[i] = f.state === 'dash';
       } else {
-        const linger = this.ghostMax[i] ? MAX_GHOST_LINGER : GHOST_LINGER;
+        const linger = this.ghostMax[i] ? MAX_GHOST_LINGER : this.ghostDash[i] ? DASH_GHOST_LINGER : GHOST_LINGER;
         this.ghostFade[i] = Math.max(0, this.ghostFade[i] - 1 / linger);
       }
     });
   }
 
-  /** Ghosts show up on the uppercut, the spin, the grab and the thrown body's flight. */
+  /** Ghosts show up on the dash, the uppercut, the spin, the grab and the thrown body's flight. */
   private hasGhosts(f: Fighter): boolean {
     return (
+      f.state === 'dash' ||
       (f.state === 'special' && f.specialKind !== 'projectile' && f.t > 2) ||
       (f.state === 'throw' && f.throwPhase !== 'done') ||
       (f.state === 'thrown' && f.t > THROW.hold)
@@ -1489,7 +1500,9 @@ export class FightScene implements Scene {
     const color = this.ghostColor[f.side];
     const trail = this.trails[f.side];
     const max = this.ghostMax[f.side];
-    const count = max ? MAX_GHOSTS : GHOSTS;
+    const dash = this.ghostDash[f.side];
+    const count = max ? MAX_GHOSTS : dash ? DASH_GHOSTS : GHOSTS;
+    const alpha = max ? MAX_GHOST_ALPHA : dash ? DASH_GHOST_ALPHA : GHOST_ALPHA;
     for (let k = count; k >= 1; k--) {
       const g = trail[k * GHOST_STEP];
       if (!g) continue;
@@ -1497,13 +1510,10 @@ export class FightScene implements Scene {
         t: g.t,
         progress: g.progress,
         pixelArt,
-        alpha:
-          (max ? MAX_GHOST_ALPHA : GHOST_ALPHA) *
-          fade *
-          (1 - (max ? MAX_GHOST_FALLOFF : GHOST_FALLOFF) * ((k - 1) / count)),
+        alpha: alpha * fade * (1 - (max ? MAX_GHOST_FALLOFF : GHOST_FALLOFF) * ((k - 1) / count)),
         tint: this.ghostSpecial[f.side] ? color : undefined,
-        brightness: 1.4,
-        halo: color,
+        brightness: dash ? 1.2 : 1.4,
+        halo: dash ? undefined : color,
       });
     }
   }
