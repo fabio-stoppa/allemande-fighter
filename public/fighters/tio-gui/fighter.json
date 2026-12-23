@@ -8,7 +8,7 @@
     "cols": 8,
     "rows": 8,
     "fps": 8,
-    "feet": 10,
+    "feet": 18,
     "breath": 0.74,
     "frames": {
       "idle": 0, "walk": [1, 2, 3, 4], "hit": 5, "crouch": [6, 7],
@@ -41,6 +41,6 @@
   "rush": { "name": "Distorção Giratória", "maxName": "Distorção no Talo", "color": "#34d399" },
   "quotes": { "win": "Isso aqui é rock, meu filho!" },
   "sounds": { "select": "sounds/nome.mp3" },
-  "hudFace": {"x": 776, "y": 93, "size": 519},
-  "eyes": {"x": 820, "y": 135, "w": 450, "h": 100}
+  "hudFace": {"x": 765, "y": 92, "size": 512},
+  "eyes": {"x": 809, "y": 133, "w": 444, "h": 99}
 }
