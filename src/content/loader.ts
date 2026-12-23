@@ -63,8 +63,8 @@ export interface LoadedFighter extends FighterData {
   artScale: number;
   /** the art for the small HUD portraits: art-sd.webp when there is one, always; otherwise images.art */
   portrait: { img: Picture; scale: number } | null;
-  /** already-decoded sounds (the paths live in `sounds`); null when the file didn't load */
-  audio: Partial<Record<SoundKey, AudioBuffer | null>>;
+  /** already-decoded takes of each sound (the paths live in `sounds`); files that didn't load are left out */
+  audio: Partial<Record<SoundKey, AudioBuffer[]>>;
   /** the "select" sound (the teacher's name) already decoded, so the announcer can say it with echo */
   nameVoice: AudioBuffer | null;
   /**
@@ -191,14 +191,20 @@ async function loadFighter(id: string, smallArt: boolean, smallSheet: boolean): 
 
   const audio: LoadedFighter['audio'] = {};
   await Promise.all(
-    (Object.entries(def.sounds) as [SoundKey, string][]).map(async ([key, file]) => {
-      if (!file) return;
-      const clip = await loadClip(base + file);
-      audio[key] = clip;
-      if (!clip) console.warn(`${base}fighter.json: não consegui abrir ${file} (som "${key}")`);
+    (Object.entries(def.sounds) as [SoundKey, string | string[]][]).map(async ([key, files]) => {
+      if (!files) return;
+      const list = Array.isArray(files) ? files : [files];
+      const clips = await Promise.all(
+        list.map(async file => {
+          const clip = await loadClip(base + file);
+          if (!clip) console.warn(`${base}fighter.json: não consegui abrir ${file} (som "${key}")`);
+          return clip;
+        }),
+      );
+      audio[key] = clips.filter((c): c is AudioBuffer => c !== null);
     }),
   );
-  const nameVoice = audio.select ?? null;
+  const nameVoice = audio.select?.[0] ?? null;
   return { ...def, id, images, sheetImage, artScale, portrait, audio, nameVoice, tips };
 }
 

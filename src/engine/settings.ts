@@ -130,7 +130,7 @@ export function updateSettings(change: Partial<Settings>): void {
 /** Music volume from 0 to 1. */
 export const musicLevel = (): number => settings.music / VOLUME_STEPS;
 /** The effects at full volume, relative to the recordings' peak (so they sit near the music, not over it). */
-export const SFX_MAX = 0.6;
+export const SFX_MAX = 0.75;
 /** Effects volume from 0 to SFX_MAX. */
 export const sfxLevel = (): number => (settings.sfx / VOLUME_STEPS) * SFX_MAX;
 /** Announcer volume from 0 to 1. */

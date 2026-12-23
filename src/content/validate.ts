@@ -14,7 +14,7 @@ import {
   STAGE_W_RANGE,
 } from '../core/config.ts';
 
-const SOUND_KEYS = ['attack', 'special', 'hit', 'ko', 'win', 'select'];
+const SOUND_KEYS = ['attack', 'special', 'super', 'hit', 'ko', 'win', 'select'];
 const ATTACK_FIELDS = ['startup', 'active', 'recovery', 'damage', 'reach', 'y', 'h', 'push'];
 const SPECIAL_NUMBERS = ['startup', 'recovery', 'cooldown', 'damage', 'speed', 'size'];
 const IMAGE_FILES = new Set([...POSES.map(name => `${name}.png`), ART_FILE, SHEET_FILE, SHEET_SD_FILE, ART_SD_FILE]);
@@ -146,7 +146,11 @@ export function validateFighter(data: unknown): string[] {
     else {
       for (const [key, file] of Object.entries(data.sounds)) {
         if (!SOUND_KEYS.includes(key)) errors.push(`sounds.${key} não existe (opções: ${SOUND_KEYS.join(', ')})`);
-        if (typeof file !== 'string') errors.push(`sounds.${key} precisa ser o caminho de um arquivo`);
+        const files = Array.isArray(file) ? file : [file];
+        if (!files.length || files.some(f => typeof f !== 'string'))
+          errors.push(
+            `sounds.${key} precisa ser o caminho de um arquivo, ou uma lista de caminhos (tomadas sorteadas)`,
+          );
       }
     }
   }

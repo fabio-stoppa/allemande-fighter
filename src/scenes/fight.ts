@@ -74,6 +74,9 @@ const BLOCK_COLORS = ['#38bdf8', '#e0f2fe'];
 const PARRY_COLORS = ['#ffffff', '#a5f3fc', '#e0f2fe'];
 /** Frames the parrying fighter glows (halo and a brighter body). */
 const PARRY_GLOW = 14;
+/** The spinning rush whoosh: volume, and how long it rings past the end of the spin (s). */
+const SPIN_VOL = 0.5;
+const SPIN_TAIL = 0.2;
 // warm dust, leaning toward the wood color: blends into the floor instead of looking like a glitch
 const DUST_COLORS = ['#d8b48a', '#b88c64', '#ecd2b0'];
 /** Color steps of the light read for dust, so nearby puffs share their cached sprites. */
@@ -130,7 +133,7 @@ export class FightScene implements Scene {
   /** the MAX special that just came out, its art across the screen */
   private superCut: CutIn = { side: 0, color: '#fff', life: 0 };
   /** how each fighter was in the previous frame (to kick up dust on jump, landing...) */
-  private before: { state: string; air: boolean; bounces: number }[] = [];
+  private before: { state: string; air: boolean; bounces: number; rushing: boolean }[] = [];
   private t = 0;
   /** slow-motion frames left (knockout) */
   private slowmo = 0;
@@ -418,7 +421,8 @@ export class FightScene implements Scene {
         // the fighter flares up in the special's color and their art fills a panel behind the fight
         const f = e.fighter;
         const color = specialColor(f);
-        playSfx(this.loaded(f).audio, 'special', () => energy());
+        const audio = this.loaded(f).audio;
+        playSfx(audio, audio.super ? 'super' : 'special', () => energy());
         comboImpact();
         this.dim = (SUPER_DIM_ALPHA / DIM_ALPHA) * (1 + MAX.freeze / SPECIAL_DIM);
         this.flash = Math.max(this.flash, 0.45);
@@ -617,7 +621,7 @@ export class FightScene implements Scene {
   /** Effects that depend on how the fighter changed: jumping, landing, getting up, spinning, trails. */
   private fighterEffects(): void {
     this.match.fighters.forEach((f, i) => {
-      const was = this.before[i] ?? { state: f.state, air: f.airborne, bounces: f.bounces };
+      const was = this.before[i] ?? { state: f.state, air: f.airborne, bounces: f.bounces, rushing: f.rushing };
       // a knocked-out body bouncing back up kicks no dust: the landing just before did
       if (!was.air && f.airborne && f.state !== 'ko') {
         const away = (-Math.sign(f.vx) || 0) as -1 | 0 | 1;
@@ -650,13 +654,15 @@ export class FightScene implements Scene {
       // and keeps scuffing the floor behind it while it slides
       if (f.state === 'dash' && !f.airborne && this.t % 3 === 0)
         this.dust(f.x, 2, (-f.facing * f.dashDir) as -1 | 1, 0.8);
+      // the spin whooshes round as it starts advancing, cut to its length (the MAX one spins longer)
+      if (f.rushing && !was.rushing) cue('spin', SPIN_VOL, 0, f.rushDuration / 60 + SPIN_TAIL);
       // the spin kicks up dust behind; the sweep, where the foot scrapes the floor
       if (f.rushing && this.t % 4 === 0) this.dust(f.x - f.facing * 10, 2, -f.facing as -1 | 1, 0.9);
       if (f.state === 'attack' && f.attackName === 'chk' && f.attack && f.t === f.attack.startup + 1) {
         this.dust(f.x + f.facing * f.attack.reach * 0.8, 10, f.facing, 1.2);
         this.cloud('dash', f.x + f.facing * f.attack.reach * 0.6, 48, f.facing, 18);
       }
-      this.before[i] = { state: f.state, air: f.airborne, bounces: f.bounces };
+      this.before[i] = { state: f.state, air: f.airborne, bounces: f.bounces, rushing: f.rushing };
       this.ghosts.record(f, this.floorY(f), this.shownFacing(f));
     });
   }

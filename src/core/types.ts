@@ -65,7 +65,8 @@ export type Pose =
   | 'getup'
   | 'ko'
   | 'win';
-export type SoundKey = 'attack' | 'special' | 'hit' | 'ko' | 'win' | 'select';
+/** "super": the MAX special (without it, "special" plays). */
+export type SoundKey = 'attack' | 'special' | 'super' | 'hit' | 'ko' | 'win' | 'select';
 
 export interface AttackData {
   /** frames before the attack becomes active */
@@ -233,7 +234,8 @@ export interface FighterData {
   rising: RisingData;
   rush: RushData;
   quotes: { win: string };
-  sounds: Partial<Record<SoundKey, string>>;
+  /** a file, or a list of takes (one picked at random, never the same twice in a row) */
+  sounds: Partial<Record<SoundKey, string | string[]>>;
   /**
    * optional: the face in art.webp (square in art.webp pixels). The portraits (select and
    * fight) are this crop of the full-body art (hair and shoulders continue outside

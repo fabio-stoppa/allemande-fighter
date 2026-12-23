@@ -24,15 +24,22 @@ reverb length, pre-delay, EQ, exciter, fake-stereo width, extra send for "big" l
 
 ## Where each sound goes
 
-| What                            | File                                           | Wiring                                                        |
-| ------------------------------- | ---------------------------------------------- | ------------------------------------------------------------- |
-| Announcer line                  | `public/announcer/<line>.mp3`                  | key in `public/announcer/announcer.json`                      |
-| Teacher's name (said on select) | `public/fighters/<id>/sounds/nome.mp3`         | `"sounds": {"select": "sounds/nome.mp3"}`                     |
-| Teacher hit/attack/ko/win       | `public/fighters/<id>/sounds/*.mp3`            | `sounds.attack/special/hit/ko/win` (`SoundKey` in `types.ts`) |
-| Winner line                     | `public/announcer/venceu-<fighter-folder>.mp3` | key `venceu-<id>`                                             |
-| Fight SFX (hits, swings, fall)  | `public/sfx/<kind>-<n>.mp3`                    | lists per kind in `public/sfx/sfx.json`                       |
-| Menu music                      | `public/menu/music.mp3`                        | `"music"` in `public/game.json`                               |
-| Stage music                     | `public/stages/<id>/music.mp3`                 | `"music"` in stage.json                                       |
+| What                            | File                                           | Wiring                                                |
+| ------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
+| Announcer line                  | `public/announcer/<line>.mp3`                  | key in `public/announcer/announcer.json`              |
+| Teacher's name (said on select) | `public/fighters/<id>/sounds/nome.mp3`         | `"sounds": {"select": "sounds/nome.mp3"}`             |
+| Teacher hit/attack/ko/win       | `public/fighters/<id>/sounds/*.mp3`            | `sounds.attack/special/super/hit/ko/win` (`SoundKey`) |
+| Winner line                     | `public/announcer/venceu-<fighter-folder>.mp3` | key `venceu-<id>`                                     |
+| Fight SFX (hits, swings, fall)  | `public/sfx/<kind>-<n>.mp3`                    | lists per kind in `public/sfx/sfx.json`               |
+| Menu music                      | `public/menu/music.mp3`                        | `"music"` in `public/game.json`                       |
+| Stage music                     | `public/stages/<id>/music.mp3`                 | `"music"` in stage.json                               |
+
+A teacher sound is one file or a list of takes (`"special": ["sounds/special-1.mp3", ...]`: random pick, never
+the same twice in a row). `super` is the MAX special (falls back to `special`); with neither, the shared
+`public/sfx/special-*` takes play. Teacher files skip the SFX bus and its compressor and play at 0.9, the shared
+specials at 0.35: master teacher specials to about **-20 LUFS** (peak limited to -1 dB), not with `clean-sfx.sh`'s
+peak normalize, or they come out ~8 dB louder. Tio Gui: electric zaps, thunder on MAX; Chamy: menacing strings,
+plucks and bells.
 
 Line keys the game looks for: `round-1..N`, `round-final` (optional), `lutem`, `nocaute`, `tempo`,
 `empate`, `perfeito`, `venceu-<id>`, `contagem-3/2/1`, `eita`, `oloko` (one picked at random every 5 combo hits, "COMBO MONSTRO!").
@@ -50,7 +57,7 @@ A missing line stays silent. `npm test` fails if announcer.json points at a miss
   has no files. Every other kind is recording only (silent without files): `block`, `clash`, `special` (teachers
   without their own), `fall` (KO, 0.45 s after the blow), `impact` (KO, intro badge, new challenger, "LUTEM!"), `impact-big`
   (intro slam), `boom` (perfect), `logo` (splash), `slash`, `whoosh` (`len` cuts it short),
-  `meter-full` (a fighter's special meter reaches the top: `meterFull` event), `guitar` (an Em strum, once in the intro; `stab(semitones, vol, dur)`), `coin` (insert coin), `victory` (rock-guitar jingle under "X venceu!", with a stereo echo and hall reverb baked in: mix in 32-bit float and turn it down before `clean-sfx.sh`, whose peak reading caps at 0 dB), `riser` (`riserTo(dur)`
+  `spin` (the spinning rush, both teachers: starts when it advances, cut to the spin's length), `meter-full` (a fighter's special meter reaches the top: `meterFull` event), `guitar` (an Em strum, once in the intro; `stab(semitones, vol, dur)`), `coin` (insert coin), `victory` (rock-guitar jingle under "X venceu!", with a stereo echo and hall reverb baked in: mix in 32-bit float and turn it down before `clean-sfx.sh`, whose peak reading caps at 0 dB), `riser` (`riserTo(dur)`
   lines its cut-off up with the next hit; the file must end at the cut). Stereo: `CH=2 tools/clean-sfx.sh ...`.
   `block-1..4` are made from `hit-light-1..3` and `hit-medium-1` (pitched up 20%, lows cut below ~900 Hz, boost at
   3.2 kHz, 0.22 s): `ffmpeg -i hit.mp3 -af "asetrate=44100*1.2,aresample=44100,highpass=f=900:poles=2,highpass=f=900:poles=2,equalizer=f=3200:t=q:w=1:g=4,atrim=0:0.22,afade=t=out:st=0.06:d=0.16" b.wav`

@@ -149,17 +149,22 @@ export function unlockAudio(): void {
   if (music?.paused) music.play().catch(() => {});
 }
 
-/** Plays the teacher's `key` sound; if they don't have it, plays the synthesized `fallback` sound. */
-export function playSfx(
-  sounds: Partial<Record<SoundKey, AudioBuffer | null>>,
-  key: SoundKey,
-  fallback?: () => void,
-): void {
-  if (!(key in sounds)) return fallback?.();
-  const clip = sounds[key];
+/** the take each list of teacher takes played last, so the next one is a different one */
+const lastTeacherTake = new WeakMap<AudioBuffer[], AudioBuffer>();
+
+/**
+ * Plays the teacher's `key` sound (a random take, never the same twice in a row); if they don't
+ * have it, plays the synthesized `fallback` sound. A file that didn't load stays silent.
+ */
+export function playSfx(sounds: Partial<Record<SoundKey, AudioBuffer[]>>, key: SoundKey, fallback?: () => void): void {
+  const takes = sounds[key];
+  if (!takes) return fallback?.();
+  const fresh = takes.length > 1 ? takes.filter(b => b !== lastTeacherTake.get(takes)) : takes;
+  const clip = fresh[Math.floor(Math.random() * fresh.length)];
   const ctx = audioContext();
   const vol = 0.9 * sfxLevel();
   if (!clip || !ctx || vol <= 0) return;
+  lastTeacherTake.set(takes, clip);
   const src = ctx.createBufferSource();
   src.buffer = clip;
   const g = ctx.createGain();

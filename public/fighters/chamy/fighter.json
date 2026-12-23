@@ -42,7 +42,11 @@
   "rising": { "name": "Salto do Menestrel", "maxName": "Voo do Menestrel", "color": "#ffbf3b" },
   "rush": { "name": "Ciranda do Bardo", "maxName": "Ciranda Sem Fim", "color": "#f5c542", "cooldown": 30, "speed": 3.6 },
   "quotes": { "win": "Afinado como sempre!" },
-  "sounds": { "select": "sounds/nome.mp3" },
+  "sounds": {
+    "select": "sounds/nome.mp3",
+    "special": ["sounds/special-1.mp3", "sounds/special-2.mp3", "sounds/special-3.mp3", "sounds/special-4.mp3", "sounds/special-5.mp3", "sounds/special-6.mp3"],
+    "super": ["sounds/super-1.mp3", "sounds/super-2.mp3", "sounds/super-3.mp3", "sounds/super-4.mp3"]
+  },
   "hudFace": {"x": 943, "y": 90, "size": 372},
   "eyes": {"x": 966, "y": 70, "w": 372, "h": 84}
 }

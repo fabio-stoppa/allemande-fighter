@@ -117,9 +117,10 @@ describe('teacher content (public/fighters)', () => {
       checkHalf(dir, SHEET_FILE, SHEET_SD_FILE));
 
     it(`${id}: the configured sounds exist`, () => {
-      const data = readJSON(json) as { sounds?: Record<string, string> };
-      for (const [key, file] of Object.entries(data.sounds ?? {})) {
-        if (file) assert.ok(existsSync(join(dir, file)), `sounds.${key} aponta para ${file}, que não existe`);
+      const data = readJSON(json) as { sounds?: Record<string, string | string[]> };
+      for (const [key, files] of Object.entries(data.sounds ?? {})) {
+        for (const file of [files].flat())
+          if (file) assert.ok(existsSync(join(dir, file)), `sounds.${key} aponta para ${file}, que não existe`);
       }
     });
   }
@@ -164,7 +165,7 @@ describe('fight sound effects (public/sfx)', () => {
     if (!existsSync(json)) return; // no recordings: the synthesized sounds play
     const kinds = ['hit-light', 'hit-medium', 'hit-heavy', 'swing-light', 'swing-heavy', 'fall'];
     kinds.push('impact', 'impact-big', 'riser', 'boom', 'logo', 'slash');
-    kinds.push('block', 'clash', 'special', 'guitar', 'whoosh', 'coin', 'victory', 'meter-full');
+    kinds.push('block', 'clash', 'special', 'guitar', 'whoosh', 'coin', 'victory', 'meter-full', 'spin');
     const list = readJSON(json) as Record<string, unknown>;
     for (const [kind, files] of Object.entries(list)) {
       assert.ok(kinds.includes(kind), `o som "${kind}" não existe (use: ${kinds.join(', ')})`);
@@ -186,6 +187,15 @@ describe('validators', () => {
     assert.match(errors.join('\n'), /stats\.hp/);
     assert.match(errors.join('\n'), /attacks\.soco/);
     assert.match(errors.join('\n'), /sounds\.grito/);
+  });
+
+  it('takes a sound as one file or a list of takes', () => {
+    assert.deepEqual(validateFighter({ name: 'X', sounds: { special: 'a.mp3', super: ['b.mp3', 'c.mp3'] } }), []);
+    for (const bad of [[], ['a.mp3', 3], 7]) {
+      const errors = validateFighter({ name: 'X', sounds: { special: bad } });
+      assert.equal(errors.length, 1);
+      assert.match(errors[0], /sounds\.special precisa ser o caminho de um arquivo, ou uma lista/);
+    }
   });
 
   it('accepts a teacher with only a name', () => {
