@@ -16,6 +16,8 @@ import {
   comboScale,
   hitSplit,
   splitDamage,
+  STUN_DECAY,
+  stunDecay,
 } from './config.ts';
 import type { Controls } from './controls.ts';
 import { Fighter, type Arena } from './fighter.ts';
@@ -131,6 +133,11 @@ export class Match implements Arena {
   events: MatchEvent[] = [];
   /** the combo each side is taking: the last move that hit them and how many moves so far */
   private combos: [{ source?: object; moves: number }, { source?: object; moves: number }] = [
+    { moves: 0 },
+    { moves: 0 },
+  ];
+  /** the string of blocked moves each side is in, counted like a combo (see STUN_DECAY) */
+  private blockStrings: [{ source?: object; moves: number }, { source?: object; moves: number }] = [
     { moves: 0 },
     { moves: 0 },
   ];
@@ -351,8 +358,14 @@ export class Match implements Arena {
       target.hp = Math.max(1, target.hp - Math.ceil(damage * CHIP));
       // blocks low if holding ↙
       target.crouching = !!target.controls.held.down;
+      const string = this.blockStrings[target.side];
+      if (target.state !== 'block') string.moves = 0;
+      if (string.moves === 0 || string.source !== info.source) {
+        string.source = info.source;
+        string.moves++;
+      }
       target.setState('block');
-      target.stun = BLOCK_STUN;
+      target.stun = Math.max(STUN_DECAY.min, BLOCK_STUN - stunDecay(string.moves - 1));
       target.vx = dir * push * 0.8;
       this.hitstop = 3;
       this.emit({ type: 'block', target, x, y });
@@ -385,7 +398,9 @@ export class Match implements Arena {
       target.juggleSource = info.source;
     } else {
       target.setState('hit');
-      target.stun = 16 + damage + (punish ? PUNISH.stun : 0);
+      // a long combo stuns less and less, so no link loops forever
+      const stun = 16 + damage + (punish ? PUNISH.stun : 0) - stunDecay(combo.moves - 1);
+      target.stun = Math.max(STUN_DECAY.min, stun);
       target.vx = dir * push;
     }
   }

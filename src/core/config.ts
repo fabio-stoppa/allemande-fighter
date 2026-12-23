@@ -521,6 +521,18 @@ export function comboScale(n: number): number {
 }
 
 /**
+ * Stun decay: in a combo (or a string of blocked moves), the moves after the first `full` stun `step`
+ * frames less each, never under `min`. Without it, a light attack leaves the attacker so far ahead that
+ * walking in and repeating it never lets the opponent act again.
+ */
+export const STUN_DECAY = { full: 2, step: 4, min: 4 } as const;
+
+/** Frames taken off the stun of the `n`th move of a combo or a block string (0 = the first). */
+export function stunDecay(n: number): number {
+  return Math.max(0, n + 1 - STUN_DECAY.full) * STUN_DECAY.step;
+}
+
+/**
  * Dash: tap → twice (or ← twice: the backdash) within `window` frames. A fixed burst of `frames`
  * frames at `speed`; can't block or attack during it. The backdash is untouchable for its first
  * `invuln` frames (to get out of pressure).

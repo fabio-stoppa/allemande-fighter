@@ -2,7 +2,7 @@
 // punish counter.
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { CANCEL, DASH, PUNISH, THROW, THROW_TECH, comboScale } from '../src/core/config.ts';
+import { CANCEL, DASH, PUNISH, STUN_DECAY, THROW, THROW_TECH, comboScale, stunDecay } from '../src/core/config.ts';
 import { MotionBuffer, type Direction } from '../src/core/motion.ts';
 import type { Match, MatchEvent } from '../src/core/match.ts';
 import type { ButtonState } from '../src/core/types.ts';
@@ -82,6 +82,45 @@ describe('cancels', () => {
     untilContact(parried.match);
     parried.a.staggered(1);
     assert.ok(!parried.a.cancelable);
+  });
+});
+
+describe('stun decay', () => {
+  it('the first two moves stun in full, then 4 frames less each', () => {
+    assert.deepEqual(
+      [0, 1, 2, 3, 4].map(n => stunDecay(n)),
+      [0, 0, 4, 8, 12],
+    );
+  });
+
+  // walking in and repeating the light punch every `every` frames, against someone who just stands:
+  // how many frames in a row they spend unable to act
+  const longestLock = (every: number) => {
+    const { match, b } = fightingMatch();
+    placeClose(match);
+    let lock = 0;
+    let longest = 0;
+    for (let f = 0; f < 60 * 8 && match.phase === 'fight'; f++) {
+      run(match, 1, { right: true, lp: f % every === 0 });
+      lock = b.state === 'hit' || b.state === 'block' ? lock + 1 : 0;
+      longest = Math.max(longest, lock);
+    }
+    return longest;
+  };
+
+  it('a light punch repeated while walking in lets the opponent act within a second and a half', () => {
+    // before the decay, it held them until the knockout
+    for (const every of [7, 8, 10, 11, 12]) assert.ok(longestLock(every) < 90, `every ${every}`);
+  });
+
+  it('a block string stuns less from the third move on, never under the minimum', () => {
+    const { match, b } = fightingMatch();
+    const stuns = [1, 2, 3, 4, 5, 6].map(() => {
+      b.controls.set({ right: true });
+      match.applyHit(b, 4, 0, b.x - 10, b.x, 40, { source: {} });
+      return b.stun;
+    });
+    assert.deepEqual(stuns, [12, 12, 8, STUN_DECAY.min, STUN_DECAY.min, STUN_DECAY.min]);
   });
 });
 
