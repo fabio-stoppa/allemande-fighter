@@ -1,5 +1,6 @@
 // Loads game.json, teachers and stages (in the browser).
 import {
+  ART_FILE,
   ART_SD_FILE,
   BUILD_WIDTH,
   DEFAULT_SHEET,
@@ -56,11 +57,11 @@ export type Picture = HTMLImageElement | HTMLCanvasElement;
 export interface LoadedFighter extends FighterData {
   id: string;
   images: Partial<Record<ImageName, Picture>>;
-  /** sheet.png, when fighter.json has "sheet" */
+  /** sheet.webp, when fighter.json has "sheet" */
   sheetImage: Picture | null;
-  /** pixels of images.art per art.png pixel (hudFace and eyes are in art.png pixels): 0.5 when it's art-sd.png */
+  /** pixels of images.art per art.webp pixel (hudFace and eyes are in art.webp pixels): 0.5 when it's art-sd.webp */
   artScale: number;
-  /** the art for the small HUD portraits: art-sd.png when there is one, always; otherwise images.art */
+  /** the art for the small HUD portraits: art-sd.webp when there is one, always; otherwise images.art */
   portrait: { img: Picture; scale: number } | null;
   /** already-decoded sounds (the paths live in `sounds`); null when the file didn't load */
   audio: Partial<Record<SoundKey, AudioBuffer | null>>;
@@ -161,7 +162,7 @@ async function loadFighter(id: string, smallArt: boolean, smallSheet: boolean): 
   check(validateFighter(raw), base + 'fighter.json');
   const def = fighterDefaults(raw);
   if (def.sheet) def.sheet = withDefaults(def.sheet, DEFAULT_SHEET);
-  // the half-size copy where the sprites are small anyway ("feet" is in sheet.png pixels: halved with it)
+  // the half-size copy where the sprites are small anyway ("feet" is in sheet.webp pixels: halved with it)
   const sdSheet = def.sheet && smallSheet ? await loadImage(base + SHEET_SD_FILE) : null;
   if (def.sheet && sdSheet) def.sheet = { ...def.sheet, feet: def.sheet.feet / 2 };
   const sheetImage = sdSheet ?? (def.sheet ? await loadImage(base + SHEET_FILE) : null);
@@ -175,10 +176,10 @@ async function loadFighter(id: string, smallArt: boolean, smallSheet: boolean): 
       if (img) images[name] = img;
     }),
   );
-  // art.png and its half-size copy: the portraits always use the small one; the big art (select
-  // screen, MAX cut-in) uses it only with `smallArt`, and art.png otherwise
+  // art.webp and its half-size copy: the portraits always use the small one; the big art (select
+  // screen, MAX cut-in) uses it only with `smallArt`, and art.webp otherwise
   const sdArt = await loadImage(base + ART_SD_FILE);
-  const fullArt = smallArt && sdArt ? null : await loadImage(base + 'art.png');
+  const fullArt = smallArt && sdArt ? null : await loadImage(base + ART_FILE);
   if (fullArt ?? sdArt) images.art = (fullArt ?? sdArt)!;
   const artScale = fullArt ? 1 : 0.5;
   const portrait = sdArt ? { img: sdArt, scale: 0.5 } : fullArt ? { img: fullArt, scale: 1 } : null;
@@ -334,8 +335,8 @@ async function loadSfx(): Promise<SampleBank> {
 
 /**
  * `sd`: use the small copies of the background videos (low resolution or a phone).
- * `smallArt`: the big art (select screen, MAX cut-in) uses art-sd.png too, where a teacher has one.
- * `smallSheet`: the sprites come from sheet-sd.png, where a teacher has one.
+ * `smallArt`: the big art (select screen, MAX cut-in) uses art-sd.webp too, where a teacher has one.
+ * `smallSheet`: the sprites come from sheet-sd.webp, where a teacher has one.
  */
 export async function loadContent(
   o: { sd?: boolean; smallArt?: boolean; smallSheet?: boolean } = {},

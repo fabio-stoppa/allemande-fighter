@@ -579,7 +579,7 @@ export class SelectScene implements Scene {
         layer: p,
       });
       if (!hasArt[p]) {
-        // no art.png: the game sprite, bigger
+        // no art.webp: the game sprite, bigger
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.beginPath();
         ctx.ellipse(x, 236, (f.width * 1.8) / FIGHTER_SCALE, 8, 0, 0, Math.PI * 2);

@@ -167,7 +167,7 @@ export interface RushData {
 }
 
 /**
- * Sprite sheet (sheet.png): a grid of equally sized frames.
+ * Sprite sheet (sheet.webp): a grid of equally sized frames.
  * Frames are numbered left to right and top to bottom, starting at 0.
  */
 export interface SheetData {
@@ -205,7 +205,7 @@ export interface FighterData {
   heightCm?: number;
   /** build: changes the collision body width (width) */
   build?: Build;
-  /** optional: uses sheet.png instead of one image per pose */
+  /** optional: uses sheet.webp instead of one image per pose */
   sheet?: SheetData;
   instrument: string;
   /**
@@ -235,13 +235,13 @@ export interface FighterData {
   quotes: { win: string };
   sounds: Partial<Record<SoundKey, string>>;
   /**
-   * optional: the face in art.png (square in art.png pixels). The portraits (select and
+   * optional: the face in art.webp (square in art.webp pixels). The portraits (select and
    * fight) are this crop of the full-body art (hair and shoulders continue outside
    * the frame uncut); without it, they use the face cropped from the idle pose.
    */
   hudFace?: { x: number; y: number; size: number };
   /**
-   * optional: the eyes in art.png (a wide rectangle, in art.png pixels), shown in a band across
+   * optional: the eyes in art.webp (a wide rectangle, in art.webp pixels), shown in a band across
    * the screen when a MAX special comes out; without it, a band of the hudFace square is used.
    */
   eyes?: { x: number; y: number; w: number; h: number };

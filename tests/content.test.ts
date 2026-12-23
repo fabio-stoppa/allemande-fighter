@@ -4,16 +4,31 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
+import { ART_FILE, ART_SD_FILE, SHEET_FILE, SHEET_SD_FILE } from '../src/core/config.ts';
 import { unknownImages, validateFighter, validateIndex, validateStage } from '../src/content/validate.ts';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');
 const readJSON = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
-/** Reads width and height from a PNG header. */
-function pngSize(path: string): { width: number; height: number } {
+/** Reads width and height from a PNG or WebP header. */
+function imageSize(path: string): { width: number; height: number } {
   const buf = readFileSync(path);
-  assert.equal(buf.toString('latin1', 1, 4), 'PNG', `${path} não é um PNG de verdade`);
-  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  if (buf.toString('latin1', 1, 4) === 'PNG') return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  assert.ok(
+    buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP',
+    `${path} não é um PNG nem um WebP de verdade`,
+  );
+  const chunk = buf.toString('latin1', 12, 16);
+  // with alpha (what the game uses): the canvas size, 24 bits each, minus one
+  if (chunk === 'VP8X') return { width: buf.readUIntLE(24, 3) + 1, height: buf.readUIntLE(27, 3) + 1 };
+  // lossless: 14 bits each, minus one, after the 0x2f signature
+  if (chunk === 'VP8L') {
+    const bits = buf.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+  }
+  // lossy without alpha: in the key frame header, 14 bits each
+  assert.equal(chunk, 'VP8 ', `${path}: não entendi esse WebP`);
+  return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
 }
 
 /** Width of an MP4's video track, from its 'tkhd' box (the first track with a picture). */
@@ -41,7 +56,7 @@ function checkSdVideo(dir: string): void {
 }
 
 /**
- * art-sd.png / sheet-sd.png, the small copies for phones and low settings: optional, but exactly half of
+ * art-sd.webp / sheet-sd.webp, the small copies for phones and low settings: optional, but exactly half of
  * the big one (the face boxes and "feet" are in the big one's pixels, and get halved).
  */
 function checkHalf(dir: string, big: string, small: string): void {
@@ -49,8 +64,8 @@ function checkHalf(dir: string, big: string, small: string): void {
   if (!existsSync(sd)) return;
   const full = join(dir, big);
   assert.ok(existsSync(full), `tem ${small}, mas falta o ${big} (o grande)`);
-  const b = pngSize(full);
-  const s = pngSize(sd);
+  const b = imageSize(full);
+  const s = imageSize(sd);
   // an odd side halves either way (645 → 322 or 323)
   const isHalf = (s: number, b: number): boolean => Math.abs(s - b / 2) <= 0.5;
   assert.ok(
@@ -76,30 +91,30 @@ describe('teacher content (public/fighters)', () => {
       assert.deepEqual(unknownImages(readdirSync(dir)), []);
     });
 
-    it(`${id}: the sprite sheet (sheet.png) matches the JSON "sheet"`, () => {
+    it(`${id}: the sprite sheet (${SHEET_FILE}) matches the JSON "sheet"`, () => {
       const data = readJSON(json) as { sheet?: { cols?: number; rows?: number } };
-      const file = join(dir, 'sheet.png');
+      const file = join(dir, SHEET_FILE);
       if (!data.sheet) {
         assert.ok(
           !existsSync(file),
-          'tem sheet.png na pasta, mas o fighter.json não tem "sheet" (o jogo vai ignorar a imagem)',
+          `tem ${SHEET_FILE} na pasta, mas o fighter.json não tem "sheet" (o jogo vai ignorar a imagem)`,
         );
         return;
       }
-      assert.ok(existsSync(file), 'o fighter.json tem "sheet", mas faltou colocar sheet.png na pasta');
-      const { width, height } = pngSize(file);
+      assert.ok(existsSync(file), `o fighter.json tem "sheet", mas faltou colocar ${SHEET_FILE} na pasta`);
+      const { width, height } = imageSize(file);
       const cols = data.sheet.cols ?? 4;
       const rows = data.sheet.rows ?? 4;
       assert.ok(
         width % cols === 0 && height % rows === 0,
-        `sheet.png tem ${width}×${height}, que não divide certinho em ${cols} colunas × ${rows} linhas`,
+        `${SHEET_FILE} tem ${width}×${height}, que não divide certinho em ${cols} colunas × ${rows} linhas`,
       );
     });
 
-    it(`${id}: the small art (art-sd.png) is half of art.png`, () => checkHalf(dir, 'art.png', 'art-sd.png'));
+    it(`${id}: the small art (${ART_SD_FILE}) is half of ${ART_FILE}`, () => checkHalf(dir, ART_FILE, ART_SD_FILE));
 
-    it(`${id}: the small sprite sheet (sheet-sd.png) is half of sheet.png`, () =>
-      checkHalf(dir, 'sheet.png', 'sheet-sd.png'));
+    it(`${id}: the small sprite sheet (${SHEET_SD_FILE}) is half of ${SHEET_FILE}`, () =>
+      checkHalf(dir, SHEET_FILE, SHEET_SD_FILE));
 
     it(`${id}: the configured sounds exist`, () => {
       const data = readJSON(json) as { sounds?: Record<string, string> };
@@ -214,7 +229,12 @@ describe('validators', () => {
   });
 
   it('catches images with the wrong name', () => {
-    assert.equal(unknownImages(['idle.png', 'sheet.png', 'Soco.png', 'punch.PNG', 'fighter.json']).length, 2);
+    assert.equal(
+      unknownImages(['idle.png', 'sheet.webp', 'art.webp', 'Soco.png', 'punch.PNG', 'fighter.json']).length,
+      2,
+    );
+    // the old PNG names of the big images aren't loaded anymore
+    assert.equal(unknownImages(['sheet.png', 'art.png', 'art-sd.png', 'sheet-sd.png']).length, 4);
   });
 
   it('catches repeated or invalid folder names in index.json', () => {

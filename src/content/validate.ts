@@ -4,8 +4,8 @@ import { HIT_LEVELS, INPUT_STYLES, MOVES, VFX_STYLES } from '../core/types.ts';
 import {
   BREATH_RANGE,
   BUILD_WIDTH,
+  ART_FILE,
   ART_SD_FILE,
-  EXTRA_IMAGES,
   CROUCH_RANGE,
   HEIGHT_CM_RANGE,
   POSES,
@@ -17,12 +17,7 @@ import {
 const SOUND_KEYS = ['attack', 'special', 'hit', 'ko', 'win', 'select'];
 const ATTACK_FIELDS = ['startup', 'active', 'recovery', 'damage', 'reach', 'y', 'h', 'push'];
 const SPECIAL_NUMBERS = ['startup', 'recovery', 'cooldown', 'damage', 'speed', 'size'];
-const IMAGE_FILES = new Set([
-  ...[...POSES, ...EXTRA_IMAGES].map(name => `${name}.png`),
-  SHEET_FILE,
-  SHEET_SD_FILE,
-  ART_SD_FILE,
-]);
+const IMAGE_FILES = new Set([...POSES.map(name => `${name}.png`), ART_FILE, SHEET_FILE, SHEET_SD_FILE, ART_SD_FILE]);
 
 type Obj = Record<string, unknown>;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -134,7 +129,7 @@ export function validateFighter(data: unknown): string[] {
     const f = data.hudFace;
     if (!isObj(f) || !isNum(f.x) || !isNum(f.y) || !isNum(f.size) || f.size <= 0) {
       errors.push(
-        '"hudFace" precisa ser { "x": número, "y": número, "size": número maior que zero } (o quadrado do rosto no art.png, em pixels)',
+        '"hudFace" precisa ser { "x": número, "y": número, "size": número maior que zero } (o quadrado do rosto no art.webp, em pixels)',
       );
     }
   }
@@ -142,7 +137,7 @@ export function validateFighter(data: unknown): string[] {
     const e = data.eyes;
     if (!isObj(e) || !isNum(e.x) || !isNum(e.y) || !isNum(e.w) || !isNum(e.h) || e.w <= 0 || e.h <= 0) {
       errors.push(
-        '"eyes" precisa ser { "x": número, "y": número, "w": número maior que zero, "h": número maior que zero } (o retângulo dos olhos no art.png, em pixels)',
+        '"eyes" precisa ser { "x": número, "y": número, "w": número maior que zero, "h": número maior que zero } (o retângulo dos olhos no art.webp, em pixels)',
       );
     }
   }

@@ -1990,7 +1990,7 @@ export class FightScene implements Scene {
     }
     ctx.globalAlpha = 1;
     // the art, big: the face in the upper part of the panel, drifting slowly toward the opponent
-    // hudFace is in art.png pixels; images.art may be the half-size copy
+    // hudFace is in art.webp pixels; images.art may be the half-size copy
     const k = def.artScale;
     const face = def.hudFace
       ? { x: def.hudFace.x * k, y: def.hudFace.y * k, size: def.hudFace.size * k }

@@ -224,19 +224,25 @@ export const POSES: readonly Pose[] = [
  * impacts) is drawn by the game, in the special's color and the teacher's "vfx" style.
  */
 export const EXTRA_IMAGES = ['art'] as const;
+/**
+ * The big images are lossy WebP (quality 95, exact alpha): a quarter of the PNG's size and the same look.
+ * Loose pose images (idle.png, punch.png...) stay PNG. The lossless originals are kept outside the repo.
+ */
 /** Fixed name of the sprite sheet in the teacher's folder. */
-export const SHEET_FILE = 'sheet.png';
+export const SHEET_FILE = 'sheet.webp';
+/** Fixed name of the teacher's full-body art (select screen, MAX cut-in, portraits). */
+export const ART_FILE = 'art.webp';
 /**
- * Optional small copy of a large art.png, at exactly half its size. The HUD portraits always use it;
- * the select screen and MAX cut-in use it on phones, at 16-BIT/480p and in BAIXA quality, art.png elsewhere.
- * hudFace and eyes stay in art.png pixels (the drawing code scales them by the image's `artScale`).
+ * Optional small copy of a large art.webp, at exactly half its size. The HUD portraits always use it;
+ * the select screen and MAX cut-in use it on phones, at 16-BIT/480p and in BAIXA quality, art.webp elsewhere.
+ * hudFace and eyes stay in art.webp pixels (the drawing code scales them by the image's `artScale`).
  */
-export const ART_SD_FILE = 'art-sd.png';
+export const ART_SD_FILE = 'art-sd.webp';
 /**
- * Optional small copy of a large sheet.png, at exactly half its size (same grid), loaded where the
- * sprites are never shown big. "feet" stays in sheet.png pixels: the loader halves it.
+ * Optional small copy of a large sheet.webp, at exactly half its size (same grid), loaded where the
+ * sprites are never shown big. "feet" stays in sheet.webp pixels: the loader halves it.
  */
-export const SHEET_SD_FILE = 'sheet-sd.png';
+export const SHEET_SD_FILE = 'sheet-sd.webp';
 
 /**
  * Values used when fighter.json has "sheet" but doesn't specify everything. The breathing cut goes
@@ -405,7 +411,7 @@ export const MAX = {
 /** Without "eyes" in fighter.json, the eye band is this slice of the hudFace square (top, height). */
 export const EYES_BAND = { top: 0.12, h: 0.3 } as const;
 
-/** Where the eyes are in art.png, for the MAX special's cut-in (null: no way to know). */
+/** Where the eyes are in art.webp, for the MAX special's cut-in (null: no way to know). */
 export function eyesRect(def: FighterData): { x: number; y: number; w: number; h: number } | null {
   if (def.eyes) return def.eyes;
   const f = def.hudFace;

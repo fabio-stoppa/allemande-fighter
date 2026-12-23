@@ -22,7 +22,7 @@ interface Region {
 
 const faces = new WeakMap<LoadedFighter, Region | null>();
 
-/** The idle pose image: the idle frame in sheet.png, or idle.png. */
+/** The idle pose image: the idle frame in sheet.webp, or idle.png. */
 function idleRegion(f: LoadedFighter): Region | null {
   if (f.sheet && f.sheetImage) {
     const img = f.sheetImage;
@@ -96,7 +96,7 @@ export interface PortraitOptions {
   light?: { ambient: string; rim?: { left: string; right: string } };
 }
 
-/** Portrait: the full-body art (art.png) cropped at hudFace; without it, the face cropped from the idle pose; without images, the placeholder figure. */
+/** Portrait: the full-body art (art.webp) cropped at hudFace; without it, the face cropped from the idle pose; without images, the placeholder figure. */
 export function drawPortrait(
   ctx: Ctx,
   f: LoadedFighter,
@@ -126,7 +126,7 @@ export function drawPortrait(
   const face = art ? null : faceRegion(f);
   if (art && f.hudFace) {
     // the face square fills the box width; the rest of the body continues around it
-    // (the caller decides what to clip). hudFace is in art.png pixels; the portrait may be art-sd.png
+    // (the caller decides what to clip). hudFace is in art.webp pixels; the portrait may be art-sd.webp
     const k = f.portrait!.scale;
     const fx = f.hudFace.x * k;
     const fy = f.hudFace.y * k;
@@ -210,7 +210,7 @@ export function drawSlant(ctx: Ctx, x: number, y: number, w: number, h: number, 
 
 /**
  * Portrait clipped to a parallelogram, with outline.
- * popOut: the frame starts `popOut` pixels below the top of the box, and the head (art.png with a
+ * popOut: the frame starts `popOut` pixels below the top of the box, and the head (art.webp with a
  * transparent background) pokes out over it; above the frame nothing clips (only the screen edge).
  * image: where to draw the portrait, if not in the box itself (larger, so the head leaves the screen
  * and the file's crop edge stays outside it).
@@ -387,7 +387,7 @@ export interface ArtOptions {
 }
 
 /**
- * art.png: the teacher's large art, with the feet at `bottom` and height `height`.
+ * art.webp: the teacher's large art, with the feet at `bottom` and height `height`.
  * The figure stays still; the motion is in the colored shadow behind it.
  * With `shake`, it wobbles like a tube-TV picture. Returns false if the teacher has no art.
  */
