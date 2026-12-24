@@ -42,8 +42,9 @@ const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in windo
 // With the tube-TV filter on, the page shows a WebGL canvas (crt.ts) that runs the game's frame
 // through the filter. The game itself always draws on a 2D canvas; with the filter off, that canvas
 // is the one on the page, so nothing is copied to WebGL. Without WebGL, it's the only canvas.
+// If copying the frame to WebGL ever fails, the filter is dropped for the rest of the visit (present).
 const screen = document.querySelector<HTMLCanvasElement>('#game')!;
-const crtFilter = Crt.create(screen);
+let crtFilter = Crt.create(screen);
 const canvas = crtFilter ? document.createElement('canvas') : screen;
 if (canvas !== screen) {
   canvas.id = 'game-2d';
@@ -198,8 +199,18 @@ function present(now: number): void {
       bending = bend;
       showCanvas();
     }
-    if (settings.crt || bending) crtFilter.render(canvas, now, live, settings.crt);
-    return; // filter off: the 2D canvas is already on the page
+    if (!settings.crt && !bending) return; // filter off: the 2D canvas is already on the page
+    try {
+      crtFilter.render(canvas, now, live, settings.crt);
+      return;
+    } catch (err) {
+      // e.g. the canvas drew something the browser counts as another site's (it can't be copied
+      // to WebGL any more): the 2D canvas goes back on the page, with the 2D scanlines and ripples
+      console.error('WebGL filter off for this visit:', err);
+      crtFilter = null;
+      bending = false;
+      resize();
+    }
   }
   drawRippleFallback(ctx, live, view.scale);
   if (!settings.crt) return;
@@ -515,7 +526,21 @@ async function start(): Promise<void> {
   const STEP = 1000 / 60;
   let last = performance.now();
   let acc = 0;
+  /** the last error a frame threw, so the same one isn't logged 60 times a second */
+  let lastError = '';
   const frame = (now: number) => {
+    // asked first: a frame that throws must not stop the game (it would freeze on that frame)
+    requestAnimationFrame(frame);
+    try {
+      tick(now);
+    } catch (err) {
+      acc = 0; // the steps the failed frame owed are dropped, not run all at once later
+      const text = String(err);
+      if (text !== lastError) console.error(err);
+      lastError = text;
+    }
+  };
+  const tick = (now: number) => {
     acc += Math.min(now - last, 250);
     last = now;
     let stepped = false;
@@ -551,7 +576,6 @@ async function start(): Promise<void> {
         cpu.screen.add(now, performance.now() - t3);
       }
     }
-    requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 }

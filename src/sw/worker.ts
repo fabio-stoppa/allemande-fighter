@@ -8,7 +8,10 @@
 // - The page and the content come from the cache even online, so the code and the content always
 //   match. A new version installs in the background and takes over at the next launch (pwa.ts).
 //   The worker keeps no long jobs of its own: they would hold back that switch.
-// - Music and videos ask for byte ranges: those are cut out of the cached file.
+// - Music and videos ask for byte ranges: those are cut out of the cached file. A part asked before the
+//   file is cached waits for the whole file to be cached first: every part of one video then comes
+//   from the worker. Chrome counts a video whose parts came from both the worker and the network as
+//   another site's, and a canvas that draws it can't be copied to WebGL any more (crt.ts).
 //
 // It must import nothing the page imports, or the build splits a shared chunk and sw.js stops
 // being one plain script (tools/vite-pwa.ts checks).
@@ -57,6 +60,19 @@ async function cacheFile(cache: Cache, rel: string): Promise<void> {
   if (res.status === 200) await cache.put(key, res);
 }
 
+/** Whole-file downloads in flight, so parts asked meanwhile wait for the same download. */
+const downloads = new Map<string, Promise<void>>();
+
+/** Caches the whole file once, however many parts are waiting for it. */
+function download(cache: Cache, rel: string, key: string): Promise<void> {
+  let job = downloads.get(key);
+  if (!job) {
+    job = cacheFile(cache, rel).finally(() => downloads.delete(key));
+    downloads.set(key, job);
+  }
+  return job;
+}
+
 /** The bytes a Range request asks for, cut out of the cached file. */
 async function partOf(full: Response, range: string): Promise<Response> {
   const blob = await full.blob();
@@ -77,8 +93,14 @@ async function respond(e: FetchEvent, rel: string, key: string): Promise<Respons
   const range = e.request.headers.get('Range');
   const hit = await cache.match(key);
   if (hit) return range ? partOf(hit, range) : hit;
-  // a 206 can't be cached: this part comes from the network (the page's whole-file request caches it)
-  if (range) return fetch(e.request);
+  if (range) {
+    // a 206 can't be cached: the whole file is, and the part is cut out of it (the network only
+    // if that fails, e.g. offline)
+    const full = await download(cache, rel, key)
+      .then(() => cache.match(key))
+      .catch(() => undefined);
+    return full ? partOf(full, range) : fetch(e.request);
+  }
   const res = await fetch(e.request.mode === 'navigate' ? new URL(rel, SCOPE) : e.request.url, { cache: 'no-cache' });
   if (res.status === 200) e.waitUntil(cache.put(key, res.clone()).catch(() => {}));
   return res;
