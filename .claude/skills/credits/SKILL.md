@@ -36,6 +36,8 @@ instead of guessing: these are real people.
 - Fabio Stoppa: direção, direção de arte, design, programação (com a ajuda de Claude Code) and trilha original.
 - Guilherme da Matta Marsi is Tio Gui (voice and face) and also plays in Lumme//Prismo ("Bleed", Ovis Aries).
 - Alexandre Chamy da Costa São José is Chamy (voice and face) and also plays in Oaklore ("Bear Dance", Carvalho Retorcido).
+- The stages play Fabio Stoppa's remixes of both songs: "Eletric Bard StoppMix" (Bear Dance) and "Replicant StoppMix"
+  (Bleed), credited under each song's musicians; the bands' originals are in the media backup.
 - Use each person's full name everywhere it appears.
 - The last section is "Licença" (code Apache 2.0, content all rights reserved); keep it last and in step
   with the "📜 License" section of `README.md` and the `LICENSE` file.
