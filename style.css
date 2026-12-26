@@ -37,7 +37,8 @@ body {
   pointer-events: none;
 }
 
-#touch button {
+/* :where() keeps the id from outranking the colors and shapes each button sets below */
+:where(#touch) button {
   pointer-events: auto;
   position: absolute;
   border: 2px solid rgba(255, 255, 255, 0.55);
@@ -57,7 +58,7 @@ body {
     filter 60ms;
 }
 
-#touch button:active {
+:where(#touch) button:active {
   transform: translateY(2px) scale(0.96);
   filter: brightness(1.6);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
