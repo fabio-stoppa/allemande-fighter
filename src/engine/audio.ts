@@ -5,7 +5,8 @@
 import type { SoundKey } from '../core/types.ts';
 import { musicLevel, onSettingsChange, sfxLevel } from './settings.ts';
 
-const MUSIC_VOLUME = 0.45;
+/** The music at full volume: level with the effects when both options are the same. */
+const MUSIC_VOLUME = 0.64;
 /** Pause tail: how long the mix keeps feeding the hall (s), the music fade, the tail length and level. */
 const TAIL_FEED = 0.14;
 const TAIL_FADE = 0.1;
