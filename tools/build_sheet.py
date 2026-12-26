@@ -202,21 +202,24 @@ if args.pick:
         text = re.sub(r'#.*', '', fh.read())
     # "scale STRIP FACTOR": the strip came with the figure smaller (or larger) than the others
     extra = {int(s): float(f) for s, f in re.findall(r'^\s*scale\s+(\d+)\s+([\d.]+)', text, re.M)}
+    # "shift STRIP PX": moves the strip's figures sideways in their cells (sheet pixels, right is positive), when
+    # something held out to one side pulled the body off center
+    shift = {int(s): int(d) for s, d in re.findall(r'^\s*shift\s+(\d+)\s+(-?\d+)', text, re.M)}
     # "ref 2-17 20": these strips start with their own idle pose, which sets their scale
     own = set()
     for spec in re.findall(r'^\s*ref\s+(.*)$', text, re.M):
         for part in spec.replace(',', ' ').split():
             a, _, b = part.partition('-')
             own.update(range(int(a), int(b or a) + 1))
-    tokens = re.sub(r'^\s*(scale|ref)\s.*$', '', text, flags=re.M).replace(',', ' ').split()
+    tokens = re.sub(r'^\s*(scale|ref|shift)\s.*$', '', text, flags=re.M).replace(',', ' ').split()
     pool, k = {}, None
     for n, path in enumerate(args.strips, 1):
         figs = figures(path, (2 if n in own else 1) if args.poses == 0 else args.poses + 1)
         if k is None:
             k = args.height / solid_height(figs[0][0])
         ks = (args.height / solid_height(figs[0][0]) if n in own else k) * extra.get(n, 1.0)
-        pool[n] = [(img.resize((max(1, round(img.width * ks)), max(1, round(img.height * ks))), Image.LANCZOS), cx * ks)
-                   for img, cx in figs]
+        pool[n] = [(img.resize((max(1, round(img.width * ks)), max(1, round(img.height * ks))), Image.LANCZOS),
+                    cx * ks - shift.get(n, 0)) for img, cx in figs]
         print(f'{path}: strip {n}, {len(figs)} figures, scale {ks:.3f}')
     old = old_frames()[0] if args.fill else None
     for i, t in enumerate(tokens):

@@ -21,7 +21,8 @@ The save settings live in `tools/webp.py`.
    - It prints the figures found per strip. Expected: 5, and 4 for the last strip. A different count means
      two figures touched or one got split: regenerate that strip, or use `--pick`.
    - `--pick tools/picks/<id>.txt`: frame-by-frame source (`3.2` = strip 3, 2nd figure counting the idle;
-     `old:N` = frame N of `--fill OLD.png`). A `scale 11 1.25` line enlarges a strip drawn too small.
+     `old:N` = frame N of `--fill OLD.png`). A `scale 11 1.25` line enlarges a strip drawn too small; `shift 68 -45`
+     moves a strip's figure sideways (sheet px), to keep a foot planted from frame to frame.
      Existing examples: `tools/picks/chamy.txt`, `tools/picks/tio-gui.txt`.
    - `--fill OLD_SHEET.png` (the master): frames not covered yet come from the old sheet (gradual replacement).
    - One image per frame (idle + that pose, file named `24._Light_punch_….png`): `tools/frames_to_picks.py`

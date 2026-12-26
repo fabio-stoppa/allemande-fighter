@@ -144,3 +144,12 @@ ref 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 
 70.2
 71.2
 72.2
+# batch 4 (the intro): the back foot planted where the idle has it
+shift 65 -51
+shift 66 8
+shift 67 19
+shift 68 -45
+shift 69 -37
+shift 70 42
+shift 71 -47
+shift 72 18
