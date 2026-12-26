@@ -72,7 +72,8 @@ export interface MatchOptions {
   screen?: number;
 }
 
-export const INTRO_FRAMES = 110;
+/** Round announcement: long enough for the fighters' intro animation to be seen before "LUTEM!". */
+export const INTRO_FRAMES = 150;
 export const KO_FRAMES = 170;
 export const WIN_POSE_FRAME = 70;
 const HITSTOP = 5;

@@ -1,6 +1,6 @@
 {
  "games": 300,
- "fingerprint": "283e908f8af1",
+ "fingerprint": "f1b58b5922eb",
  "pairings": [
   {
    "a": "chamy",
@@ -8,7 +8,7 @@
    "level": "easy",
    "games": 300,
    "draws": 0,
-   "seconds": 72,
+   "seconds": 73,
    "winnerLife": 37,
    "sides": [
     {
@@ -41,7 +41,7 @@
    "level": "normal",
    "games": 300,
    "draws": 0,
-   "seconds": 75,
+   "seconds": 76,
    "winnerLife": 41,
    "sides": [
     {
@@ -74,7 +74,7 @@
    "level": "hard",
    "games": 300,
    "draws": 0,
-   "seconds": 65,
+   "seconds": 66,
    "winnerLife": 39,
    "sides": [
     {
@@ -107,7 +107,7 @@
    "level": "easy",
    "games": 300,
    "draws": 0,
-   "seconds": 62,
+   "seconds": 63,
    "winnerLife": 40,
    "sides": [
     {
@@ -140,7 +140,7 @@
    "level": "normal",
    "games": 300,
    "draws": 0,
-   "seconds": 60,
+   "seconds": 62,
    "winnerLife": 41,
    "sides": [
     {
@@ -173,7 +173,7 @@
    "level": "hard",
    "games": 300,
    "draws": 0,
-   "seconds": 57,
+   "seconds": 58,
    "winnerLife": 44,
    "sides": [
     {
@@ -206,7 +206,7 @@
    "level": "easy",
    "games": 300,
    "draws": 0,
-   "seconds": 57,
+   "seconds": 58,
    "winnerLife": 44,
    "sides": [
     {
@@ -239,7 +239,7 @@
    "level": "normal",
    "games": 300,
    "draws": 0,
-   "seconds": 55,
+   "seconds": 56,
    "winnerLife": 44,
    "sides": [
     {
@@ -272,7 +272,7 @@
    "level": "hard",
    "games": 300,
    "draws": 0,
-   "seconds": 52,
+   "seconds": 54,
    "winnerLife": 42,
    "sides": [
     {

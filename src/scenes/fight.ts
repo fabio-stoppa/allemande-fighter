@@ -75,6 +75,8 @@ const BLOCK_COLORS = ['#38bdf8', '#e0f2fe'];
 const PARRY_COLORS = ['#ffffff', '#a5f3fc', '#e0f2fe'];
 /** Frames the parrying fighter glows (halo and a brighter body). */
 const PARRY_GLOW = 14;
+/** Frames into the round before the fighters' intro animation starts (the screen transition covers the first 15). */
+const INTRO_DELAY = 30;
 /** The spinning rush whoosh: volume, and how long it rings past the end of the spin (s). */
 const SPIN_VOL = 0.5;
 const SPIN_TAIL = 0.2;
@@ -803,8 +805,8 @@ export class FightScene implements Scene {
 
   /** Where in the animation the fighter is (the same for the sprite and the shadow). */
   private poseTiming(f: Fighter): { t: number; progress: number } {
-    // the intro plays from the start of the round's announcement
-    if (this.introPose(f) === 'intro') return { t: this.match.phaseT, progress: 1 };
+    // the intro holds its first frame until the screen transition is out of the way, then plays
+    if (this.introPose(f) === 'intro') return { t: Math.max(0, this.match.phaseT - INTRO_DELAY), progress: 1 };
     // the same timing the hit boxes are picked with, so what's drawn is what gets hit
     return f.animTime;
   }
