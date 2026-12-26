@@ -5,7 +5,7 @@ import {
   PAD_LABELS,
   padFamily,
   stickDirections,
-  followThumb,
+  knobAt,
   sectorButtons,
   TOUCH_DEAD,
   TOUCH_REACH,
@@ -88,10 +88,9 @@ describe('touch arrow pad', () => {
     assert.equal(at(150), 3);
   });
 
-  it('follows the thumb past its reach, so turning around is a short slide', () => {
-    assert.deepEqual(followThumb(100, 100, 100 + TOUCH_REACH, 100), [100, 100]);
-    const [cx, cy] = followThumb(100, 100, 300, 100);
-    assert.deepEqual([cx, cy], [300 - TOUCH_REACH, 100]);
-    assert.equal(touchSector(300 - TOUCH_REACH - TOUCH_DEAD - cx, 0), 4);
+  it('draws the knob under the thumb, up to its reach', () => {
+    assert.deepEqual(knobAt(0, 0), [0, 0]);
+    assert.deepEqual(knobAt(10, -20), [10, -20]);
+    assert.deepEqual(knobAt(-200, 0), [-TOUCH_REACH, 0]);
   });
 });

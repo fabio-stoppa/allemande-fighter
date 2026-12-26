@@ -17,7 +17,7 @@ export function stickDirections(x: number, y: number): ButtonState {
   return sectorButtons((((sector % 8) + 8) % 8) as Sector);
 }
 
-/** On-screen arrow pad (CSS px): how far the thumb moves before it counts, and before the pad follows it. */
+/** On-screen arrow pad (CSS px): how far from the center a touch counts, and how far the knob goes. */
 export const TOUCH_DEAD = 14;
 export const TOUCH_REACH = 40;
 /** Degrees above the horizontal where walking becomes a diagonal jump, and that becomes a straight jump. */
@@ -44,12 +44,10 @@ export function touchSector(dx: number, dy: number): Sector | null {
   return left ? 4 : 0;
 }
 
-/** Where the pad's center goes: dragged along so the thumb is never more than TOUCH_REACH px from it. */
-export function followThumb(cx: number, cy: number, x: number, y: number): [number, number] {
-  const len = Math.hypot(x - cx, y - cy);
-  if (len <= TOUCH_REACH) return [cx, cy];
-  const k = 1 - TOUCH_REACH / len;
-  return [cx + (x - cx) * k, cy + (y - cy) * k];
+/** Where the pad's knob is drawn: under the thumb, up to TOUCH_REACH px from the center. */
+export function knobAt(dx: number, dy: number): [number, number] {
+  const k = Math.min(1, TOUCH_REACH / (Math.hypot(dx, dy) || 1));
+  return [dx * k, dy * k];
 }
 
 /** Which kind of gamepad: changes the button names shown on screen (the buttons do the same everywhere). */

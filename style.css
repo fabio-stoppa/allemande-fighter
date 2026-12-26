@@ -64,8 +64,8 @@ body {
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
 }
 
-/* Arrow pad: the zone takes the lower left of the screen; the pad sits at its rest spot, jumps under the
-   thumb on touch and follows it (input.ts moves it and the knob, and lights the arrow). */
+/* Arrow pad: always in the same spot, so its arrows can be tapped; touches count in the whole lower left of
+   the screen, around the pad too (input.ts moves the knob and lights the arrow). */
 .stick {
   pointer-events: auto;
   position: absolute;

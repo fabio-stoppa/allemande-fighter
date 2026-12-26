@@ -1,7 +1,7 @@
 // Keyboard, gamepad and touch buttons, unified per player.
 import {
   Controls,
-  followThumb,
+  knobAt,
   padFamily,
   sectorButtons,
   stickDirections,
@@ -296,10 +296,9 @@ export class Input {
   }
 
   /**
-   * The on-screen arrow pad. A touch anywhere in its zone centers it under the thumb (so it starts
-   * neutral); sliding picks one of 8 directions (touchSector) and lights its arrow, and the pad follows a
-   * thumb that goes past its reach, so turning around is always a short slide. Letting go sends it back
-   * to its rest spot.
+   * The on-screen arrow pad. It stays put, so tapping an arrow presses it at once and twice dashes (→ →);
+   * sliding also works. A touch anywhere in its zone counts, by which side of the pad's center it's on
+   * (touchSector), so a thumb that drifts off the pad keeps its direction.
    */
   private bindStick(zone: HTMLElement): void {
     const base = zone.querySelector<HTMLElement>('.stick-base')!;
@@ -308,8 +307,6 @@ export class Input {
     const arrows = [...zone.querySelectorAll<HTMLElement>('.stick-arrow')];
     const DIRS = ['left', 'right', 'up', 'down'] as const;
     let finger: number | null = null;
-    let cx = 0;
-    let cy = 0;
     const setSector = (sector: Sector | null) => {
       const next = sector === null ? {} : sectorButtons(sector);
       for (const d of DIRS) {
@@ -319,21 +316,16 @@ export class Input {
       arrows.forEach((a, i) => a.classList.toggle('on', i === sector));
     };
     const move = (e: PointerEvent) => {
-      [cx, cy] = followThumb(cx, cy, e.clientX, e.clientY);
-      const box = zone.getBoundingClientRect();
-      const r = base.offsetWidth / 2;
-      base.style.left = `${cx - box.left - r}px`;
-      base.style.top = `${cy - box.top - r}px`;
-      base.style.bottom = 'auto';
-      const dx = e.clientX - cx;
-      const dy = e.clientY - cy;
-      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      const box = base.getBoundingClientRect();
+      const dx = e.clientX - (box.left + box.width / 2);
+      const dy = e.clientY - (box.top + box.height / 2);
+      const [kx, ky] = knobAt(dx, dy);
+      knob.style.transform = `translate(${kx}px, ${ky}px)`;
       setSector(touchSector(dx, dy));
     };
     this.releaseStick = () => {
       finger = null;
       zone.classList.remove('active');
-      base.style.left = base.style.top = base.style.bottom = '';
       knob.style.transform = '';
       setSector(null);
     };
@@ -346,8 +338,6 @@ export class Input {
       finger = e.pointerId;
       zone.setPointerCapture(e.pointerId);
       zone.classList.add('active');
-      cx = e.clientX;
-      cy = e.clientY;
       move(e);
     });
     zone.addEventListener('pointermove', e => {
