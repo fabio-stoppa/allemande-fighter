@@ -195,6 +195,10 @@ export class Input {
     addEventListener('pointercancel', e => {
       if (this.finger?.id === e.pointerId) this.finger = null;
     });
+    // iOS zooms the page on quick double taps and pinches whatever the viewport tag says, and the player has
+    // no way back: the game only uses pointer events, so the browser's own touch gestures can all go
+    for (const type of ['touchend', 'touchmove', 'gesturestart', 'gesturechange'])
+      document.addEventListener(type, e => e.cancelable && e.preventDefault(), { passive: false });
     addEventListener('gamepadconnected', e => {
       const { index } = e.gamepad;
       if (!this.pads.includes(index)) this.pads.push(index);

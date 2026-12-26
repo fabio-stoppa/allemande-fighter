@@ -134,6 +134,18 @@ export function controlsLayout(kind: ControlsKind, pad: PadFamily = 'xbox'): Con
   };
 }
 
+/** How to get full screen on an iPhone, where only an installed game has it. */
+export const INSTALL_STEPS: ControlsLayout = {
+  columns: [
+    [
+      { text: 'No iPhone, a tela cheia só funciona com o jogo instalado:' },
+      { text: '1. toque em Compartilhar no navegador' },
+      { text: '2. escolha "Adicionar à Tela de Início"' },
+      { text: '3. abra o jogo pelo novo ícone' },
+    ],
+  ],
+};
+
 /** Size of the panel's content: as wide as its widest line (the columns side by side), one line per row. */
 export function controlsPanelSize(ctx: Ctx, layout: ControlsLayout): { w: number; h: number } {
   const columns = layout.columns.map(c => Math.max(...c.map(r => rowWidth(ctx, r))));

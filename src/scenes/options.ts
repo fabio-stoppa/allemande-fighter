@@ -4,12 +4,12 @@
 import { H, W } from '../core/config.ts';
 import { meterAt, pickerAt, rowAt, segmentAt, type Point } from '../core/tap.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
-import { toggleFullscreen } from '../engine/fullscreen.ts';
+import { fullscreenNeedsInstall, toggleFullscreen } from '../engine/fullscreen.ts';
 import { drawText } from '../engine/render.ts';
 import { QUALITIES, RESOLUTIONS, settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
 import { announce, silenceAnnouncer } from '../engine/announcer.ts';
 import { blip, cancelHit, confirmHit, punch } from '../engine/sfx.ts';
-import { controlsKind, controlsLayout, controlsPanelSize, drawControlsPanel } from './help.ts';
+import { controlsKind, controlsLayout, controlsPanelSize, drawControlsPanel, INSTALL_STEPS } from './help.ts';
 import {
   drawFrameBack,
   drawFrameEdges,
@@ -24,8 +24,10 @@ import {
 import type { Game, Scene } from './scene.ts';
 
 type Row = 'crt' | 'resolution' | 'quality' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'voice' | 'controls' | 'back';
-/** the full-screen row only shows where the browser allows it (not on iPhone Safari, nor inside some iframes) */
-const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
+/** on an iPhone the full-screen row opens the steps to install the game instead */
+const needsInstall = fullscreenNeedsInstall();
+/** the full-screen row only shows where there is a way to it (not inside some iframes) */
+const canFullscreen = needsInstall || (typeof document !== 'undefined' && document.fullscreenEnabled);
 const ROWS: Row[] = [
   ...(canFullscreen ? ['fullscreen' as const] : []),
   'resolution',
@@ -82,8 +84,8 @@ export class OptionsScene implements Scene {
   private held = 0;
   /** position of the highlight band, which slides to the selected row */
   private hy = ROW_Y(0);
-  /** the controls panel is open (the CONTROLES row); any button closes it */
-  private showControls = false;
+  /** a panel open in place of the list (CONTROLES, or the iPhone's full-screen steps); any button closes it */
+  private panel: 'controls' | 'install' | null = null;
 
   constructor(game: Game, o: OptionsOptions = {}) {
     this.game = game;
@@ -93,9 +95,9 @@ export class OptionsScene implements Scene {
   update(): void {
     this.t++;
     const input = this.game.input;
-    if (this.showControls) {
+    if (this.panel) {
       if (input.tap || input.anyPressed(...KICKS, ...PUNCHES, 'start')) {
-        this.showControls = false;
+        this.panel = null;
         cancelHit();
       }
       return;
@@ -116,7 +118,7 @@ export class OptionsScene implements Scene {
 
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
-      if (row === 'controls') return this.openControls();
+      if (row === 'controls') return this.openPanel('controls');
       if (row === 'crt' || row === 'resolution' || row === 'quality' || row === 'fullscreen' || row === 'fps')
         this.change(row, 1, true);
     }
@@ -149,7 +151,8 @@ export class OptionsScene implements Scene {
     if (row === 'back') return this.leave();
     const moved = i !== this.row;
     this.row = i;
-    if (row === 'controls') return this.openControls();
+    if (row === 'controls') return this.openPanel('controls');
+    if (row === 'fullscreen' && needsInstall) return this.openPanel('install');
     if (!this.touchValue(row, tap.x) && moved) blip();
   }
 
@@ -181,15 +184,17 @@ export class OptionsScene implements Scene {
     blip();
   }
 
-  private openControls(): void {
-    this.showControls = true;
+  private openPanel(panel: 'controls' | 'install'): void {
+    this.panel = panel;
     confirmHit(0.3);
   }
 
   /** `wrap`: pressing confirm on the last resolution goes back to the first (holding ← → stops at the ends) */
   private change(row: Row, d: number, wrap = false): void {
     if (row === 'controls') {
-      if (d > 0) this.openControls();
+      if (d > 0) this.openPanel('controls');
+    } else if (row === 'fullscreen' && needsInstall) {
+      if (d > 0) this.openPanel('install');
     } else if (row === 'fullscreen') {
       // not a saved option: browsers only enter full screen right after a key press or touch, never on load
       void toggleFullscreen();
@@ -243,7 +248,7 @@ export class OptionsScene implements Scene {
   }
 
   private drawUI(ctx: CanvasRenderingContext2D): void {
-    if (this.showControls) return this.drawControls(ctx);
+    if (this.panel) return this.drawPanel(ctx, this.panel);
 
     drawMenuTitle(ctx, 'OPÇÕES', PANEL.y - 20);
 
@@ -282,6 +287,7 @@ export class OptionsScene implements Scene {
           QUALITIES.findIndex(q => q.id === settings.quality),
           selected,
         );
+      else if (row === 'fullscreen' && needsInstall) this.drawOpen(ctx, y, 'COMO', selected);
       else if (row === 'fullscreen')
         this.drawSegments(ctx, y, ['NÃO', 'SIM'], document.fullscreenElement ? 1 : 0, selected);
       else if (row === 'controls') this.drawOpen(ctx, y, 'VER', selected);
@@ -290,12 +296,15 @@ export class OptionsScene implements Scene {
   }
 
   /** The controls panel (the same one that used to be on the title screen), in place of the list. */
-  private drawControls(ctx: CanvasRenderingContext2D): void {
+  private drawPanel(ctx: CanvasRenderingContext2D, panel: 'controls' | 'install'): void {
     // the frame fits what's in it (the button names change with the kind of gamepad)
-    const layout = controlsLayout(controlsKind(this.game), this.game.input.padFamily(0) ?? 'xbox');
+    const layout =
+      panel === 'install'
+        ? INSTALL_STEPS
+        : controlsLayout(controlsKind(this.game), this.game.input.padFamily(0) ?? 'xbox');
     const { w, h } = controlsPanelSize(ctx, layout);
     const top = (H - h) / 2;
-    drawMenuTitle(ctx, 'CONTROLES', top - 22);
+    drawMenuTitle(ctx, panel === 'install' ? LABELS.fullscreen : LABELS.controls, top - 22);
     // the frame's edges are a few pixels thick: 4 more above and below keeps the rows clear of them
     const box = { x: Math.round((W - w) / 2) - 20, y: top - 4, w: w + 40, h: h + 8 };
     drawFrameBack(ctx, box);
