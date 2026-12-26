@@ -15,6 +15,8 @@ const TAIL_LEVEL = 0.9;
 
 let ac: AudioContext | null = null;
 let music: HTMLAudioElement | null = null;
+/** the game itself paused the music (the fight's pause menu): only pauseMusic(false) brings it back */
+let musicHeld = false;
 
 const musicVolume = () => MUSIC_VOLUME * musicLevel();
 
@@ -145,10 +147,27 @@ function ringOut(audio: HTMLAudioElement | null): void {
 export function unlockAudio(): void {
   initAudio();
   if (!ac) return;
-  if (ac.state === 'suspended') void ac.resume();
+  // not only 'suspended': iOS also has 'interrupted' (a call, the screen locked)
+  if (ac.state !== 'running') ac.resume().catch(() => {});
   // the music that was blocked before the first touch starts now
-  if (music?.paused) music.play().catch(() => {});
+  if (music?.paused && !musicHeld) music.play().catch(() => {});
 }
+
+/**
+ * The game went to the background (another app or tab, the screen locked) or came back. The browser freezes
+ * the game there but not its sound, so everything is silenced, and continues from the same spot on return.
+ * If the browser wants a touch before sound comes back, the next one does it (unlockAudio).
+ */
+function setAway(away: boolean): void {
+  if (away) {
+    music?.pause();
+    if (ac?.state === 'running') ac.suspend().catch(() => {});
+  } else unlockAudio();
+}
+document.addEventListener('visibilitychange', () => setAway(document.hidden));
+// some phones skip visibilitychange when the page is put away whole
+addEventListener('pagehide', () => setAway(true));
+addEventListener('pageshow', e => e.persisted && setAway(false));
 
 /** the take each list of teacher takes played last, so the next one is a different one */
 const lastTeacherTake = new WeakMap<AudioBuffer[], AudioBuffer>();
@@ -177,10 +196,12 @@ export function playSfx(sounds: Partial<Record<SoundKey, AudioBuffer[]>>, key: S
 export function playMusic(audio: HTMLAudioElement | null): void {
   if (audio && music === audio) {
     // it's already the current music: continues from where it is (e.g. title → select)
+    musicHeld = false;
     if (audio.paused) audio.play().catch(() => {});
     return;
   }
   stopMusic();
+  musicHeld = false;
   if (!audio) return;
   music = audio;
   restoreMusicGain(audio);
@@ -203,6 +224,7 @@ function restoreMusicGain(audio: HTMLAudioElement): void {
  */
 export function pauseMusic(paused: boolean, ringTail = false): void {
   pauseToken++;
+  musicHeld = paused;
   if (paused && ringTail) return ringOut(music);
   endTail();
   if (!music) return;
