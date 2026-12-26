@@ -64,7 +64,9 @@ export type Pose =
   | 'knockdown'
   | 'getup'
   | 'ko'
-  | 'win';
+  | 'win'
+  /** the pre-fight intro: plays once while the round is announced, then holds its last frame */
+  | 'intro';
 /** "super": the MAX special (without it, "special" plays). */
 export type SoundKey = 'attack' | 'special' | 'super' | 'hit' | 'ko' | 'win' | 'select';
 

@@ -3,6 +3,7 @@
 import { CpuControls, SpecialSpammer, type TrainingCpu } from '../core/ai.ts';
 import { FLOOR, H, MAX, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
+import type { Pose } from '../core/types.ts';
 import { Match, type MatchEvent } from '../core/match.ts';
 import {
   DEFAULT_SETUP,
@@ -32,7 +33,7 @@ import {
   swing,
 } from '../engine/sfx.ts';
 import { spawnRipple } from '../engine/ripple.ts';
-import { hasSpinFrames, sheetFrame } from '../core/animation.ts';
+import { hasSpinFrames, sheetFrame, shownPose } from '../core/animation.ts';
 import { drawFighterShadow, drawFighterSprite, drawProjectile, drawSpecialFx, type Rim } from '../engine/render.ts';
 import { cameraFor, drawStage, stageGlowAt, stageLightAt, stageRimAt } from '../engine/stage.ts';
 import { altColorsNow } from '../engine/palette.ts';
@@ -728,7 +729,7 @@ export class FightScene implements Scene {
 
     // shadows (shrink when the fighter jumps), starting at the soles on the floor
     for (const f of m.fighters) {
-      drawFighterShadow(ctx, this.loaded(f), f.pose, f.x, FLOOR, this.shownFacing(f), {
+      drawFighterShadow(ctx, this.loaded(f), this.introPose(f), f.x, FLOOR, this.shownFacing(f), {
         ...this.poseTiming(f),
         air: f.y,
       });
@@ -802,8 +803,16 @@ export class FightScene implements Scene {
 
   /** Where in the animation the fighter is (the same for the sprite and the shadow). */
   private poseTiming(f: Fighter): { t: number; progress: number } {
+    // the intro plays from the start of the round's announcement
+    if (this.introPose(f) === 'intro') return { t: this.match.phaseT, progress: 1 };
     // the same timing the hit boxes are picked with, so what's drawn is what gets hit
     return f.animTime;
+  }
+
+  /** The fighter's pose, or its intro while the round is announced (if the sheet draws one). */
+  private introPose(f: Fighter): Pose {
+    const frames = this.loaded(f).sheet?.frames;
+    return shownPose(f.pose, this.match.phase === 'intro', p => frames?.[p] !== undefined);
   }
 
   private drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, pixelArt: boolean): void {
@@ -813,7 +822,7 @@ export class FightScene implements Scene {
     // the uppercut leaves the trail behind the body; the rush ring wraps around it (far half behind)
     if (fx) drawSpecialFx(ctx, fx, f.x, this.floorY(f), f.facing, 'back');
     const guarding = this.parryGuard(f);
-    const pose = guarding ? (f.crouching ? 'crouchBlock' : 'block') : f.pose;
+    const pose = guarding ? (f.crouching ? 'crouchBlock' : 'block') : this.introPose(f);
     drawFighterSprite(ctx, this.loaded(f), pose, f.x + jitter, this.floorY(f), this.shownFacing(f), {
       // the parry's guard plays from its start
       ...(guarding ? { t: PARRY_GLOW - this.parryGlow[f.side], progress: 1 } : this.poseTiming(f)),

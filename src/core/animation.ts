@@ -51,6 +51,14 @@ export function poseFallbacks(pose: Pose): Pose[] {
   return list;
 }
 
+/**
+ * The pose to draw: during the pre-fight intro a standing fighter plays "intro" (once, holding its
+ * last frame) when the sheet has it; without it, the usual idle.
+ */
+export function shownPose(pose: Pose, intro: boolean, has: (p: Pose) => boolean): Pose {
+  return intro && pose === 'idle' && has('intro') ? 'intro' : pose;
+}
+
 const isAttackPose = (pose: Pose) => ['punch', 'kick', 'special', 'rising', 'rush', 'throw', ...MOVES].includes(pose);
 
 export interface SheetFrame {

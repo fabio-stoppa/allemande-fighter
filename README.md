@@ -198,6 +198,7 @@ In `fighter.json`, give the grid and which frame each pose is:
 | `spriteHeight`  | With a sprite sheet, it's the height of the **whole frame** on screen (not just the body)                                                       |
 
 - `idle` and `walk` loop nonstop. The other poses play once and hold on the last frame.
+- `intro` plays while the round is announced (before "LUTEM!"), once, holding its last frame; end it on the guard so it flows into `idle`. Without it, the fighter just stands in `idle`.
 - In `punch`, `kick` and `special`, **the last frame in the list is the one where the attack hits**; the earlier ones are the windup.
 - Each of the six attacks can have its own frames: `lp`, `mp`, `hp` (light, medium, heavy punch) and `lk`, `mk`, `hk` (kick). Whatever isn't in `frames` uses the `punch` or `kick` ones. E.g.: `"hp": [12, 13, 14]`.
 - Crouching (`clp`…`chk`) and jumping (`jlp`…`jhk`) attacks, and the poses `crouch`, `crouchBlock`, `crouchHit`, `throw`, `knockdown` and `getup` also go in `frames`. Without them, the game uses a similar pose: the crouching attack uses the standing one squashed, the air attack uses the standing one, `knockdown` uses `ko`.

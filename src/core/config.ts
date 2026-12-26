@@ -221,6 +221,7 @@ export const POSES: readonly Pose[] = [
   'getup',
   'ko',
   'win',
+  'intro',
 ];
 /**
  * Images that aren't poses: the teacher's big art. Every effect (shot, uppercut, rush ring,

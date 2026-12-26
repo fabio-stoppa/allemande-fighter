@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { forwardTip, sheetFrame } from '../src/core/animation.ts';
+import { forwardTip, sheetFrame, shownPose } from '../src/core/animation.ts';
 import { DEFAULT_SHEET, withDefaults } from '../src/core/config.ts';
 
 // 6 fps = a new frame every 10 game frames
@@ -54,6 +54,31 @@ describe('sheetFrame', () => {
     const own = withDefaults({ frames: { idle: 0, punch: [8, 9], hp: [4, 5, 6] } }, DEFAULT_SHEET);
     assert.equal(sheetFrame(own, 'hp', 0, 1).frame, 6);
     assert.equal(sheetFrame(own, 'lp', 0, 1).frame, 9);
+  });
+});
+
+describe('shownPose (the pre-fight intro)', () => {
+  const has = (p: string) => p === 'intro';
+
+  it('plays the intro while the round is announced, if the sheet draws one', () => {
+    assert.equal(shownPose('idle', true, has), 'intro');
+    assert.equal(
+      shownPose('idle', true, () => false),
+      'idle',
+    );
+  });
+
+  it('keeps the real pose outside the intro or when not standing still', () => {
+    assert.equal(shownPose('idle', false, has), 'idle');
+    assert.equal(shownPose('walk', true, has), 'walk');
+  });
+
+  it('the intro plays once and holds its last frame', () => {
+    const introSheet = withDefaults({ fps: 6, frames: { idle: 0, intro: [20, 21, 22] } }, DEFAULT_SHEET);
+    assert.deepEqual(
+      [0, 10, 20, 30, 90].map(t => sheetFrame(introSheet, 'intro', t).frame),
+      [20, 21, 22, 22, 22],
+    );
   });
 });
 
