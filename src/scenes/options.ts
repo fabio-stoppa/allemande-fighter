@@ -1,7 +1,8 @@
 // OPÇÕES screen (opened from the title screen): CRT filter, resolution, full screen, FPS counter, volumes and
 // the controls.
-// ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back.
+// ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back; by touch, tap the value itself.
 import { H, W } from '../core/config.ts';
+import { meterAt, pickerAt, rowAt, segmentAt, type Point } from '../core/tap.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { toggleFullscreen } from '../engine/fullscreen.ts';
 import { drawText } from '../engine/render.ts';
@@ -59,6 +60,8 @@ const ROW_Y = (i: number) => PANEL.y + 17 + i * PITCH + (ROWS[i] === 'back' ? 8 
 /** value column: same width and right edge for every row */
 const VALUE_W = 104;
 const VALUE_RIGHT = PANEL.x + PANEL.w - 22;
+/** the number (or MUDO) right of a volume's blocks */
+const VOLUME_NUM_W = 26;
 const LABEL_X = PANEL.x + 24;
 /** hold ← → for the volume to move on its own: waits REPEAT_DELAY frames, then one step every REPEAT_EVERY */
 const REPEAT_DELAY = 18;
@@ -91,13 +94,16 @@ export class OptionsScene implements Scene {
     this.t++;
     const input = this.game.input;
     if (this.showControls) {
-      if (input.anyPressed(...KICKS, ...PUNCHES, 'start')) {
+      if (input.tap || input.anyPressed(...KICKS, ...PUNCHES, 'start')) {
         this.showControls = false;
         cancelHit();
       }
       return;
     }
     if (input.anyPressed(...KICKS)) return this.leave();
+    if (input.tap) return this.touchRow(input.tap);
+    // a finger that landed on a volume drags it
+    if (input.drag && this.isVolume(this.rowUnder(input.drag.from))) return this.dragVolume(input.drag);
     if (input.anyPressed('up')) this.move(-1);
     if (input.anyPressed('down')) this.move(1);
 
@@ -114,6 +120,60 @@ export class OptionsScene implements Scene {
       if (row === 'crt' || row === 'resolution' || row === 'quality' || row === 'fullscreen' || row === 'fps')
         this.change(row, 1, true);
     }
+  }
+
+  private rowUnder(p: Point): number {
+    return rowAt(
+      p,
+      PANEL,
+      ROWS.map((_, i) => ROW_Y(i)),
+      PITCH,
+    );
+  }
+
+  private isVolume(i: number): boolean {
+    return ['music', 'sfx', 'voice'].includes(ROWS[i]);
+  }
+
+  private dragVolume(drag: { from: Point; at: Point }): void {
+    this.row = this.rowUnder(drag.from);
+    if (meterAt(drag.from.x, VALUE_RIGHT - VALUE_W, VALUE_W - VOLUME_NUM_W, VOLUME_STEPS) === null) return;
+    this.touchValue(ROWS[this.row], Math.max(VALUE_RIGHT - VALUE_W - 1, drag.at.x));
+  }
+
+  /** A tap: VOLTAR and CONTROLES open right away; on the others, the label picks the row and the value changes it. */
+  private touchRow(tap: Point): void {
+    const i = this.rowUnder(tap);
+    if (i < 0) return;
+    const row = ROWS[i];
+    if (row === 'back') return this.leave();
+    const moved = i !== this.row;
+    this.row = i;
+    if (row === 'controls') return this.openControls();
+    if (!this.touchValue(row, tap.x) && moved) blip();
+  }
+
+  /** Changes the row to what is drawn at `x`; false when that isn't a change. */
+  private touchValue(row: Row, x: number): boolean {
+    const x0 = VALUE_RIGHT - VALUE_W;
+    let now: number;
+    let to: number | null;
+    if (row === 'resolution') {
+      now = RESOLUTIONS.findIndex(r => r.id === settings.resolution);
+      to = pickerAt(x, x0, VALUE_W, now, RESOLUTIONS.length);
+    } else if (row === 'quality') {
+      now = QUALITIES.findIndex(q => q.id === settings.quality);
+      to = segmentAt(x, x0, VALUE_W, QUALITIES.length);
+    } else if (row === 'music' || row === 'sfx' || row === 'voice') {
+      now = settings[row];
+      to = meterAt(x, x0, VALUE_W - VOLUME_NUM_W, VOLUME_STEPS);
+    } else {
+      now = (row === 'fullscreen' ? document.fullscreenElement : row === 'crt' ? settings.crt : settings.fps) ? 1 : 0;
+      to = segmentAt(x, x0, VALUE_W, 2);
+    }
+    if (to === null || to === now) return false;
+    this.change(row, to - now);
+    return true;
   }
 
   private move(d: number): void {
@@ -241,7 +301,11 @@ export class OptionsScene implements Scene {
     drawFrameBack(ctx, box);
     drawFrameEdges(ctx, box);
     drawControlsPanel(ctx, box.x + 20, top, layout);
-    drawRichText(ctx, '{P} ou {K} volta', W / 2, H - 22, { size: 6, color: '#71717a', shadow: false });
+    drawRichText(ctx, this.game.touch ? 'toque para voltar' : '{P} ou {K} volta', W / 2, H - 22, {
+      size: 6,
+      color: '#71717a',
+      shadow: false,
+    });
   }
 
   /** ◀ value ▶ in the value column, for the resolution; the arrows dim at the ends of the list. */
@@ -285,9 +349,8 @@ export class OptionsScene implements Scene {
 
   /** Volume meter with VOLUME_STEPS blocks and the number on the right, in the value column. */
   private drawVolume(ctx: CanvasRenderingContext2D, y: number, value: number, selected: boolean): void {
-    const numW = 26;
     const gap = 1.5;
-    const total = VALUE_W - numW;
+    const total = VALUE_W - VOLUME_NUM_W;
     const bw = (total - gap * (VOLUME_STEPS - 1)) / VOLUME_STEPS;
     const x0 = VALUE_RIGHT - VALUE_W;
     const h = 8;

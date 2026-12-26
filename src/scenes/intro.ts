@@ -2,6 +2,7 @@
 // staff, treble clef drawn like a pen, circle, laurels, banner — and FIGHTER drops
 // with a jolt. Once done, the emblem rises a bit and the JOGAR / TREINO / OPÇÕES / CRÉDITOS menu appears
 // (← → picks, punch/START confirms). During assembly, any button skips to that finished title menu.
+import { inRect } from '../core/tap.ts';
 import { H, W } from '../core/config.ts';
 import { PAD_LABELS } from '../core/controls.ts';
 import { PUNCHES } from '../core/types.ts';
@@ -52,6 +53,12 @@ const REST = { x: W / 2, y: 94, scale: 0.68 };
 
 /** how far (in pixels) each staff line runs behind the one above it */
 const STAFF_STAGGER = 18;
+/** the menu's cards, side by side: their size and each one's corner */
+const CARD = { w: 92, h: 20 };
+const cardAt = (i: number) => ({
+  x: W / 2 + (i - (MENU.length - 1) / 2) * 110 - CARD.w / 2,
+  y: 222 - CARD.h / 2,
+});
 /** a repeatable 0..1 pseudo-random number for `n` (same n, same value every frame) */
 const hash = (n: number): number => {
   const v = Math.sin(n * 12.9898) * 43758.5453;
@@ -88,7 +95,12 @@ export class IntroScene implements Scene {
   update(): void {
     if (this.done) return;
     const input = this.game.input;
-    const pressed = input.anyPressed(...PUNCHES, 'start');
+    // a tap skips, too; with the menu up, it has to land on an item (and picks it)
+    const { tap } = input;
+    const touched = tap ? MENU.findIndex((_, i) => inRect(tap, { ...cardAt(i), ...CARD }, 6)) : -1;
+    const menuUp = this.t >= READY;
+    if (menuUp && touched >= 0) this.menu = touched;
+    const pressed = input.anyPressed(...PUNCHES, 'start') || (menuUp ? touched >= 0 : !!tap);
     // silent intro (sound blocked): the first press turns sound on and restarts, instead of skipping.
     // once the emblem is done, the press works normally.
     if (this.soundRetry && this.t >= READY) this.soundRetry = false;
@@ -209,7 +221,7 @@ export class IntroScene implements Scene {
       if (sub)
         drawText(ctx, sub.toUpperCase(), W / 2, 172, { size: 7, font: 'body', color: PALETTE.cream, shadow: false });
       MENU.forEach((m, i) =>
-        drawMenuCard(ctx, m.label, W / 2 + (i - (MENU.length - 1) / 2) * 110, 222, i === this.menu, t),
+        drawMenuCard(ctx, m.label, cardAt(i).x + CARD.w / 2, cardAt(i).y + CARD.h / 2, i === this.menu, t, CARD),
       );
       ctx.restore();
     } else if (t > 40 && t < SLAM[0] && !audioBlocked()) {

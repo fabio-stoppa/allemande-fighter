@@ -55,7 +55,7 @@ export class CreditsScene implements Scene {
   update(): void {
     this.t++;
     const input = this.game.input;
-    if (input.anyPressed(...PUNCHES, ...KICKS, 'start')) {
+    if (input.tap || input.anyPressed(...PUNCHES, ...KICKS, 'start')) {
       cancelHit();
       this.game.goTitle({ focus: 'credits' });
       return;

@@ -57,9 +57,10 @@ export function controlsLayout(kind: ControlsKind, pad: PadFamily = 'xbox'): Con
     return {
       columns: [
         [
-          { text: 'Analógico: toque em qualquer ponto à esquerda e arraste' },
+          { text: 'Setas: toque em qualquer ponto à esquerda e deslize o dedo' },
           { text: 'Botões na tela: 3 {P} soco e 3 {K} chute (fraco, médio, forte)' },
           { text: 'ESP: especial · START: pausa' },
+          { text: 'Menus: toque direto no que quiser' },
         ],
       ],
     };

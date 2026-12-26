@@ -3,6 +3,7 @@ import { TRAINING_CPU, type TrainingCpu } from '../../core/ai.ts';
 import { H, W } from '../../core/config.ts';
 import { moveList } from '../../core/movelist.ts';
 import { CPU_LEVELS } from '../../core/setup.ts';
+import { pickerAt, rowAt, segmentAt, type Point } from '../../core/tap.ts';
 import { KICKS, PUNCHES } from '../../core/types.ts';
 import type { LoadedFighter } from '../../content/loader.ts';
 import { drawText } from '../../engine/render.ts';
@@ -54,6 +55,10 @@ const pauseBox = (n: number, w = PAUSE_W) => {
 const pauseRowY = (b: { y: number }, i: number, n: number) => b.y + 17 + i * PAUSE_PITCH + (i === n - 1 ? 8 : 0);
 /** Move list (GOLPES): the panel and the height of each row. */
 const MOVES_PANEL = { w: 380, h: 176 };
+const movesBox = () => {
+  const { w, h } = MOVES_PANEL;
+  return { x: (W - w) / 2, y: (H - h) / 2 + 8, w, h };
+};
 const MOVES_ROW = 13;
 /** blur of the fight behind the menu, in game pixels */
 const PAUSE_BLUR = 2.5;
@@ -123,7 +128,12 @@ export class PauseMenu {
     }
     // move list: ◀ ▶ shows the other fighter's, any attack button (or Esc) goes back to the menu
     if (this.movesOf !== null) {
-      if (input.keyPressed('Escape') || input.anyPressed(...PUNCHES, ...KICKS, 'start')) {
+      // by touch: the name (or a swipe) shows the other fighter's, anywhere else goes back
+      const onName = !!input.tap && Math.abs(input.tap.y - movesBox().y - 16) < 12;
+      if (input.swipe || onName) {
+        this.movesOf = this.movesOf === 0 ? 1 : 0;
+        blip();
+      } else if (input.tap || input.keyPressed('Escape') || input.anyPressed(...PUNCHES, ...KICKS, 'start')) {
         this.movesOf = null;
         cancelHit();
       } else if (input.anyPressed('left', 'right')) {
@@ -133,6 +143,7 @@ export class PauseMenu {
       return;
     }
     if (input.keyPressed('Escape') || input.anyPressed(...KICKS)) return this.actions.resume();
+    if (input.tap) return this.touch(input.tap);
     if (input.anyPressed('up')) this.move(-1);
     if (input.anyPressed('down')) this.move(1);
     const item = this.items[this.row];
@@ -160,6 +171,39 @@ export class PauseMenu {
       }
     }
     if (input.anyPressed(...PUNCHES, 'start')) this.choose(item);
+  }
+
+  private get box() {
+    return pauseBox(this.items.length, this.training ? PAUSE_W : PAUSE_W_PLAIN);
+  }
+
+  /** A tap chooses the row; on the training rows, the value is what changes. */
+  private touch(tap: Point): void {
+    const { items, box } = this;
+    const i = rowAt(
+      tap,
+      box,
+      items.map((_, r) => pauseRowY(box, r, items.length)),
+      PAUSE_PITCH,
+    );
+    if (i < 0) return;
+    this.row = i;
+    const item = items[i];
+    if (!TRAINING_ITEMS.includes(item)) return this.choose(item);
+    const s = trainingSettings;
+    const x = box.x + box.w - 22 - PAUSE_VALUE_W;
+    if (item === 'dummy') {
+      const to = pickerAt(tap.x, x, PAUSE_VALUE_W, TRAINING_CPU.indexOf(s.cpu), TRAINING_CPU.length);
+      if (to !== null) s.cpu = TRAINING_CPU[to];
+    } else if (item === 'level') {
+      const now = CPU_LEVELS.findIndex(c => c.id === s.level);
+      const to = pickerAt(tap.x, x, PAUSE_VALUE_W, now, CPU_LEVELS.length);
+      if (to !== null) s.level = CPU_LEVELS[to].id;
+    } else {
+      const to = segmentAt(tap.x, x, PAUSE_VALUE_W, 2);
+      if (to !== null) s.boxes = to === 1;
+    }
+    blip();
   }
 
   private move(d: number): void {
@@ -208,8 +252,7 @@ export class PauseMenu {
 
   /** The pause panel, in the options screen's look: labels on the left, a highlight band that slides. */
   private drawMenu(ctx: CanvasRenderingContext2D): void {
-    const items = this.items;
-    const box = pauseBox(items.length, this.training ? PAUSE_W : PAUSE_W_PLAIN);
+    const { items, box } = this;
     const rows = items.map((_, i) => pauseRowY(box, i, items.length));
     const s = trainingSettings;
     drawMenuTitle(ctx, 'PAUSA', box.y - 20);
@@ -253,8 +296,8 @@ export class PauseMenu {
    */
   private drawMoveList(ctx: CanvasRenderingContext2D, side: 0 | 1): void {
     const def = this.defs[side];
-    const { w, h } = MOVES_PANEL;
-    const box = { x: (W - w) / 2, y: (H - h) / 2 + 8, w, h };
+    const box = movesBox();
+    const { w, h } = box;
     drawMenuTitle(ctx, 'GOLPES', box.y - 15);
     drawFrameBack(ctx, box);
     drawFrameEdges(ctx, box);
@@ -302,7 +345,10 @@ export class PauseMenu {
     if (def.inputs === 'charge') {
       drawRichText(ctx, '[←] = segure ← antes, até carregar', W / 2, box.y + h - 10, HINT);
     }
-    drawRichText(ctx, '◀ ▶ troca de lutador · {P} ou {K} volta', W / 2, H - 14, HINT);
+    const hint = this.game.touch
+      ? 'toque no nome para trocar de lutador · fora dele, volta'
+      : '◀ ▶ troca de lutador · {P} ou {K} volta';
+    drawRichText(ctx, hint, W / 2, H - 14, HINT);
   }
 }
 

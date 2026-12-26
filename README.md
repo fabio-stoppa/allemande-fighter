@@ -89,7 +89,7 @@ If you press two attacks together, the stronger one wins.
 
 The gamepad rumbles when you get hit or block, hard on a knockout, and lightly in menus (when changing option and confirming). Buttons held at the moment a menu turns into a fight (or the other way around) only count after release, so the **A** that picked the fighter doesn't come out as a kick. Game sound only turns on with a key, click or touch: the browser doesn't count a gamepad button for that.
 
-**Mobile:** on-screen buttons appear: the 3 punches on top, the 3 kicks below, and **ESP**, which fires the specials directly (doing ↓ ↘ → on touch is hard).
+**Mobile:** on-screen buttons appear: the 3 punches on top, the 3 kicks below, and **ESP**, which fires the specials directly (doing ↓ ↘ → on touch is hard). To move, touch anywhere on the left and slide: the arrow pad centers under your thumb and follows it. The buttons only show during the fight; in the menus, tap what you want (on the stages, swipe).
 
 ---
 

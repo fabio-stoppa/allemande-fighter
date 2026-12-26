@@ -31,7 +31,7 @@ export class SplashScene implements Scene {
 
   update(): void {
     if (this.done) return;
-    const pressed = this.game.input.anyPressed(...PUNCHES, 'start');
+    const pressed = !!this.game.input.tap || this.game.input.anyPressed(...PUNCHES, 'start');
     if (this.soundRetry && (pressed || audioReady())) {
       this.soundRetry = false;
       this.t = 0;

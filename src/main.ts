@@ -345,7 +345,11 @@ function drawPadNotice(): void {
 const touchRoot = document.querySelector<HTMLElement>('#touch')!;
 const input = new Input(touch);
 input.bindTouch(touchRoot);
-touchRoot.hidden = !input.touchActive;
+// the picture is 16:9, centered, as big as fits (style.css)
+input.toGame = (x, y) => {
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  return { x: (x - (innerWidth - W * k) / 2) / k, y: (y - (innerHeight - H * k) / 2) / k };
+};
 // menu blip = light rumble on the gamepad of whoever pressed
 onMenuSound(kind => input.menuRumble(kind));
 
@@ -366,7 +370,7 @@ function message(lines: string[], color = '#fff'): void {
 class App implements Game {
   readonly input = input;
   readonly content: Content;
-  /** the on-screen buttons are showing (they step aside for a keyboard or gamepad) */
+  /** playing by touch (until a key or gamepad press) */
   get touch(): boolean {
     return input.touchActive;
   }
@@ -554,7 +558,12 @@ async function start(): Promise<void> {
       stepped = true;
     }
     if (settings.fps) refreshMeter.tick(now);
-    if (touchRoot.hidden === input.touchActive) touchRoot.hidden = !input.touchActive;
+    // the on-screen buttons are only for fighting: the menus take taps
+    const buttons = input.touchActive && !app.inMenu;
+    if (touchRoot.hidden === buttons) {
+      touchRoot.hidden = !buttons;
+      if (!buttons) input.releaseTouch();
+    }
     // no game step since the last draw (a monitor faster than 60 Hz): the frame on screen is still
     // right, so don't draw it again. A resize clears the canvas, so it forces one draw.
     if (stepped || redraw) {

@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
-import { Controls, PAD_LABELS, padFamily, stickDirections } from '../src/core/controls.ts';
+import { describe, it, test } from 'vitest';
+import {
+  Controls,
+  PAD_LABELS,
+  padFamily,
+  stickDirections,
+  followThumb,
+  sectorButtons,
+  TOUCH_DEAD,
+  TOUCH_REACH,
+  touchSector,
+} from '../src/core/controls.ts';
 
 const dirs = (x: number, y: number) =>
   Object.entries(stickDirections(x, y))
@@ -51,4 +61,37 @@ test('Nintendo names follow the positions: the bottom button is printed B', () =
   assert.equal(PAD_LABELS.nintendo.a, 'B');
   assert.equal(PAD_LABELS.nintendo.b, 'A');
   assert.equal(PAD_LABELS.playstation.a, '✕');
+});
+
+describe('touch arrow pad', () => {
+  /** The sector for a thumb 30 px away, `deg` clockwise from the right (as on screen: 90 = down). */
+  const at = (deg: number) => touchSector(30 * Math.cos((deg * Math.PI) / 180), 30 * Math.sin((deg * Math.PI) / 180));
+
+  it('gives the eight directions, clockwise from the right', () => {
+    assert.deepEqual([0, 45, 90, 135, 180, 225, 270, 315].map(at), [0, 1, 2, 3, 4, 5, 6, 7]);
+    assert.deepEqual(sectorButtons(3), { right: false, down: true, left: true, up: false });
+  });
+
+  it('stays neutral until the thumb moves a little', () => {
+    assert.equal(touchSector(0, 0), null);
+    assert.equal(touchSector(TOUCH_DEAD - 1, 0), null);
+    assert.equal(touchSector(TOUCH_DEAD, 0), 0);
+  });
+
+  it('keeps walking with the thumb tilted up, on both sides', () => {
+    assert.equal(at(-30), 0);
+    assert.equal(at(-150), 4);
+    assert.equal(at(-40), 7);
+    assert.equal(at(-140), 5);
+    // downward, the diagonal comes as early as on a gamepad
+    assert.equal(at(30), 1);
+    assert.equal(at(150), 3);
+  });
+
+  it('follows the thumb past its reach, so turning around is a short slide', () => {
+    assert.deepEqual(followThumb(100, 100, 100 + TOUCH_REACH, 100), [100, 100]);
+    const [cx, cy] = followThumb(100, 100, 300, 100);
+    assert.deepEqual([cx, cy], [300 - TOUCH_REACH, 100]);
+    assert.equal(touchSector(300 - TOUCH_REACH - TOUCH_DEAD - cx, 0), 4);
+  });
 });

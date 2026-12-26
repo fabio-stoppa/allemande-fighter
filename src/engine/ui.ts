@@ -1,4 +1,5 @@
 // Arcade-style interface pieces: portraits, notice boxes, buttons and keys.
+import { inRect, type Point } from '../core/tap.ts';
 import { sheetFrame } from '../core/animation.ts';
 import { H, W } from '../core/config.ts';
 import type { LoadedFighter, Picture } from '../content/loader.ts';
@@ -981,6 +982,18 @@ export function drawKey(ctx: Ctx, label: string, x: number, y: number, font: Tex
 export function drawMenuTitle(ctx: Ctx, text: string, y: number, size = 14): void {
   drawText(ctx, text, W / 2, y, { size, color: '#facc15' });
 }
+
+/** VOLTAR in the top left corner, for touch (keys and gamepads have a button for it). */
+const TOUCH_BACK = { x: 10, y: 9, w: 62, h: 17 };
+
+export function drawTouchBack(ctx: Ctx): void {
+  const { x, y, w, h } = TOUCH_BACK;
+  drawSlant(ctx, x, y, w, h, { skew: 5, fill: 'rgba(10,10,18,0.85)', stroke: 'rgba(255,255,255,0.45)', drop: 2 });
+  drawText(ctx, '◀ VOLTAR', x + w / 2, y + h / 2 + 0.5, { size: 6, color: '#e4e4e7', shadow: false });
+}
+
+/** Did this tap land on VOLTAR (or close to it)? */
+export const touchedBack = (tap: Point | null): boolean => !!tap && inRect(tap, TOUCH_BACK, 10);
 
 export interface MenuCardOptions {
   w?: number;

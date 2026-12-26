@@ -10,6 +10,7 @@ import {
   TIME_CHOICES,
   type MatchSetup,
 } from '../../core/setup.ts';
+import { pickerAt, rowAt, segmentAt, type Point } from '../../core/tap.ts';
 import { KICKS, PUNCHES } from '../../core/types.ts';
 import { drawText } from '../../engine/render.ts';
 import { settings, updateSettings } from '../../engine/settings.ts';
@@ -21,6 +22,8 @@ import {
   drawPicker,
   drawRichText,
   drawSegments,
+  drawTouchBack,
+  touchedBack,
 } from '../../engine/ui.ts';
 import type { Game } from '../scene.ts';
 
@@ -138,7 +141,7 @@ export class SetupPanel {
 
   /**
    * ↑ ↓ pick a row, ← → change it. Punch or START fights (from any row): 'fight'; kick goes back to
-   * the stage: 'back'; otherwise null.
+   * the stage: 'back'; otherwise null. By touch, LUTAR! fights and the rest of the rows only change.
    */
   update(): 'fight' | 'back' | null {
     const { input } = this.game;
@@ -159,15 +162,42 @@ export class SetupPanel {
       this.setChoice(rows[row], next);
       blip();
     }
-    if (input.anyPressed(...PUNCHES, 'start')) {
+    const touched = input.tap ? this.touch(input.tap) : null;
+    if (touched === 'go' || input.anyPressed(...PUNCHES, 'start')) {
       confirmHit();
       return 'fight';
     }
-    if (input.anyPressed(...KICKS)) {
+    if (touchedBack(input.tap) || input.anyPressed(...KICKS)) {
       cancelHit();
       return 'back';
     }
     return null;
+  }
+
+  /** A tap on a row picks it, and on its value changes it; returns the row (null: none). */
+  private touch(tap: Point): SetupRow | null {
+    const rows = this.rows;
+    const box = setupBox(rows.length);
+    const i = rowAt(
+      tap,
+      box,
+      rows.map((_, r) => setupRowY(box, r, rows.length)),
+      SETUP_PITCH,
+    );
+    if (i < 0) return null;
+    const row = rows[i];
+    const moved = i !== this.row;
+    this.row = i;
+    if (row === 'go') return row;
+    const { labels, index } = this.rowChoices(row);
+    const x = box.x + box.w - 20 - SETUP_VALUE_W;
+    const to = SEGMENT_ROWS.includes(row)
+      ? segmentAt(tap.x, x, SETUP_VALUE_W, labels.length)
+      : pickerAt(tap.x, x, SETUP_VALUE_W, index, labels.length);
+    if (to !== null && to !== index) this.setChoice(row, to);
+    else if (!moved) return row;
+    blip();
+    return row;
   }
 
   /** Label on the left, value on the right, LUTAR! apart at the bottom. */
@@ -207,6 +237,11 @@ export class SetupPanel {
       else drawPicker(ctx, x, SETUP_VALUE_W, y, labels[index], index === 0, index === labels.length - 1, selected);
     });
     ctx.restore();
+    if (this.game.touch) {
+      drawTouchBack(ctx);
+      drawText(ctx, 'toque nos valores para mudar', W / 2, SETUP_HINT_Y, { size: 6, color: '#a1a1aa' });
+      return;
+    }
     drawRichText(ctx, '↑ ↓ escolhe · ◀ ▶ muda · {P} LUTAR · {K} volta', W / 2, SETUP_HINT_Y, {
       size: 6,
       color: '#a1a1aa',

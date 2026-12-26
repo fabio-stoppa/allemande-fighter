@@ -3,12 +3,53 @@ import type { Button, ButtonState } from './types.ts';
 /** Analog stick: below this counts as released. */
 const DEADZONE = 0.4;
 
+/** A direction as an eighth of a turn, clockwise from the right: 0 = right, 2 = down, 4 = left, 6 = up. */
+export type Sector = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export function sectorButtons(s: Sector): ButtonState {
+  return { right: s === 7 || s === 0 || s === 1, down: s >= 1 && s <= 3, left: s >= 3 && s <= 5, up: s >= 5 && s <= 7 };
+}
+
 /** The analog stick in 8 directions (45° sectors), so diagonals come out easily. */
 export function stickDirections(x: number, y: number): ButtonState {
   if (Math.hypot(x, y) < DEADZONE) return {};
-  const sector = Math.round(Math.atan2(y, x) / (Math.PI / 4)); // -4..4, 0 = right, 2 = down
-  const s = ((sector % 8) + 8) % 8;
-  return { right: s === 7 || s === 0 || s === 1, down: s >= 1 && s <= 3, left: s >= 3 && s <= 5, up: s >= 5 && s <= 7 };
+  const sector = Math.round(Math.atan2(y, x) / (Math.PI / 4)); // -4..4
+  return sectorButtons((((sector % 8) + 8) % 8) as Sector);
+}
+
+/** On-screen arrow pad (CSS px): how far the thumb moves before it counts, and before the pad follows it. */
+export const TOUCH_DEAD = 14;
+export const TOUCH_REACH = 40;
+/** Degrees above the horizontal where walking becomes a diagonal jump, and that becomes a straight jump. */
+const TOUCH_UP_DIAGONAL = 35;
+const TOUCH_UP = 67.5;
+
+/**
+ * The arrow pad's direction for a thumb `dx`, `dy` px from its center (null: neutral). Walking takes more of
+ * the upper half than on a gamepad, so a tilted thumb doesn't jump; the lower half keeps even 45° sectors,
+ * for ↓ ↘ →.
+ */
+export function touchSector(dx: number, dy: number): Sector | null {
+  if (Math.hypot(dx, dy) < TOUCH_DEAD) return null;
+  // angle from the horizontal, on whichever side: 90 = straight up or down
+  const angle = (Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI;
+  const left = dx < 0;
+  if (dy < 0) {
+    if (angle >= TOUCH_UP) return 6;
+    if (angle >= TOUCH_UP_DIAGONAL) return left ? 5 : 7;
+  } else {
+    if (angle >= 67.5) return 2;
+    if (angle >= 22.5) return left ? 3 : 1;
+  }
+  return left ? 4 : 0;
+}
+
+/** Where the pad's center goes: dragged along so the thumb is never more than TOUCH_REACH px from it. */
+export function followThumb(cx: number, cy: number, x: number, y: number): [number, number] {
+  const len = Math.hypot(x - cx, y - cy);
+  if (len <= TOUCH_REACH) return [cx, cy];
+  const k = 1 - TOUCH_REACH / len;
+  return [cx + (x - cx) * k, cy + (y - cy) * k];
 }
 
 /** Which kind of gamepad: changes the button names shown on screen (the buttons do the same everywhere). */

@@ -1,5 +1,6 @@
 // Stage select's endless strip of covers: the picked one in front, the others smaller on the sides.
 import { H, W } from '../../core/config.ts';
+import type { Point } from '../../core/tap.ts';
 import type { LoadedStage } from '../../content/loader.ts';
 import { DISPLAY } from '../../engine/fonts.ts';
 import { drawStage } from '../../engine/stage.ts';
@@ -24,6 +25,13 @@ const FLOW_SKEW = 14;
 const FLOW_BORDER = 3;
 /** how many covers show on each side (the strip is endless: after the last comes the first) */
 const FLOW_REACH = 3;
+
+/** What a tap on the strip hits: the cover in front (0), or the way to the ones on the left (-1) or right (1). */
+export function flowAt(p: Point): -1 | 0 | 1 | null {
+  if (Math.abs(p.y - FLOW_CY) > FLOW_CH / 2 + 12) return null;
+  const d = p.x - W / 2;
+  return Math.abs(d) <= FLOW_CW / 2 ? 0 : d < 0 ? -1 : 1;
+}
 
 /** Effects of the selected cover. */
 interface FlowFx {

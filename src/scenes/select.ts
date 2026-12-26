@@ -1,5 +1,6 @@
 // Fighter select, then stage select and the match rules (REGRAS). The stage cover flow, the rules
 // panel, the live stage background and the logo-styled names live in ./select/.
+import { inRect } from '../core/tap.ts';
 import { PAD_LABELS } from '../core/controls.ts';
 import { FIGHTER_SCALE, H, W } from '../core/config.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
@@ -17,11 +18,13 @@ import {
   drawSlant,
   drawSlantPortrait,
   slantPath,
+  drawTouchBack,
+  touchedBack,
 } from '../engine/ui.ts';
 import { settings } from '../engine/settings.ts';
 import type { Game, Scene } from './scene.ts';
 import { altArt } from '../engine/palette.ts';
-import { CoverFlow } from './select/cover-flow.ts';
+import { CoverFlow, flowAt } from './select/cover-flow.ts';
 import { SetupPanel } from './select/setup-panel.ts';
 import { drawLiveStage, drawNoise } from './select/stage-backdrop.ts';
 import { drawName, wrapText, type NameLook } from './select/text.ts';
@@ -129,13 +132,14 @@ export class SelectScene implements Scene {
       // alone, player 1 picks their teacher and then the CPU's; kick steps back one pick
       const c = input.players[0];
       const side = this.locked[0] ? 1 : 0;
+      const back = c.pressedAny(KICKS) || touchedBack(input.tap);
       if (this.locked[1]) {
-        if (c.pressedAny(KICKS)) this.unlock(1);
+        if (back) this.unlock(1);
       } else {
         if (c.pressed('left')) this.move(side, -1);
         if (c.pressed('right')) this.move(side, 1);
-        if (c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(side);
-        else if (c.pressedAny(KICKS)) {
+        if (this.touchCard(side) || c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(side);
+        else if (back) {
           if (side === 1) this.unlock(0);
           else return this.back();
         }
@@ -143,12 +147,14 @@ export class SelectScene implements Scene {
     } else {
       for (const i of [0, 1] as const) {
         const c = input.players[i];
+        // touch is player 1's
+        const back = c.pressedAny(KICKS) || (i === 0 && touchedBack(input.tap));
         if (!this.locked[i]) {
           if (c.pressed('left')) this.move(i, -1);
           if (c.pressed('right')) this.move(i, 1);
-          if (c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(i);
-          if (c.pressedAny(KICKS) && i === 0) return this.back();
-        } else if (c.pressedAny(KICKS)) {
+          if ((i === 0 && this.touchCard(0)) || c.pressedAny(PUNCHES) || c.pressed('start')) this.lock(i);
+          if (back && i === 0) return this.back();
+        } else if (back) {
           this.unlock(i);
         }
       }
@@ -164,6 +170,21 @@ export class SelectScene implements Scene {
     } else {
       this.readyT = 0;
     }
+  }
+
+  /** A tap on a card moves the side's cursor there; true when it was already there (the second tap confirms). */
+  private touchCard(side: 0 | 1): boolean {
+    const { tap } = this.game.input;
+    if (!tap) return false;
+    const { n, cardXY } = this.grid();
+    for (let i = 0; i < n; i++) {
+      const [x, y] = cardXY(i);
+      if (!inRect(tap, { x, y, w: CARD, h: CARD }, GAP / 2)) continue;
+      if (this.cursor[side] === i) return true;
+      this.move(side, i - this.cursor[side]);
+      return false;
+    }
+    return false;
   }
 
   /** Player 2 takes the CPU's place: the right side is free for them to pick. */
@@ -249,28 +270,30 @@ export class SelectScene implements Scene {
       return;
     }
 
-    if (input.anyPressed('left')) {
+    // by touch: a swipe or a tap beside the front cover moves the strip, a tap on it confirms
+    const touched = input.tap && !touchedBack(input.tap) ? flowAt(input.tap) : null;
+    if (input.anyPressed('left') || touched === -1 || input.swipe === -1) {
       this.stageGoal--;
       this.stageDir = -1;
       this.stageIndex = (this.stageIndex - 1 + slots) % slots;
       this.stageT = 0;
       blip();
     }
-    if (input.anyPressed('right')) {
+    if (input.anyPressed('right') || touched === 1 || input.swipe === 1) {
       this.stageGoal++;
       this.stageDir = 1;
       this.stageIndex = (this.stageIndex + 1) % slots;
       this.stageT = 0;
       blip();
     }
-    if (input.anyPressed(...KICKS)) {
+    if (touchedBack(input.tap) || input.anyPressed(...KICKS)) {
       cancelHit();
       this.game.transition(() => {
         this.phase = 'fighters';
         this.locked = [false, false];
       });
     }
-    if (input.anyPressed(...PUNCHES, 'start')) {
+    if (touched === 0 || input.anyPressed(...PUNCHES, 'start')) {
       if (this.stageIndex < n) {
         confirmHit();
         // locked as if the roulette had landed on it
@@ -485,6 +508,10 @@ export class SelectScene implements Scene {
     }
 
     this.drawGrid(ctx);
+    if (this.game.touch) {
+      drawTouchBack(ctx);
+      if (!both) drawText(ctx, 'toque de novo para confirmar', W / 2, 14, { size: 7, font: 'body', color: '#facc15' });
+    }
 
     // "PRONTO!" stamp on the chest of whoever confirmed
     for (const p of [0, 1] as const) {
@@ -585,10 +612,9 @@ export class SelectScene implements Scene {
     bar('PULO', f.stats.jump / Math.sqrt(FIGHTER_SCALE) / 9); // without the fight scale
   }
 
-  /** Portrait grid in the center, over the art. */
-  private drawGrid(ctx: CanvasRenderingContext2D): void {
-    const { fighters, game: info } = this.game.content;
-    const n = fighters.length + 1; // + the random card at the end
+  /** Where the portrait grid's slots and cards go. */
+  private grid() {
+    const n = this.count + 1; // + the random card at the end
     const rows = Math.max(1, Math.ceil(n / COLS));
     const slots = rows * COLS;
     const gw = COLS * CARD + (COLS - 1) * GAP;
@@ -601,6 +627,13 @@ export class SelectScene implements Scene {
       y0 + Math.floor(s / COLS) * (CARD + GAP),
     ];
     const cardXY = (i: number): [number, number] => slotXY(i + offset);
+    return { n, slots, gw, gh, x0, y0, offset, slotXY, cardXY };
+  }
+
+  /** Portrait grid in the center, over the art. */
+  private drawGrid(ctx: CanvasRenderingContext2D): void {
+    const { fighters, game: info } = this.game.content;
+    const { n, slots, gw, gh, x0, y0, offset, slotXY, cardXY } = this.grid();
 
     drawSlant(ctx, x0 - 12, y0 - 6, gw + 24, gh + 12, { skew: 10, fill: 'rgba(0,0,0,0.55)' });
     // empty slots
@@ -757,6 +790,7 @@ export class SelectScene implements Scene {
         shown,
         look: this.look(0),
       });
+    if (!setup && this.game.touch && this.stageRoll < 0) drawTouchBack(ctx);
   }
 
   /** How side p's name is animated: with that side's art. */

@@ -1,6 +1,16 @@
 // Keyboard, gamepad and touch buttons, unified per player.
-import { Controls, padFamily, stickDirections, type PadFamily } from '../core/controls.ts';
+import {
+  Controls,
+  followThumb,
+  padFamily,
+  sectorButtons,
+  stickDirections,
+  touchSector,
+  type PadFamily,
+  type Sector,
+} from '../core/controls.ts';
 import { ATTACKS, type Button, type ButtonState } from '../core/types.ts';
+import { gesture, type Point } from '../core/tap.ts';
 import { unlockAudio } from './audio.ts';
 
 const BUTTONS: Button[] = ['left', 'right', 'up', 'down', ...ATTACKS, 'special', 'start'];
@@ -113,12 +123,24 @@ export class Input {
   /** the keys pressed this frame (for keys that aren't buttons, like Esc) */
   private justTapped = new Set<string>();
   /**
-   * The on-screen buttons are showing (main.ts hides them when false). A key or gamepad press
-   * hides them; touching the screen anywhere brings them back, so a player is never left without controls.
+   * Playing by touch: the fight shows the on-screen buttons (main.ts), the menus take taps. A key or gamepad
+   * press ends it; touching the screen anywhere brings it back, so a player is never left without controls.
    */
   touchActive = false;
   private touch: ButtonState = {};
   private touchTapped: ButtonState = {};
+  /** menus only: the tap that ended this frame (game pixels), and a sideways swipe (1 = on to the next) */
+  tap: Point | null = null;
+  swipe: -1 | 0 | 1 = 0;
+  /** menus only: the finger on the screen now, where it started and where it is (game pixels) */
+  drag: { from: Point; at: Point } | null = null;
+  private finger: { id: number; from: Point; at: Point } | null = null;
+  private nextTap: Point | null = null;
+  private nextSwipe: -1 | 0 | 1 = 0;
+  /** from CSS px on the page to game pixels (main.ts knows where the picture is) */
+  toGame: (x: number, y: number) => Point = (x, y) => ({ x, y });
+  /** lets go of the arrow pad (bindStick) */
+  private releaseStick: () => void = () => {};
   /** index (in getGamepads) of each player's gamepad: in the order they were connected */
   private pads: number[] = [];
   private padMenu = new Map<number, boolean>();
@@ -147,11 +169,31 @@ export class Input {
     });
     addEventListener('pointerdown', e => {
       unlockAudio();
-      if (e.pointerType === 'touch' && !this.touchActive) {
+      if (e.pointerType !== 'touch') return;
+      if (!this.touchActive) {
         this.touchActive = true;
         // the touch that brought the buttons back isn't a press
         this.touch = {};
       }
+      // a finger already down when a menu opens (on the pause button) isn't a tap on it
+      const at = { x: e.clientX, y: e.clientY };
+      if (this.menu && !this.finger) this.finger = { id: e.pointerId, from: at, at };
+    });
+    addEventListener('pointermove', e => {
+      if (this.finger?.id === e.pointerId) this.finger.at = { x: e.clientX, y: e.clientY };
+    });
+    addEventListener('pointerup', e => {
+      // some browsers only take a touch as a real press once the finger lifts
+      unlockAudio();
+      if (this.finger?.id !== e.pointerId) return;
+      const { from } = this.finger;
+      this.finger = null;
+      const g = gesture(e.clientX - from.x, e.clientY - from.y);
+      if (g === 'tap') this.nextTap = this.toGame(from.x, from.y);
+      else if (g) this.nextSwipe = g === 'next' ? 1 : -1;
+    });
+    addEventListener('pointercancel', e => {
+      if (this.finger?.id === e.pointerId) this.finger = null;
     });
     addEventListener('gamepadconnected', e => {
       const { index } = e.gamepad;
@@ -224,6 +266,13 @@ export class Input {
     });
   }
 
+  /** Lets go of every on-screen button: they are being hidden, and may never see the finger lift. */
+  releaseTouch(): void {
+    this.touch = {};
+    this.touchTapped = {};
+    this.releaseStick();
+  }
+
   bindTouch(root: HTMLElement): void {
     const stick = root.querySelector<HTMLElement>('[data-stick]');
     if (stick) this.bindStick(stick);
@@ -243,42 +292,49 @@ export class Input {
   }
 
   /**
-   * The on-screen analog stick. A touch anywhere in its zone puts the base under the thumb (kept whole
-   * on screen); dragging moves the knob up to the rim and turns the offset into 8 directions, like a
-   * gamepad's stick (stickDirections). Letting go sends the base back to its rest spot.
+   * The on-screen arrow pad. A touch anywhere in its zone centers it under the thumb (so it starts
+   * neutral); sliding picks one of 8 directions (touchSector) and lights its arrow, and the pad follows a
+   * thumb that goes past its reach, so turning around is always a short slide. Letting go sends it back
+   * to its rest spot.
    */
   private bindStick(zone: HTMLElement): void {
     const base = zone.querySelector<HTMLElement>('.stick-base')!;
     const knob = zone.querySelector<HTMLElement>('.stick-knob')!;
+    // in Sector order
+    const arrows = [...zone.querySelectorAll<HTMLElement>('.stick-arrow')];
     const DIRS = ['left', 'right', 'up', 'down'] as const;
     let finger: number | null = null;
     let cx = 0;
     let cy = 0;
-    const setDirs = (next: ButtonState) => {
+    const setSector = (sector: Sector | null) => {
+      const next = sector === null ? {} : sectorButtons(sector);
       for (const d of DIRS) {
         if (next[d] && !this.touch[d]) this.touchTapped[d] = true;
         this.touch[d] = !!next[d];
       }
+      arrows.forEach((a, i) => a.classList.toggle('on', i === sector));
     };
     const move = (e: PointerEvent) => {
-      const radius = base.offsetWidth / 2;
-      let dx = e.clientX - cx;
-      let dy = e.clientY - cy;
-      const len = Math.hypot(dx, dy);
-      if (len > radius) {
-        dx *= radius / len;
-        dy *= radius / len;
-      }
+      [cx, cy] = followThumb(cx, cy, e.clientX, e.clientY);
+      const box = zone.getBoundingClientRect();
+      const r = base.offsetWidth / 2;
+      base.style.left = `${cx - box.left - r}px`;
+      base.style.top = `${cy - box.top - r}px`;
+      base.style.bottom = 'auto';
+      const dx = e.clientX - cx;
+      const dy = e.clientY - cy;
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
-      setDirs(stickDirections(dx / radius, dy / radius));
+      setSector(touchSector(dx, dy));
     };
-    const release = (e: PointerEvent) => {
-      if (e.pointerId !== finger) return;
+    this.releaseStick = () => {
       finger = null;
       zone.classList.remove('active');
       base.style.left = base.style.top = base.style.bottom = '';
       knob.style.transform = '';
-      setDirs({});
+      setSector(null);
+    };
+    const release = (e: PointerEvent) => {
+      if (e.pointerId === finger) this.releaseStick();
     };
     zone.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -286,14 +342,8 @@ export class Input {
       finger = e.pointerId;
       zone.setPointerCapture(e.pointerId);
       zone.classList.add('active');
-      // the base centers under the thumb, but stays whole inside the zone
-      const box = zone.getBoundingClientRect();
-      const r = base.offsetWidth / 2;
-      cx = Math.min(Math.max(e.clientX, box.left + r), box.right - r);
-      cy = Math.min(Math.max(e.clientY, box.top + r), box.bottom - r);
-      base.style.left = `${cx - box.left - r}px`;
-      base.style.top = `${cy - box.top - r}px`;
-      base.style.bottom = 'auto';
+      cx = e.clientX;
+      cy = e.clientY;
       move(e);
     });
     zone.addEventListener('pointermove', e => {
@@ -355,6 +405,14 @@ export class Input {
       if (i === 0) for (const b of BUTTONS) s[b] ||= !!this.touch[b] || !!this.touchTapped[b];
       player.set(s);
     });
+    // taps that started in a menu and ended in the fight are dropped
+    if (!this.menu) this.finger = this.nextTap = null;
+    this.tap = this.nextTap;
+    this.swipe = this.menu ? this.nextSwipe : 0;
+    this.nextTap = null;
+    this.nextSwipe = 0;
+    const f = this.finger;
+    this.drag = f && { from: this.toGame(f.from.x, f.from.y), at: this.toGame(f.at.x, f.at.y) };
     this.justTapped = new Set(this.tapped);
     this.tapped.clear();
     this.touchTapped = {};
@@ -372,9 +430,9 @@ export class Input {
     return this.justTapped.has(code);
   }
 
-  /** Anything pressed this frame: any key, any gamepad button, any touch button. */
+  /** Anything pressed this frame: any key, any gamepad button, any touch. */
   anyInput(): boolean {
-    return this.justTapped.size > 0 || this.padTapped.some(Boolean) || this.anyPressed(...BUTTONS);
+    return !!this.tap || this.justTapped.size > 0 || this.padTapped.some(Boolean) || this.anyPressed(...BUTTONS);
   }
 
   anyPressed(...buttons: Button[]): boolean {

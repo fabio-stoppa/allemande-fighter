@@ -20,9 +20,20 @@
 
     <!-- Touch controls (only show on phones/tablets) -->
     <div id="touch" hidden>
-      <!-- analog stick: touch anywhere in the left zone, it centers under the thumb; drag to move -->
+      <!-- arrow pad: touch anywhere in the left zone, it centers under the thumb; slide to move -->
       <div class="stick" data-stick>
-        <div class="stick-base"><div class="stick-knob"></div></div>
+        <div class="stick-base">
+          <!-- clockwise from the right, as Sector in core/controls.ts -->
+          <i class="stick-arrow" style="--turn: 0deg"></i>
+          <i class="stick-arrow" style="--turn: 45deg"></i>
+          <i class="stick-arrow" style="--turn: 90deg"></i>
+          <i class="stick-arrow" style="--turn: 135deg"></i>
+          <i class="stick-arrow" style="--turn: 180deg"></i>
+          <i class="stick-arrow" style="--turn: 225deg"></i>
+          <i class="stick-arrow" style="--turn: 270deg"></i>
+          <i class="stick-arrow" style="--turn: 315deg"></i>
+          <div class="stick-knob"></div>
+        </div>
       </div>
       <div class="actions">
         <!-- punches on top, kicks below: light, medium, heavy -->
