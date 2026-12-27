@@ -3,6 +3,7 @@
   "subtitle": "Boa música e muita porradaria",
   "pixelArt": true,
   "music": "menu/music.mp3",
+  "selectMusic": "menu/select.mp3",
   "menuVideo": "menu/background.mp4",
   "credits": [
     { "title": "Uma produção", "names": ["Escola de Música Allemande", "@allemandeescola"] },
@@ -35,7 +36,7 @@
         "\"Last Resort\" (Papa Roach)",
         "\"Que País É Este\" (Legião Urbana)",
         "",
-        "Menu: feita com Suno"
+        "Menu e seleção: Fabio Stoppa"
       ]
     },
     {

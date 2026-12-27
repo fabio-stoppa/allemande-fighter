@@ -183,13 +183,17 @@ export function playSfx(sounds: Partial<Record<SoundKey, AudioBuffer[]>>, key: S
   src.start();
 }
 
-/** Loops `track` from the start; the one already playing just goes on (e.g. title → select). */
-export function playMusic(track: MusicTrack | null): void {
+/**
+ * Loops `track` from the start, with `layer` heard; the one already playing just goes on, crossfading to
+ * that layer (e.g. title → select).
+ */
+export function playMusic(track: MusicTrack | null, layer = 0): void {
   if (!track || music !== track) {
     stopMusic();
     track?.rewind();
     music = track;
   }
+  track?.setLayer(layer);
   musicHeld = false;
   startMusic();
 }

@@ -32,6 +32,7 @@ reverb length, pre-delay, EQ, exciter, fake-stereo width, extra send for "big" l
 | Winner line                     | `public/announcer/venceu-<fighter-folder>.mp3` | key `venceu-<id>`                                     |
 | Fight SFX (hits, swings, fall)  | `public/sfx/<kind>-<n>.mp3`                    | lists per kind in `public/sfx/sfx.json`               |
 | Menu music                      | `public/menu/music.mp3`                        | `"music"` in `public/game.json`                       |
+| Fighter select music            | `public/menu/select.mp3`                       | `"selectMusic"` in `public/game.json`                 |
 | Stage music                     | `public/stages/<id>/music.mp3`                 | `"music"` in stage.json                               |
 
 A teacher sound is one file or a list of takes (`"special": ["sounds/special-1.mp3", ...]`: random pick, never
@@ -71,6 +72,9 @@ A missing line stays silent. `npm test` fails if announcer.json points at a miss
 - Music (`src/engine/music.ts`) is decoded whole and looped as an `AudioBuffer`, so the loop has no gap if the file is cut
   exactly. Encode stage loops with ffmpeg/libmp3lame straight from the WAV: its tag lets browsers trim the MP3 padding.
   Only the last song played stays decoded (about 23 MB a minute).
+- The menu theme has two versions of the same length, `menu/music.mp3` (busy: title, options, credits) and `menu/select.mp3`
+  (quieter: fighter select), run together as layers of one `MusicTrack`; `playMusic(track, layer)` crossfades. Render both
+  from the same loop region and turn both down by the same amount, or their balance changes.
 - Volumes come from `settings.ts` (`musicLevel()`/`sfxLevel()`). The options screen changes them live.
 
 ## Video audio

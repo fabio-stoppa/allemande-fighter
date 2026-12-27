@@ -143,6 +143,14 @@ describe('stage content (public/stages)', () => {
   }
 });
 
+describe('menu music (public/game.json)', () => {
+  it('the music files exist', () => {
+    const game = readJSON(join(PUBLIC, 'game.json')) as Record<string, string | undefined>;
+    for (const key of ['music', 'selectMusic'])
+      if (game[key]) assert.ok(existsSync(join(PUBLIC, game[key])), `a música ${game[key]} não existe`);
+  });
+});
+
 describe('announcer (public/announcer)', () => {
   it('the announcer.json lines exist', () => {
     const json = join(PUBLIC, 'announcer', 'announcer.json');

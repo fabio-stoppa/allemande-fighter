@@ -367,6 +367,9 @@ function message(lines: string[], color = '#fff'): void {
   present(performance.now());
 }
 
+/** the menu music's quieter version ("selectMusic" in game.json) */
+const SELECT_LAYER = 1;
+
 class App implements Game {
   readonly input = input;
   readonly content: Content;
@@ -433,7 +436,7 @@ class App implements Game {
       resetMatchRules(); // the rules (REGRAS) start from the defaults in every new game
     }
     this.go(() => {
-      playMusic(this.content.menuMusic);
+      playMusic(this.content.menuMusic, SELECT_LAYER);
       return new SelectScene(this);
     });
   }
@@ -522,7 +525,7 @@ async function start(): Promise<void> {
   keepOffline(
     [content.menuMusic, content.menuVideo, ...content.stages.flatMap(s => [s.musicAudio, s.backgroundVideo])]
       .filter(m => m !== null)
-      .map(m => m.src),
+      .flatMap(m => ('srcs' in m ? m.srcs : m.src)),
   );
   const app = new App(content);
   (window as unknown as { game: App }).game = app; // handy for debugging in the console

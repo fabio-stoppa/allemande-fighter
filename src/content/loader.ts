@@ -30,8 +30,10 @@ export interface GameInfo {
   title: string;
   subtitle: string;
   pixelArt: boolean;
-  /** music for the menu screens (title and select), relative to public/ */
+  /** music for the menu screens, relative to public/ */
   music: string;
+  /** a quieter version of it for the fighter select, played in step with it (same length); without it, `music` goes on */
+  selectMusic: string;
   /** looping video behind the title and options, relative to public/ (no sound), e.g. menu/background.mp4 */
   menuVideo: string;
   /** extra sections for the credits screen, before the teachers and stages (which come from the content) */
@@ -366,13 +368,14 @@ export async function loadContent(
     subtitle: '',
     pixelArt: true,
     music: '',
+    selectMusic: '',
     menuVideo: '',
     credits: [] as CreditSection[],
   });
   info.credits = creditSections(info.credits);
   return {
     game: info,
-    menuMusic: info.music ? new MusicTrack(info.music) : null,
+    menuMusic: info.music ? new MusicTrack(...[info.music, info.selectMusic].filter(Boolean)) : null,
     menuVideo: info.menuVideo ? await backgroundVideo(info.menuVideo, sd) : null,
     fighters,
     stages,
