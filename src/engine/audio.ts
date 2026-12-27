@@ -3,6 +3,7 @@
 // Everything (music, SFX, announcer) goes out through one mix node, so pausing the fight can
 // let the whole mix ring out in a big hall reverb (the reverb only exists while the tail rings).
 import type { SoundKey } from '../core/types.ts';
+import type { MusicTrack } from './music.ts';
 import { musicLevel, onSettingsChange, sfxLevel } from './settings.ts';
 
 /** The music at full volume: level with the effects when both options are the same. */
@@ -14,7 +15,7 @@ const TAIL_TIME = 4.5;
 const TAIL_LEVEL = 0.9;
 
 let ac: AudioContext | null = null;
-let music: HTMLAudioElement | null = null;
+let music: MusicTrack | null = null;
 /** the game itself paused the music (the fight's pause menu): only pauseMusic(false) brings it back */
 let musicHeld = false;
 
@@ -61,18 +62,11 @@ export function mixOutput(ctx: AudioContext): AudioNode {
   return mix;
 }
 
-/** Each music element goes through Web Audio once (createMediaElementSource can't be undone). */
-const musicGains = new WeakMap<HTMLAudioElement, GainNode>();
-function musicGain(audio: HTMLAudioElement): GainNode | null {
-  const ctx = audioContext();
-  if (!ctx) return null;
-  let g = musicGains.get(audio);
-  if (!g) {
-    g = ctx.createGain();
-    ctx.createMediaElementSource(audio).connect(g).connect(mixOutput(ctx));
-    musicGains.set(audio, g);
-  }
-  return g;
+/** Plays the current music from where it stopped (silent without Web Audio, like everything else). */
+function startMusic(): void {
+  if (!music || !ac) return;
+  music.setVolume(musicVolume());
+  void music.play(ac, mixOutput(ac));
 }
 
 let hallBuf: AudioBuffer | null = null;
@@ -94,7 +88,7 @@ function hall(ctx: AudioContext): AudioBuffer {
 }
 
 let tail: { wet: GainNode; nodes: AudioNode[]; timer: number } | null = null;
-/** Changes on every pause/resume, so a late "pause the element" from ringOut knows it's stale. */
+/** Changes on every pause/resume, so a late "pause the music" from ringOut knows it's stale. */
 let pauseToken = 0;
 
 function endTail(fade = 0.1): void {
@@ -115,10 +109,9 @@ function endTail(fade = 0.1): void {
 }
 
 /** The mix feeds the hall for a moment, the music fades and pauses, and the reverb rings out. */
-function ringOut(audio: HTMLAudioElement | null): void {
+function ringOut(track: MusicTrack | null): void {
   const ctx = audioContext();
-  const g = audio && musicGain(audio);
-  if (!ctx) return audio?.pause();
+  if (!ctx) return track?.pause();
   endTail(0.02);
   const now = ctx.currentTime;
   const send = ctx.createGain();
@@ -131,14 +124,11 @@ function ringOut(audio: HTMLAudioElement | null): void {
   mixOutput(ctx).connect(send).connect(conv).connect(wet).connect(ctx.destination);
   const timer = window.setTimeout(() => endTail(0.3), (TAIL_FEED + TAIL_TIME) * 1000);
   tail = { wet, nodes: [send, conv, wet], timer };
-  if (!audio || !g) return audio?.pause();
-  g.gain.cancelScheduledValues(now);
-  g.gain.setValueAtTime(g.gain.value, now);
-  g.gain.linearRampToValueAtTime(0, now + TAIL_FADE);
+  track?.fadeOut(TAIL_FADE);
   const token = pauseToken;
   setTimeout(
     () => {
-      if (token === pauseToken) audio.pause();
+      if (token === pauseToken) track?.pause();
     },
     (TAIL_FADE + 0.02) * 1000,
   );
@@ -149,8 +139,8 @@ export function unlockAudio(): void {
   if (!ac) return;
   // not only 'suspended': iOS also has 'interrupted' (a call, the screen locked)
   if (ac.state !== 'running') ac.resume().catch(() => {});
-  // the music that was blocked before the first touch starts now
-  if (music?.paused && !musicHeld) music.play().catch(() => {});
+  // the music asked for before there was a context starts now (a blocked one starts with the context)
+  if (!musicHeld) startMusic();
 }
 
 /**
@@ -160,7 +150,7 @@ export function unlockAudio(): void {
  */
 function setAway(away: boolean): void {
   if (away) {
-    music?.pause();
+    // the context's clock stops, and the music with it
     if (ac?.state === 'running') ac.suspend().catch(() => {});
   } else unlockAudio();
 }
@@ -193,29 +183,15 @@ export function playSfx(sounds: Partial<Record<SoundKey, AudioBuffer[]>>, key: S
   src.start();
 }
 
-export function playMusic(audio: HTMLAudioElement | null): void {
-  if (audio && music === audio) {
-    // it's already the current music: continues from where it is (e.g. title → select)
-    musicHeld = false;
-    if (audio.paused) audio.play().catch(() => {});
-    return;
+/** Loops `track` from the start; the one already playing just goes on (e.g. title → select). */
+export function playMusic(track: MusicTrack | null): void {
+  if (!track || music !== track) {
+    stopMusic();
+    track?.rewind();
+    music = track;
   }
-  stopMusic();
   musicHeld = false;
-  if (!audio) return;
-  music = audio;
-  restoreMusicGain(audio);
-  music.loop = true;
-  music.volume = musicVolume();
-  music.currentTime = 0;
-  music.play().catch(() => {});
-}
-
-function restoreMusicGain(audio: HTMLAudioElement): void {
-  const g = musicGains.get(audio);
-  if (!g) return;
-  g.gain.cancelScheduledValues(g.context.currentTime);
-  g.gain.value = 1;
+  startMusic();
 }
 
 /**
@@ -227,10 +203,10 @@ export function pauseMusic(paused: boolean, ringTail = false): void {
   musicHeld = paused;
   if (paused && ringTail) return ringOut(music);
   endTail();
-  if (!music) return;
-  if (paused) return music.pause();
-  restoreMusicGain(music);
-  music.play().catch(() => {});
+  if (paused) return music?.pause();
+  // a quick pause and resume: it may still be fading out
+  music?.pause();
+  startMusic();
 }
 
 export function stopMusic(): void {
@@ -242,5 +218,5 @@ export function stopMusic(): void {
 
 // volume changed on the options screen: the music that's playing changes right away
 onSettingsChange(() => {
-  if (music) music.volume = musicVolume();
+  music?.setVolume(musicVolume());
 });

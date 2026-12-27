@@ -20,6 +20,7 @@ import type { FighterData, Pose, SheetData, SoundKey, StageData } from '../core/
 import { forwardTip } from '../core/animation.ts';
 import { validateFighter, validateStage } from './validate.ts';
 import { loadClip, type AnnouncerClips } from '../engine/announcer.ts';
+import { MusicTrack } from '../engine/music.ts';
 import { loadSheet, prepareSheet } from '../engine/sheets.ts';
 import type { SampleBank, SampleKind } from '../engine/sfx.ts';
 
@@ -84,12 +85,12 @@ export interface LoadedStage extends StageData {
   background: HTMLImageElement | null;
   /** background.mp4: animated background (looping, no sound); the image is the fallback until the video loads */
   backgroundVideo: HTMLVideoElement | null;
-  musicAudio: HTMLAudioElement | null;
+  musicAudio: MusicTrack | null;
 }
 
 export interface Content {
   game: GameInfo;
-  menuMusic: HTMLAudioElement | null;
+  menuMusic: MusicTrack | null;
   menuVideo: HTMLVideoElement | null;
   fighters: LoadedFighter[];
   stages: LoadedStage[];
@@ -116,12 +117,6 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
     img.onerror = () => resolve(null);
     img.src = src;
   });
-}
-
-function loadAudio(src: string): HTMLAudioElement {
-  const audio = new Audio(src);
-  audio.preload = 'auto';
-  return audio;
 }
 
 function loadVideo(src: string): HTMLVideoElement {
@@ -291,7 +286,7 @@ async function loadStage(id: string, sd: boolean): Promise<LoadedStage> {
     id,
     background: (await loadImage(base + 'background.png')) ?? (await loadImage(base + 'background.jpg')),
     backgroundVideo: await backgroundVideo(base + 'background.mp4', sd),
-    musicAudio: def.music ? loadAudio(base + def.music) : null,
+    musicAudio: def.music ? new MusicTrack(base + def.music) : null,
   };
 }
 
@@ -377,7 +372,7 @@ export async function loadContent(
   info.credits = creditSections(info.credits);
   return {
     game: info,
-    menuMusic: info.music ? loadAudio(info.music) : null,
+    menuMusic: info.music ? new MusicTrack(info.music) : null,
     menuVideo: info.menuVideo ? await backgroundVideo(info.menuVideo, sd) : null,
     fighters,
     stages,

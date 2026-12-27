@@ -65,9 +65,12 @@ A missing line stays silent. `npm test` fails if announcer.json points at a miss
   Gains: the `vol` passed at each call site, plus the `*_GAIN` constants in `sfx.ts`.
 - `src/engine/sfx.ts`: the menu `blip`, `confirmHit` and `cancelHit` (every back action) stay synthesized on purpose. Teacher files
   (`SoundKey`) win over all of these. `blip`/`confirmHit` also fire the gamepad menu rumble via `onMenuSound`.
-- Everything (music too, via `createMediaElementSource`) connects to `mixOutput()` in `audio.ts`, not
+- Everything (music too) connects to `mixOutput()` in `audio.ts`, not
   `ac.destination`. Pausing the fight calls `pauseMusic(true, true)`: the mix rings out in a hall reverb
   (`TAIL_*` constants). The convolver exists only while the tail rings. Teacher sounds are decoded `AudioBuffer`s through the same mix.
+- Music (`src/engine/music.ts`) is decoded whole and looped as an `AudioBuffer`, so the loop has no gap if the file is cut
+  exactly. Encode stage loops with ffmpeg/libmp3lame straight from the WAV: its tag lets browsers trim the MP3 padding.
+  Only the last song played stays decoded (about 23 MB a minute).
 - Volumes come from `settings.ts` (`musicLevel()`/`sfxLevel()`). The options screen changes them live.
 
 ## Video audio

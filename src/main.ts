@@ -522,7 +522,7 @@ async function start(): Promise<void> {
   keepOffline(
     [content.menuMusic, content.menuVideo, ...content.stages.flatMap(s => [s.musicAudio, s.backgroundVideo])]
       .filter(m => m !== null)
-      .map(m => m.currentSrc || m.src),
+      .map(m => m.src),
   );
   const app = new App(content);
   (window as unknown as { game: App }).game = app; // handy for debugging in the console
