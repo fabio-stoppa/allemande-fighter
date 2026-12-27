@@ -1,11 +1,12 @@
-// OPÇÕES screen (opened from the title screen): CRT filter, resolution, full screen, FPS counter, volumes and
-// the controls.
+// OPÇÕES screen (opened from the title screen): CRT filter, resolution, full screen, FPS counter, volumes,
+// the controls and, when a new version is ready, the restart that installs it.
 // ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back; by touch, tap the value itself.
 import { H, W } from '../core/config.ts';
 import { meterAt, pickerAt, rowAt, segmentAt, type Point } from '../core/tap.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { fullscreenNeedsInstall, toggleFullscreen } from '../engine/fullscreen.ts';
 import { drawText } from '../engine/render.ts';
+import { checkForUpdate, restartToUpdate, updateReady } from '../engine/pwa.ts';
 import { QUALITIES, RESOLUTIONS, settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
 import { announce, silenceAnnouncer } from '../engine/announcer.ts';
 import { blip, cancelHit, confirmHit, punch } from '../engine/sfx.ts';
@@ -23,12 +24,14 @@ import {
 } from '../engine/ui.ts';
 import type { Game, Scene } from './scene.ts';
 
-type Row = 'crt' | 'resolution' | 'quality' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'voice' | 'controls' | 'back';
+type Row =
+  'crt' | 'resolution' | 'quality' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'voice' | 'controls' | 'update' | 'back';
 /** on an iPhone the full-screen row opens the steps to install the game instead */
 const needsInstall = fullscreenNeedsInstall();
 /** the full-screen row only shows where there is a way to it (not inside some iframes) */
 const canFullscreen = needsInstall || (typeof document !== 'undefined' && document.fullscreenEnabled);
-const ROWS: Row[] = [
+/** the rows always there; 'update' joins them, before VOLTAR, when a new version is ready */
+const BASE_ROWS: Row[] = [
   ...(canFullscreen ? ['fullscreen' as const] : []),
   'resolution',
   'quality',
@@ -50,21 +53,21 @@ const LABELS: Record<Row, string> = {
   sfx: 'EFEITOS',
   voice: 'LOCUTOR',
   controls: 'CONTROLES',
+  update: 'ATUALIZAR JOGO',
   back: 'VOLTAR',
 };
 
 /** rows get a little tighter once there are more than 7, so the panel still clears the help line */
-const PITCH = ROWS.length > 9 ? 18 : ROWS.length > 8 ? 19 : ROWS.length > 7 ? 20 : 22;
+const pitchOf = (n: number) => (n > 10 ? 17 : n > 9 ? 18 : n > 8 ? 19 : n > 7 ? 20 : 22);
+const PANEL_X = { x: W / 2 - 150, w: 300 };
 /** grows with the rows; each extra row also lifts the panel a little so it stays clear of the help line */
-const PANEL = { x: W / 2 - 150, y: Math.max(42, 72 - (ROWS.length - 6) * 10), w: 300, h: 18 + ROWS.length * PITCH };
-/** VOLTAR is separated from the options by a trim line */
-const ROW_Y = (i: number) => PANEL.y + 17 + i * PITCH + (ROWS[i] === 'back' ? 8 : 0);
+const panelOf = (n: number) => ({ ...PANEL_X, y: Math.max(42, 72 - (n - 6) * 10), h: 18 + n * pitchOf(n) });
 /** value column: same width and right edge for every row */
 const VALUE_W = 104;
-const VALUE_RIGHT = PANEL.x + PANEL.w - 22;
+const VALUE_RIGHT = PANEL_X.x + PANEL_X.w - 22;
 /** the number (or MUDO) right of a volume's blocks */
 const VOLUME_NUM_W = 26;
-const LABEL_X = PANEL.x + 24;
+const LABEL_X = PANEL_X.x + 24;
 /** hold ← → for the volume to move on its own: waits REPEAT_DELAY frames, then one step every REPEAT_EVERY */
 const REPEAT_DELAY = 18;
 const REPEAT_EVERY = 5;
@@ -80,20 +83,38 @@ export class OptionsScene implements Scene {
   private readonly game: Game;
   private readonly o: OptionsOptions;
   private t = 0;
+  private rows = BASE_ROWS;
   private row = 0;
   private held = 0;
   /** position of the highlight band, which slides to the selected row */
-  private hy = ROW_Y(0);
+  private hy = this.rowY(0);
   /** a panel open in place of the list (CONTROLES, or the iPhone's full-screen steps); any button closes it */
   private panel: 'controls' | 'install' | null = null;
 
   constructor(game: Game, o: OptionsOptions = {}) {
     this.game = game;
     this.o = o;
+    checkForUpdate();
+    this.offerUpdate();
+  }
+
+  /** Adds ATUALIZAR JOGO once a new version is ready; not in the fight's pause, where it would end the fight. */
+  private offerUpdate(): void {
+    if (this.o.overlay || this.rows.includes('update') || !updateReady()) return;
+    // the selected row stays selected
+    if (this.rows[this.row] === 'back') this.row++;
+    this.rows = [...this.rows.slice(0, -1), 'update', 'back'];
+  }
+
+  /** VOLTAR is separated from the options by a trim line. */
+  private rowY(i: number): number {
+    const n = this.rows.length;
+    return panelOf(n).y + 17 + i * pitchOf(n) + (this.rows[i] === 'back' ? 8 : 0);
   }
 
   update(): void {
     this.t++;
+    this.offerUpdate();
     const input = this.game.input;
     if (this.panel) {
       if (input.tap || input.anyPressed(...KICKS, ...PUNCHES, 'start')) {
@@ -109,7 +130,7 @@ export class OptionsScene implements Scene {
     if (input.anyPressed('up')) this.move(-1);
     if (input.anyPressed('down')) this.move(1);
 
-    const row = ROWS[this.row];
+    const row = this.rows[this.row];
     const holding = (b: 'left' | 'right') => this.game.input.players.some(p => p.held[b]);
     const dir = holding('left') ? -1 : holding('right') ? 1 : 0;
     this.held = dir ? this.held + 1 : 0;
@@ -119,6 +140,7 @@ export class OptionsScene implements Scene {
     if (input.anyPressed(...PUNCHES, 'start')) {
       if (row === 'back') return this.leave();
       if (row === 'controls') return this.openPanel('controls');
+      if (row === 'update') return restartToUpdate();
       if (row === 'crt' || row === 'resolution' || row === 'quality' || row === 'fullscreen' || row === 'fps')
         this.change(row, 1, true);
     }
@@ -127,31 +149,37 @@ export class OptionsScene implements Scene {
   private rowUnder(p: Point): number {
     return rowAt(
       p,
-      PANEL,
-      ROWS.map((_, i) => ROW_Y(i)),
-      PITCH,
+      panelOf(this.rows.length),
+      this.rows.map((_, i) => this.rowY(i)),
+      pitchOf(this.rows.length),
     );
   }
 
   private isVolume(i: number): boolean {
-    return ['music', 'sfx', 'voice'].includes(ROWS[i]);
+    return ['music', 'sfx', 'voice'].includes(this.rows[i]);
   }
 
   private dragVolume(drag: { from: Point; at: Point }): void {
     this.row = this.rowUnder(drag.from);
     if (meterAt(drag.from.x, VALUE_RIGHT - VALUE_W, VALUE_W - VOLUME_NUM_W, VOLUME_STEPS) === null) return;
-    this.touchValue(ROWS[this.row], Math.max(VALUE_RIGHT - VALUE_W - 1, drag.at.x));
+    this.touchValue(this.rows[this.row], Math.max(VALUE_RIGHT - VALUE_W - 1, drag.at.x));
   }
 
   /** A tap: VOLTAR and CONTROLES open right away; on the others, the label picks the row and the value changes it. */
   private touchRow(tap: Point): void {
     const i = this.rowUnder(tap);
     if (i < 0) return;
-    const row = ROWS[i];
+    const row = this.rows[i];
     if (row === 'back') return this.leave();
     const moved = i !== this.row;
     this.row = i;
     if (row === 'controls') return this.openPanel('controls');
+    if (row === 'update') {
+      // only the button itself: it restarts the game
+      if (tap.x >= VALUE_RIGHT - VALUE_W) restartToUpdate();
+      else if (moved) blip();
+      return;
+    }
     if (row === 'fullscreen' && needsInstall) return this.openPanel('install');
     if (!this.touchValue(row, tap.x) && moved) blip();
   }
@@ -180,7 +208,7 @@ export class OptionsScene implements Scene {
   }
 
   private move(d: number): void {
-    this.row = (this.row + d + ROWS.length) % ROWS.length;
+    this.row = (this.row + d + this.rows.length) % this.rows.length;
     blip();
   }
 
@@ -250,26 +278,27 @@ export class OptionsScene implements Scene {
   private drawUI(ctx: CanvasRenderingContext2D): void {
     if (this.panel) return this.drawPanel(ctx, this.panel);
 
-    drawMenuTitle(ctx, 'OPÇÕES', PANEL.y - 20);
+    const panel = panelOf(this.rows.length);
+    drawMenuTitle(ctx, 'OPÇÕES', panel.y - 20);
 
-    drawFrameBack(ctx, PANEL);
+    drawFrameBack(ctx, panel);
     // highlight band: slides to the selected row
-    const target = ROW_Y(this.row);
+    const target = this.rowY(this.row);
     this.hy += (target - this.hy) * 0.35;
     if (Math.abs(target - this.hy) < 0.2) this.hy = target;
     drawMenuRows(
       ctx,
-      PANEL,
+      panel,
       this.hy,
-      ROWS.map((_, i) => ROW_Y(i)),
-      PITCH,
+      this.rows.map((_, i) => this.rowY(i)),
+      pitchOf(this.rows.length),
       true,
     );
 
-    drawFrameEdges(ctx, PANEL);
+    drawFrameEdges(ctx, panel);
 
-    ROWS.forEach((row, i) => {
-      const y = ROW_Y(i);
+    this.rows.forEach((row, i) => {
+      const y = this.rowY(i);
       const selected = i === this.row;
       const color = selected ? '#facc15' : '#a1a1aa';
       if (row === 'back') {
@@ -291,6 +320,7 @@ export class OptionsScene implements Scene {
       else if (row === 'fullscreen')
         this.drawSegments(ctx, y, ['NÃO', 'SIM'], document.fullscreenElement ? 1 : 0, selected);
       else if (row === 'controls') this.drawOpen(ctx, y, 'VER', selected);
+      else if (row === 'update') this.drawOpen(ctx, y, 'REINICIAR', selected);
       else this.drawVolume(ctx, y, settings[row], selected);
     });
   }
@@ -324,7 +354,7 @@ export class OptionsScene implements Scene {
     drawPicker(ctx, VALUE_RIGHT - VALUE_W, VALUE_W, y, RESOLUTIONS[i].label, i === 0, last, selected);
   }
 
-  /** "VER" button in the value column (opens a screen on top). */
+  /** "VER" button in the value column (opens a screen on top, or restarts the game). */
   private drawOpen(ctx: CanvasRenderingContext2D, y: number, label: string, selected: boolean): void {
     const h = 12;
     const x0 = VALUE_RIGHT - VALUE_W;

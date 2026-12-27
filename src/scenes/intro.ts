@@ -8,6 +8,7 @@ import { PAD_LABELS } from '../core/controls.ts';
 import { PUNCHES } from '../core/types.ts';
 import { audioBlocked, audioReady, playMusic } from '../engine/audio.ts';
 import { blip, confirmHit, cue, riserTo, stab, whoosh } from '../engine/sfx.ts';
+import { updateReady } from '../engine/pwa.ts';
 import { drawText } from '../engine/render.ts';
 import { drawEmblem, easeOut, PALETTE, type EmblemState } from '../engine/logo.ts';
 import { drawMenuCard, drawMenuVideo, drawRichText } from '../engine/ui.ts';
@@ -223,6 +224,14 @@ export class IntroScene implements Scene {
       MENU.forEach((m, i) =>
         drawMenuCard(ctx, m.label, cardAt(i).x + CARD.w / 2, cardAt(i).y + CARD.h / 2, i === this.menu, t, CARD),
       );
+      // the restart that installs it is in OPÇÕES (it can turn up while this screen is open)
+      if (updateReady())
+        drawText(ctx, 'NOVA VERSÃO DISPONÍVEL · VEJA EM OPÇÕES', W / 2, 246, {
+          size: 6,
+          font: 'body',
+          color: '#facc15',
+          shadow: false,
+        });
       ctx.restore();
     } else if (t > 40 && t < SLAM[0] && !audioBlocked()) {
       // while sound is blocked, that corner holds the sound notice (main.ts) instead

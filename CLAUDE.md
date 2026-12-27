@@ -31,7 +31,7 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
   defaults, `types.ts` data shapes.
 - `src/content/`: `loader.ts` (browser loading), `validate.ts` (JSON checks, Portuguese messages).
 - `src/engine/`: browser side: `input.ts`, `audio.ts`, `music.ts` (a song looped without a gap), `sfx.ts` (synth), `announcer.ts`,
-  `render.ts`, `fx.ts` (spawns and moves the fight effects), `vfx.ts` (every effect drawn in code: shots, hits, guards, specials, dust; per-teacher style "vfx"), `ui.ts` (shared UI kit), `stage.ts`, `video.ts`, `crt.ts` (WebGL filter), `logo.ts`, `pwa.ts` (registers the service worker, version switch at boot).
+  `render.ts`, `fx.ts` (spawns and moves the fight effects), `vfx.ts` (every effect drawn in code: shots, hits, guards, specials, dust; per-teacher style "vfx"), `ui.ts` (shared UI kit), `stage.ts`, `video.ts`, `crt.ts` (WebGL filter), `logo.ts`, `pwa.ts` (registers the service worker, version switch at boot, the update OPÇÕES offers).
 - `src/sw/`: the service worker (offline play): `worker.ts` (built to `sw.js`), `cache.ts` (pure helpers, tested).
   `tools/vite-pwa.ts` builds it with the hashed file list and writes `manifest.webmanifest`; the app icons in
   `public/icons/` come from `tools/make_icons.sh` (run it again after changing `public/favicon.svg`). Production build only.

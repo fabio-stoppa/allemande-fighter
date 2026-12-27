@@ -1,7 +1,19 @@
 // The page's side of offline play: registers the service worker (src/sw/worker.ts, built to sw.js)
 // and keeps it supplied. Only in the built site: `npm run dev` runs without it.
 
+/** The worker's registration, once there is one. */
+let registration: ServiceWorkerRegistration | null = null;
+
 const supported = (): boolean => import.meta.env.PROD && 'serviceWorker' in navigator;
+
+/** Asks the waiting worker to take over the page; false if it hasn't after `ms`. */
+function switchTo(waiting: ServiceWorker, ms: number): Promise<boolean> {
+  return new Promise(resolve => {
+    navigator.serviceWorker.addEventListener('controllerchange', () => resolve(true), { once: true });
+    waiting.postMessage({ type: 'skip-waiting' });
+    setTimeout(() => resolve(false), ms);
+  });
+}
 
 /**
  * Registers the worker. When a new version finished installing during an earlier visit, switches
@@ -14,20 +26,40 @@ export async function prepareOffline(): Promise<boolean> {
   performance.setResourceTimingBufferSize(2000);
   try {
     const reg = await navigator.serviceWorker.register('./sw.js');
+    registration = reg;
     const waiting = reg.waiting;
     if (!waiting || !navigator.serviceWorker.controller) return false;
-    const switched = await new Promise<boolean>(resolve => {
-      navigator.serviceWorker.addEventListener('controllerchange', () => resolve(true), { once: true });
-      waiting.postMessage({ type: 'skip-waiting' });
-      // a worker that doesn't answer: play the version already running
-      setTimeout(() => resolve(false), 10000);
-    });
+    // a worker that doesn't answer: play the version already running
+    const switched = await switchTo(waiting, 10000);
     if (switched) location.reload();
     return switched;
   } catch (err) {
     console.warn('Service worker unavailable: the game will not work offline', err);
     return false;
   }
+}
+
+/** A newer version is downloaded and waiting: restartToUpdate switches to it. */
+export function updateReady(): boolean {
+  return !!registration?.waiting && !!navigator.serviceWorker.controller;
+}
+
+/** Looks for a newer version now; it downloads in the background, and then updateReady() turns true. */
+export function checkForUpdate(): void {
+  // offline: nothing to find
+  registration?.update().catch(() => {});
+}
+
+let restarting = false;
+/**
+ * Switches to the waiting version and reloads the page. The switch comes first: asked for right after a
+ * reload, Chrome can take over 10 s to make it, and the game would come back on the old version.
+ */
+export function restartToUpdate(): void {
+  const waiting = registration?.waiting;
+  if (!waiting || restarting) return;
+  restarting = true;
+  void switchTo(waiting, 5000).then(() => location.reload());
 }
 
 /**
