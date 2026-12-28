@@ -398,8 +398,30 @@ export interface ArtOptions {
   layer?: number;
 }
 
+const feet = new WeakMap<CanvasImageSource, number>();
+
+/** How far down the image the figure's feet are, in its pixels: its lowest row that isn't empty (measured once). */
+function feetOf(img: CanvasImageSource & { width: number; height: number }): number {
+  const known = feet.get(img);
+  if (known !== undefined) return known;
+  // squeezed sideways: only which rows have something matters
+  const w = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = img.height;
+  const c = canvas.getContext('2d', { willReadFrequently: true })!;
+  c.drawImage(img, 0, 0, w, img.height);
+  const { data } = c.getImageData(0, 0, w, img.height);
+  let i = data.length - 1; // the last pixel's alpha
+  while (i > 0 && data[i] <= 40) i -= 4;
+  const rows = i > 0 ? Math.floor(i / (w * 4)) + 1 : img.height;
+  feet.set(img, rows);
+  return rows;
+}
+
 /**
- * art.webp: the teacher's large art, with the feet at `bottom` and height `height`.
+ * art.webp: the teacher's large art, with the feet at `bottom` and `height` from the
+ * top of the image down to them (empty space below the feet in the file doesn't lift the figure).
  * The figure stays still; the motion is in the colored shadow behind it.
  * With `shake`, it wobbles like a tube-TV picture. Returns false if the teacher has no art.
  */
@@ -426,7 +448,8 @@ export function drawArt(
     layer = 0,
   } = o;
   const h = height;
-  const s = h / img.height;
+  const s = h / feetOf(img);
+  const drawnH = img.height * s;
   const w = img.width * s;
   const glowPad = echo && glow > 0 ? glowOf(img, echo).pad * s : 0;
   const pad = Math.abs(echoOffset) + glowPad + 2;
@@ -438,7 +461,7 @@ export function drawArt(
   // draws on separate layers, so the effects and gradient affect only the art. The layers are no
   // sharper than the art itself (its own pixels per game pixel): past that, they'd only cost time
   const full = ctx.getTransform().a;
-  const k = Math.min(full, Math.max(1, img.height / h));
+  const k = Math.min(full, Math.max(1, 1 / s));
   const cw = Math.ceil(bw * k);
   const ch = Math.ceil(bh * k);
   const place = (g: CanvasRenderingContext2D): void => {
@@ -464,7 +487,7 @@ export function drawArt(
       e.drawImage(gl.c, x - echoOffset - gl.pad * s, y - 2 - gl.pad * s, gl.c.width * s, gl.c.height * s);
     }
     e.globalAlpha = 0.6;
-    e.drawImage(silhouette(img, echo), x - echoOffset, y - 2, w, h);
+    e.drawImage(silhouette(img, echo), x - echoOffset, y - 2, w, drawnH);
     e.globalAlpha = 1;
     if (sweep >= 0 && sweep <= 1) {
       const sx = x - w * 0.6 + sweep * w * 2.2;
@@ -480,11 +503,11 @@ export function drawArt(
   }
   place(g);
   g.globalAlpha = alpha;
-  g.drawImage(img, x, y, w, h);
+  g.drawImage(img, x, y, w, drawnH);
   g.globalAlpha = 1;
   if (flash > 0) {
     g.globalAlpha = Math.min(1, flash) * alpha;
-    g.drawImage(silhouette(img, '#ffffff'), x, y, w, h);
+    g.drawImage(silhouette(img, '#ffffff'), x, y, w, drawnH);
     g.globalAlpha = 1;
   }
   if (fadeFrom !== undefined) {
