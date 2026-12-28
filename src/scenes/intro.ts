@@ -11,6 +11,7 @@ import { blip, confirmHit, cue, riserTo, stab, whoosh } from '../engine/sfx.ts';
 import { updateReady } from '../engine/pwa.ts';
 import { drawText } from '../engine/render.ts';
 import { drawEmblem, easeOut, PALETTE, type EmblemState } from '../engine/logo.ts';
+import { fillScreen, sideRoom, view } from '../engine/view.ts';
 import { drawMenuCard, drawMenuVideo, drawRichText } from '../engine/ui.ts';
 import type { Game, Scene, TitleItem } from './scene.ts';
 
@@ -168,7 +169,7 @@ export class IntroScene implements Scene {
     // background: black with a wine glow from the moment the circle opens; the school's video
     // appears close up on its sky when FIGHTER slams and zooms out once the emblem has shrunk
     ctx.fillStyle = '#07040a';
-    ctx.fillRect(-10, -10, W + 20, H + 20);
+    fillScreen(ctx, 10);
     const warm = phase(t, BADGE);
     const pull = phase(t, DROP);
     if (t >= SLAM[1]) {
@@ -185,7 +186,7 @@ export class IntroScene implements Scene {
       g.addColorStop(0, `rgba(196,30,46,${0.38 * warm})`);
       g.addColorStop(1, 'rgba(196,30,46,0)');
       ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      fillScreen(ctx);
     }
 
     this.drawPresents(ctx, t);
@@ -210,7 +211,7 @@ export class IntroScene implements Scene {
     // flash of the jolt
     if (t >= SLAM[1] && t < SLAM[1] + 16) {
       ctx.fillStyle = `rgba(255,246,230,${0.85 * (1 - (t - SLAM[1]) / 16)})`;
-      ctx.fillRect(-10, -10, W + 20, H + 20);
+      fillScreen(ctx, 10);
     }
     ctx.restore();
 
@@ -244,7 +245,7 @@ export class IntroScene implements Scene {
             : this.game.input.padCount
               ? `aperte ${skipButtons(this.game)} para pular`
               : 'aperte start para pular',
-          W - 8,
+          W + sideRoom() - 8,
           H - 8,
           { size: 6, font: 'body', align: 'right', color: 'rgba(255,255,255,0.35)', shadow: false },
         );
@@ -272,8 +273,9 @@ export class IntroScene implements Scene {
     const fade = 1 - phase(t, [BADGE[0], BADGE[0] + 14]);
     if (fade <= 0) return;
     // each line comes out STAFF_STAGGER after the previous one, and every one goes all the way to the right edge
-    const reach = easeOut(p) * (W + 40 + 4 * STAFF_STAGGER);
+    const reach = easeOut(p) * (view.w + 40 + 4 * STAFF_STAGGER);
     ctx.save();
+    ctx.translate(-sideRoom(), 0); // from here on, x = 0 is the screen's left edge
     const gap = 7 * BIG.scale * 1.3;
     const cy = BIG.y + 4;
     for (let i = -2; i <= 2; i++) {
@@ -286,7 +288,7 @@ export class IntroScene implements Scene {
       ctx.globalAlpha = fade * 0.75;
       ctx.fillRect(-20, y - 0.5, r, 1);
       // glowing tip while it's still running
-      if (r > 0 && end < W) {
+      if (r > 0 && end < view.w) {
         ctx.globalAlpha = fade;
         ctx.fillStyle = '#fff';
         ctx.fillRect(end - 6, y - 1, 6, 2);
@@ -315,7 +317,7 @@ export class IntroScene implements Scene {
     ctx.rect(-20, y - 4, end + 20, 8);
     ctx.clip();
     // pulses: two per line, each at its own speed, wrapping around with room to fully leave the screen
-    const loop = W + 140;
+    const loop = view.w + 140;
     for (let j = 0; j < 2; j++) {
       const speed = 5 + hash(line * 7 + j * 3) * 3;
       const head = ((t * speed + hash(line * 13 + j * 5) * loop) % loop) - 40;
@@ -341,7 +343,7 @@ export class IntroScene implements Scene {
     // (each one on its own 20-frame cycle, and it only moves while it's dark)
     for (let n = 0; n < 4; n++) {
       const st = t + n * 7;
-      const sx = hash(line * 31 + n * 17 + Math.floor(st / 20) * 3) * W;
+      const sx = hash(line * 31 + n * 17 + Math.floor(st / 20) * 3) * view.w;
       if (sx > end) continue;
       const blink = Math.sin(((st % 20) / 20) * Math.PI);
       if (blink < 0.15) continue;

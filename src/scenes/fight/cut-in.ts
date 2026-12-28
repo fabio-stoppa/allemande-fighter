@@ -1,8 +1,9 @@
 // The MAX special's cut-in: the attacker's art in a big slanted panel behind the fight during the freeze.
-import { MAX, W } from '../../core/config.ts';
+import { MAX } from '../../core/config.ts';
 import type { Fighter } from '../../core/fighter.ts';
 import type { LoadedFighter } from '../../content/loader.ts';
 import { drawSlant, slantPath } from '../../engine/ui.ts';
+import { view } from '../../engine/view.ts';
 
 /**
  * Top, height, width of each row, how far the top leans, how long it stays (frames), and how
@@ -48,7 +49,7 @@ export function drawSuperCutIn(
   // centered a little behind the attacker on screen, all of it inside the screen
   const at = f.x - cam + from * CUT_IN.behind;
   const half = (CUT_IN.w + CUT_IN.skew) / 2;
-  const cx = Math.min(W - half, Math.max(half, at)) + from * (1 - slide) * W * 0.8;
+  const cx = Math.min(view.w - half, Math.max(half, at)) + from * (1 - slide) * view.w * 0.8;
   const x = cx - bw / 2;
   const { y, h } = CUT_IN;
   ctx.save();

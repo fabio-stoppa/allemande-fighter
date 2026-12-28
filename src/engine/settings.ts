@@ -1,5 +1,5 @@
 // Player options (OPÇÕES screen): TV filter, graphics and volumes. Saved in the browser.
-import { H } from '../core/config.ts';
+import { H, STAGE_W, W } from '../core/config.ts';
 import { DEFAULT_SETUP, type MatchSetup } from '../core/setup.ts';
 
 /**
@@ -41,6 +41,17 @@ export function renderScale(res: Resolution, real: number, crt = false): number 
 }
 
 /**
+ * Game pixels across for a window `winW` x `winH` CSS pixels. Always W (16:9), unless `wide` (TELA LARGA):
+ * then as many as fill the window, up to the usual stage width (past it there's no background to show).
+ * Even, so the centered W-wide area starts on a whole pixel. This is only how much is drawn: the match's own
+ * screen (how far apart the fighters can get, where they start) stays W, so every screen plays the same.
+ */
+export function screenWidth(wide: boolean, winW: number, winH: number): number {
+  if (!wide || !(winW > 0 && winH > 0)) return W;
+  return Math.max(W, Math.min(STAGE_W, 2 * Math.round((H * winW) / winH / 2)));
+}
+
+/**
  * Graphics quality. BAIXA (low) skips the costly effects (background videos, blurred shadows,
  * rim lights, the victory screen's wobble and static); AUTO picks it on touch devices and on
  * computers that can't keep the frame rate up.
@@ -62,6 +73,8 @@ export function lowQuality(quality: Quality, touch: boolean, slow: boolean): boo
 export interface Settings {
   /** tube-TV filter on */
   crt: boolean;
+  /** the picture fills screens wider than 16:9 (see screenWidth) */
+  wide: boolean;
   /** drawing resolution (see RESOLUTIONS) */
   resolution: Resolution;
   /** graphics quality (see QUALITIES) */
@@ -88,6 +101,7 @@ const KEY = 'options';
 function load(): Settings {
   const s: Settings = {
     crt: true,
+    wide: false,
     resolution: '16bit',
     quality: 'auto',
     music: 8,
@@ -101,6 +115,7 @@ function load(): Settings {
     if (localStorage.getItem('crt') === 'off') s.crt = false;
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings> & { pixels?: unknown };
     if (typeof saved.crt === 'boolean') s.crt = saved.crt;
+    if (typeof saved.wide === 'boolean') s.wide = saved.wide;
     // before the resolution picker there was only 16-BIT / HD (HD ended up drawing at 1080p)
     if (typeof saved.pixels === 'boolean') s.resolution = saved.pixels ? '16bit' : '1080p';
     if (isResolution(saved.resolution)) s.resolution = saved.resolution;

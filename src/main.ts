@@ -22,10 +22,11 @@ import {
   onSettingsChange,
   renderScale,
   resetMatchRules,
+  screenWidth,
   settings,
   updateSettings,
 } from './engine/settings.ts';
-import { view } from './engine/view.ts';
+import { sideRoom, view } from './engine/view.ts';
 import { FightScene } from './scenes/fight.ts';
 import { OptionsScene } from './scenes/options.ts';
 import { CreditsScene } from './scenes/credits.ts';
@@ -158,7 +159,8 @@ function gpuLabel(): string {
 let redraw = true;
 
 // The page canvas has the screen's real resolution (size on page x devicePixelRatio).
-// The game always thinks in W x H. In 16-bit it really draws at W x H and the image is scaled up
+// The game always thinks in W x H (with TELA LARGA the picture is view.w wide: the backgrounds fill it and the
+// panels stay in its middle). In 16-bit it really draws at that size and the image is scaled up
 // in blocks, like a console; the other resolutions draw at that many lines (OPÇÕES › RESOLUÇÃO).
 /** most real pixels per game pixel for the WebGL canvas in BAIXA quality (CSS stretches the rest) */
 const LITE_SCREEN_MAX = 3;
@@ -166,15 +168,17 @@ const LITE_SCREEN_MAX = 3;
 function resize(): void {
   view.lite = lowQuality(settings.quality, touch, slowWatch.slow);
   showCanvas();
-  const cssWidth = shown().getBoundingClientRect().width || W * 2;
-  const real = Math.max(1, (cssWidth * (window.devicePixelRatio || 1)) / W);
+  view.w = screenWidth(settings.wide, innerWidth, innerHeight);
+  document.documentElement.style.setProperty('--ratio', String(view.w / H));
+  const cssWidth = shown().getBoundingClientRect().width || view.w * 2;
+  const real = Math.max(1, (cssWidth * (window.devicePixelRatio || 1)) / view.w);
   // below the screen's resolution, the WebGL filter (or, without it, the browser) scales the frame up
   view.scale = renderScale(settings.resolution, real, !!crtFilter && settings.crt);
-  canvas.width = Math.round(W * view.scale);
+  canvas.width = Math.round(view.w * view.scale);
   canvas.height = Math.round(H * view.scale);
   if (screen !== canvas) {
     const out = view.lite ? Math.min(real, Math.max(view.scale, LITE_SCREEN_MAX)) : real;
-    screen.width = Math.round(W * out);
+    screen.width = Math.round(view.w * out);
     screen.height = Math.round(H * out);
   }
   // blocky for 16-bit and for exact multiples (1080p on a 4K screen: exactly 2×); smooth otherwise
@@ -250,8 +254,16 @@ if (canvas !== screen) observer.observe(canvas);
 window.addEventListener('resize', resize); // browser zoom / monitor change
 onSettingsChange(resize);
 
+/** Runs `draw` with the origin at the centered W-wide area (all of the picture, unless it's wide). */
+function centered(draw: () => void): void {
+  ctx.save();
+  ctx.translate(sideRoom(), 0);
+  draw();
+  ctx.restore();
+}
+
 function begin(): void {
-  const sx = canvas.width / W;
+  const sx = canvas.width / view.w;
   const sy = canvas.height / H;
   ctx.setTransform(sx, 0, 0, sy, 0, 0);
   ctx.imageSmoothingEnabled = false;
@@ -284,7 +296,7 @@ function drawWipe(w: Wipe): void {
   const closing = w.t < WIPE;
   const p = closing ? w.t / WIPE : (w.t - WIPE) / WIPE;
   // distance a blade travels: across the screen and its lean, so it covers (and clears) everything
-  const span = W + BLADE_OFF * 2 + BLADE_LEAN;
+  const span = view.w + BLADE_OFF * 2 + BLADE_LEAN;
   const last = BLADE_LAYERS[BLADE_LAYERS.length - 1].lag;
   for (const [half, top, from] of [
     [0, 0, -1],
@@ -302,7 +314,7 @@ function drawWipe(w: Wipe): void {
       if (head <= tail) continue;
       // in screen x (mirrored for the blade from the right); the edge leans further ahead at the seam
       const x = (d: number, y: number) => {
-        const sx = from < 0 ? -BLADE_OFF - BLADE_LEAN + d : W + BLADE_OFF + BLADE_LEAN - d;
+        const sx = from < 0 ? -BLADE_OFF - BLADE_LEAN + d : view.w + BLADE_OFF + BLADE_LEAN - d;
         return sx - from * BLADE_LEAN * (half === 0 ? y / (H / 2) : 1 - y / (H / 2));
       };
       ctx.fillStyle = layer.colors[half];
@@ -345,9 +357,9 @@ function drawPadNotice(): void {
 const touchRoot = document.querySelector<HTMLElement>('#touch')!;
 const input = new Input(touch);
 input.bindTouch(touchRoot);
-// the picture is 16:9, centered, as big as fits (style.css)
+// the picture is centered, as big as fits (style.css); the menus think in its middle W x H
 input.toGame = (x, y) => {
-  const k = Math.min(innerWidth / W, innerHeight / H);
+  const k = Math.min(innerWidth / view.w, innerHeight / H);
   return { x: (x - (innerWidth - W * k) / 2) / k, y: (y - (innerHeight - H * k) / 2) / k };
 };
 // menu blip = light rumble on the gamepad of whoever pressed
@@ -356,9 +368,9 @@ onMenuSound(kind => input.menuRumble(kind));
 function message(lines: string[], color = '#fff'): void {
   begin();
   ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, view.w, H);
   lines.forEach((line, i) =>
-    drawText(ctx, line, W / 2, H / 2 - (lines.length - 1) * 7 + i * 14, {
+    drawText(ctx, line, view.w / 2, H / 2 - (lines.length - 1) * 7 + i * 14, {
       size: 8,
       color,
       font: i === 0 ? 'arcade' : 'body',
@@ -469,11 +481,13 @@ class App implements Game {
   }
 
   draw(): void {
-    this.scene.draw(ctx);
+    // the fight lays itself out over the whole picture; the menus around its centered W-wide area
+    if (this.scene instanceof FightScene) this.scene.draw(ctx);
+    else centered(() => this.scene.draw(ctx));
     // version at the bottom, outside of fights
-    if (this.showsVersion) drawVersion();
+    if (this.showsVersion) centered(drawVersion);
     if (this.wipe) drawWipe(this.wipe);
-    drawPadNotice();
+    centered(drawPadNotice);
   }
 }
 
@@ -578,7 +592,7 @@ async function start(): Promise<void> {
       if (stepped) watchSpeed(now);
       if (settings.fps) {
         if (stepped) fpsMeter.tick(now);
-        drawFps();
+        centered(drawFps);
       }
       const t3 = performance.now();
       present(now);

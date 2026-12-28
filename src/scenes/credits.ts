@@ -7,6 +7,7 @@ import { drawText } from '../engine/render.ts';
 import { cancelHit } from '../engine/sfx.ts';
 import { PALETTE } from '../engine/logo.ts';
 import { drawMenuTitle, drawMenuVideo, drawShakenScene } from '../engine/ui.ts';
+import { fillScreen } from '../engine/view.ts';
 import type { Game, Scene } from './scene.ts';
 
 /** One line of the roll: a section heading, a name, a small space inside a section, or the gap after one. */
@@ -69,7 +70,7 @@ export class CreditsScene implements Scene {
 
   draw(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#07040a';
-    ctx.fillRect(0, 0, W, H);
+    fillScreen(ctx);
     drawMenuVideo(ctx, this.game.content.menuVideo, { veil: 0.7, t: this.t });
     drawShakenScene(ctx, this.t, 0, g => this.drawUI(g));
   }

@@ -3,9 +3,10 @@
 // that imitates an arcade monitor: curved screen, RGB phosphor mask, scanlines,
 // smeared colors at the edges, bleeding glow, noise, jitter and a band that scrolls down slowly.
 // It also bends the image for the liquid shockwaves (ripple.ts), with the filter on or off.
-import { H, W } from '../core/config.ts';
+import { H } from '../core/config.ts';
 import { MAX_RIPPLES, RIPPLE_REACH, type RippleState } from './ripple.ts';
 import { settings, updateSettings } from './settings.ts';
+import { view } from './view.ts';
 
 const VERTEX = `
 attribute vec2 a_pos;
@@ -21,7 +22,7 @@ precision mediump float;
 varying vec2 v_uv;
 uniform sampler2D u_tex;
 uniform vec2 u_out;    // canvas size on screen, in real pixels
-uniform vec2 u_game;   // game size, in game pixels (480 x 270)
+uniform vec2 u_game;   // game size, in game pixels (480 x 270, wider with TELA LARGA)
 uniform float u_time;  // seconds
 uniform float u_on;    // 0 = clean image, 1 = CRT
 uniform vec4 u_rip[${MAX_RIPPLES}]; // shockwaves: center (0..1), age (0..1), strength (0 = none)
@@ -234,7 +235,7 @@ export class Crt {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
     }
     gl.uniform2f(this.u.out, out.width, out.height);
-    gl.uniform2f(this.u.game, W, H);
+    gl.uniform2f(this.u.game, view.w, H);
     gl.uniform1f(this.u.time, timeMs / 1000);
     gl.uniform1f(this.u.on, crt ? 1 : 0);
     this.rip.fill(0);

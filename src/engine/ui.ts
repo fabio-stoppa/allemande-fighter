@@ -7,7 +7,7 @@ import kickUrl from '../assets/kick.png?url';
 import punchUrl from '../assets/punch.png?url';
 import { drawFighterSprite, drawText, litImage, textWidth, type TextFont, type TextOptions } from './render.ts';
 import { keepPlaying, videoReady } from './video.ts';
-import { view } from './view.ts';
+import { fillScreen, sideRoom, view } from './view.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -226,6 +226,8 @@ export function drawSlant(ctx: Ctx, x: number, y: number, w: number, h: number, 
  * transparent background) pokes out over it; above the frame nothing clips (only the screen edge).
  * image: where to draw the portrait, if not in the box itself (larger, so the head leaves the screen
  * and the file's crop edge stays outside it).
+ * fade: what pokes out of the frame melts away toward the screen's side and the bottom. For when the screen
+ * edge isn't right there to cut it (TELA LARGA); `layer`: its auxiliary layer, one per portrait on screen.
  */
 export function drawSlantPortrait(
   ctx: Ctx,
@@ -239,6 +241,7 @@ export function drawSlantPortrait(
     stroke?: string;
     popOut?: number;
     image?: { x: number; y: number; w: number; h: number };
+    fade?: { layer: number };
   } = {},
 ): void {
   const pop = o.popOut ?? 0;
@@ -267,40 +270,82 @@ export function drawSlantPortrait(
   ctx.stroke();
   ctx.restore();
   if (pop <= 0) return;
-  // the head over the frame's top trim: on the screen-edge side nothing clips; on the inner
-  // side, it goes only a little past the frame's corner (the rest of the art, like an instrument, doesn't invade the bar)
-  const innerTop = skew > 0 ? leftAt(y + pop) + w - Math.abs(skew) + POP_INNER : leftAt(y + pop) - POP_INNER;
+  if (!o.fade) return drawPopOut(ctx);
+
+  // on a layer of its own, aligned to the canvas's pixels, so the fade erases only the portrait
+  const m = ctx.getTransform();
+  const left = Math.floor(m.e + (Math.min(x, img.x) - img.w) * m.a);
+  const topPx = Math.floor(m.f + (y - h) * m.d);
+  const cw = Math.ceil((w + img.w * 2 + Math.abs(img.x - x)) * m.a) + 2;
+  const ch = Math.ceil(h * 2 * m.d) + 2;
+  const g = layerCanvas(portraitLayers, o.fade.layer, cw, ch);
+  g.setTransform(m.a, 0, 0, m.d, m.e - left, m.f - topPx);
+  g.save();
+  drawPopOut(g);
+  g.restore();
+  g.globalCompositeOperation = 'destination-out';
+  // sideways: whole at the frame, gone where the art is cut
+  const outer = skew > 0 ? x + FADE_INSET : x + w - FADE_INSET;
+  const cut = skew > 0 ? img.x - img.w : img.x + img.w * 2;
+  const side = g.createLinearGradient(outer, 0, cut, 0);
+  side.addColorStop(0, 'rgba(0,0,0,0)');
+  side.addColorStop(0.5, 'rgba(0,0,0,0.45)');
+  side.addColorStop(0.95, '#000');
+  // and down, where the bottom of the frame cuts it
+  const down = g.createLinearGradient(0, y + h - FADE_DOWN, 0, y + h - lw / 2);
+  down.addColorStop(0, 'rgba(0,0,0,0)');
+  down.addColorStop(1, '#000');
+  for (const fill of [side, down]) {
+    g.fillStyle = fill;
+    g.fillRect(Math.min(x, img.x) - img.w, y - h, w + img.w * 2 + Math.abs(img.x - x), h * 2);
+  }
   ctx.save();
-  ctx.beginPath();
-  if (skew > 0) ctx.rect(img.x - img.w, y - 200, innerTop - (img.x - img.w), 200 + pop + lw);
-  else ctx.rect(innerTop, y - 200, img.x + img.w * 2 - innerTop, 200 + pop + lw);
-  ctx.clip();
-  drawPortrait(ctx, f, img.x, img.y, img.w, img.h, { ...o, border: 0, imageOnly: true });
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(g.canvas, 0, 0, cw, ch, left, topPx, cw, ch);
   ctx.restore();
 
-  // on the outer side (between the frame's slanted side and the screen edge) nothing clips: the whole
-  // portrait shows there, down to the bottom of the frame. The frame slants away from the screen edge:
-  // top to the right = against the left edge.
-  const outerLeft = skew > 0;
-  const rightAt = (yy: number) => leftAt(yy) + w - Math.abs(skew);
-  const top = y + pop + lw;
-  // stops where the bottom trim starts: below that, the art would stick out beside the trim's end
-  const bottom = y + h - lw / 2;
-  const far = outerLeft ? img.x - img.w : img.x + img.w * 2;
-  ctx.save();
-  ctx.beginPath();
-  // starts a little inward, over the side trim: the portrait covers the whole line
-  // (otherwise the inner half of the trim shows over the face)
-  const side = outerLeft ? (yy: number) => leftAt(yy) + lw : (yy: number) => rightAt(yy) - lw;
-  ctx.moveTo(far, top);
-  ctx.lineTo(side(top), top);
-  ctx.lineTo(side(bottom), bottom);
-  ctx.lineTo(far, bottom);
-  ctx.closePath();
-  ctx.clip();
-  drawPortrait(ctx, f, img.x, img.y, img.w, img.h, { ...o, border: 0, imageOnly: true });
-  ctx.restore();
+  /** What pokes out of the frame: the head over its top and the art beside its outer side. */
+  function drawPopOut(g: Ctx): void {
+    // the head over the frame's top trim: on the screen-edge side nothing clips; on the inner
+    // side, it goes only a little past the frame's corner (the rest of the art, like an instrument, doesn't invade the bar)
+    const innerTop = skew > 0 ? leftAt(y + pop) + w - Math.abs(skew) + POP_INNER : leftAt(y + pop) - POP_INNER;
+    g.save();
+    g.beginPath();
+    if (skew > 0) g.rect(img.x - img.w, y - 200, innerTop - (img.x - img.w), 200 + pop + lw);
+    else g.rect(innerTop, y - 200, img.x + img.w * 2 - innerTop, 200 + pop + lw);
+    g.clip();
+    drawPortrait(g, f, img.x, img.y, img.w, img.h, { ...o, border: 0, imageOnly: true });
+    g.restore();
+
+    // on the outer side (between the frame's slanted side and the screen edge) nothing clips: the whole
+    // portrait shows there, down to the bottom of the frame. The frame slants away from the screen edge:
+    // top to the right = against the left edge.
+    const outerLeft = skew > 0;
+    const rightAt = (yy: number) => leftAt(yy) + w - Math.abs(skew);
+    const top = y + pop + lw;
+    // stops where the bottom trim starts: below that, the art would stick out beside the trim's end
+    const bottom = y + h - lw / 2;
+    const far = outerLeft ? img.x - img.w : img.x + img.w * 2;
+    g.save();
+    g.beginPath();
+    // starts a little inward, over the side trim: the portrait covers the whole line
+    // (otherwise the inner half of the trim shows over the face)
+    const side = outerLeft ? (yy: number) => leftAt(yy) + lw : (yy: number) => rightAt(yy) - lw;
+    g.moveTo(far, top);
+    g.lineTo(side(top), top);
+    g.lineTo(side(bottom), bottom);
+    g.lineTo(far, bottom);
+    g.closePath();
+    g.clip();
+    drawPortrait(g, f, img.x, img.y, img.w, img.h, { ...o, border: 0, imageOnly: true });
+    g.restore();
+  }
 }
+
+/** The fade of what pokes out: how far inside the frame's outer corner it starts, and its height at the bottom. */
+const FADE_INSET = 6;
+const FADE_DOWN = 14;
+const portraitLayers: HTMLCanvasElement[] = [];
 
 /** How far the head can go past the frame's inner corner, above it (game pixels). */
 const POP_INNER = 10;
@@ -590,14 +635,15 @@ export function drawShakenScene(
 ): void {
   const full = ctx.getTransform().a;
   const k = Math.min(full, maxScale);
-  const cw = Math.ceil(W * k);
+  const cw = Math.ceil(view.w * k);
   const ch = Math.ceil(H * k);
   const g = layerCanvas(sceneLayers, seed, cw, ch);
-  g.setTransform(k, 0, 0, k, 0, 0);
+  // `draw` works in the centered area's coordinates, like the rest of the menus
+  g.setTransform(k, 0, 0, k, sideRoom() * k, 0);
   draw(g);
   ctx.save();
   ctx.imageSmoothingEnabled = k < full;
-  drawShaken(ctx, g.canvas, cw, ch, 0, 0, k, t, seed + 2);
+  drawShaken(ctx, g.canvas, cw, ch, -sideRoom(), 0, k, t, seed + 2);
   ctx.restore();
 }
 
@@ -673,31 +719,31 @@ export function drawBlurredShadow(
   ctx.restore();
 }
 
-/** Full-width horizontal band with colored trims above and below (announcer banners). */
+/** Full-width horizontal band with colored trims above and below (announcer banners), `width` game pixels across from `x`. */
 export function drawBand(
   ctx: Ctx,
   y: number,
   h: number,
-  o: { color?: string; alpha?: number; reveal?: number } = {},
+  o: { color?: string; alpha?: number; reveal?: number; x?: number; width?: number } = {},
 ): void {
-  const { color = '#facc15', alpha = 0.72, reveal = 1 } = o;
+  const { color = '#facc15', alpha = 0.72, reveal = 1, x = 0, width = W } = o;
   const hh = (h / 2) * reveal;
   ctx.save();
-  const g = ctx.createLinearGradient(0, 0, W, 0);
+  const g = ctx.createLinearGradient(x, 0, x + width, 0);
   g.addColorStop(0, 'rgba(0,0,0,0)');
   g.addColorStop(0.18, `rgba(0,0,0,${alpha})`);
   g.addColorStop(0.82, `rgba(0,0,0,${alpha})`);
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
-  ctx.fillRect(0, y - hh, W, hh * 2);
-  const line = ctx.createLinearGradient(0, 0, W, 0);
+  ctx.fillRect(x, y - hh, width, hh * 2);
+  const line = ctx.createLinearGradient(x, 0, x + width, 0);
   line.addColorStop(0, 'rgba(0,0,0,0)');
   line.addColorStop(0.25, color);
   line.addColorStop(0.75, color);
   line.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = line;
-  ctx.fillRect(0, y - hh - 1.5, W, 1.5);
-  ctx.fillRect(0, y + hh, W, 1.5);
+  ctx.fillRect(x, y - hh - 1.5, width, 1.5);
+  ctx.fillRect(x, y + hh, width, 1.5);
   ctx.restore();
 }
 
@@ -717,7 +763,7 @@ export function drawMenuVideo(
   const { alpha = 1, veil = 0.5, t = 0, zoom = 1, particles = 36 } = o;
   keepPlaying(video);
   if (!videoReady(video) || alpha <= 0) return;
-  const cover = Math.max(W / video.videoWidth, H / video.videoHeight);
+  const cover = Math.max(view.w / video.videoWidth, H / video.videoHeight);
   const s = cover * zoom;
   const w = video.videoWidth * s;
   const h = video.videoHeight * s;
@@ -728,7 +774,7 @@ export function drawMenuVideo(
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(video, (W - w) / 2, top, w, h);
   ctx.fillStyle = `rgba(7,4,10,${veil})`;
-  ctx.fillRect(0, 0, W, H);
+  fillScreen(ctx);
 
   // color: pink on top, blue at the bottom, blended over the image
   ctx.globalCompositeOperation = 'soft-light';
@@ -736,14 +782,14 @@ export function drawMenuVideo(
   tint.addColorStop(0, 'rgba(236,72,153,0.55)');
   tint.addColorStop(1, 'rgba(56,189,248,0.45)');
   ctx.fillStyle = tint;
-  ctx.fillRect(0, 0, W, H);
+  fillScreen(ctx);
 
   // additive light: slowly rising particles and a band crossing the screen every ~7 s
   ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < particles; i++) {
     const speed = 0.12 + hash(i * 3.1) * 0.25;
     const y = H + 10 - ((t * speed + hash(i * 7.7) * (H + 20)) % (H + 20));
-    const x = hash(i * 1.3) * W + Math.sin(t * 0.01 + i) * 8;
+    const x = hash(i * 1.3) * view.w - sideRoom() + Math.sin(t * 0.01 + i) * 8;
     const r = 0.6 + hash(i * 5.9) * 1.2;
     const twinkle = 0.5 + 0.5 * Math.sin(t * 0.05 + i * 2);
     ctx.fillStyle = i % 3 === 0 ? `rgba(56,189,248,${0.5 * twinkle})` : `rgba(244,114,182,${0.5 * twinkle})`;
@@ -753,7 +799,7 @@ export function drawMenuVideo(
   }
   const sweep = (t % 420) / 140; // 0..1 passing; then rests
   if (sweep < 1) {
-    const sx = -120 + sweep * (W + 240);
+    const sx = -sideRoom() - 120 + sweep * (view.w + 240);
     const band = ctx.createLinearGradient(sx - 60, 0, sx + 60, 0);
     band.addColorStop(0, 'rgba(255,255,255,0)');
     band.addColorStop(0.5, 'rgba(255,240,250,0.07)');
@@ -767,17 +813,17 @@ export function drawMenuVideo(
   ctx.save();
   ctx.globalAlpha = alpha;
   // dark edges
-  const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62);
+  const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, view.w * 0.62);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
   vig.addColorStop(1, 'rgba(0,0,0,0.65)');
   ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, W, H);
+  fillScreen(ctx);
   // darker at the bottom, where the control hints sit
   const g = ctx.createLinearGradient(0, H - 80, 0, H);
   g.addColorStop(0, 'rgba(7,4,10,0)');
   g.addColorStop(1, 'rgba(7,4,10,0.7)');
   ctx.fillStyle = g;
-  ctx.fillRect(0, H - 80, W, 80);
+  ctx.fillRect(-sideRoom(), H - 80, view.w, 80);
   ctx.restore();
 }
 
@@ -1006,17 +1052,17 @@ export function drawMenuTitle(ctx: Ctx, text: string, y: number, size = 14): voi
   drawText(ctx, text, W / 2, y, { size, color: '#facc15' });
 }
 
-/** VOLTAR in the top left corner, for touch (keys and gamepads have a button for it). */
-const TOUCH_BACK = { x: 10, y: 9, w: 62, h: 17 };
+/** VOLTAR in the screen's top left corner, for touch (keys and gamepads have a button for it). */
+const touchBack = () => ({ x: 10 - sideRoom(), y: 9, w: 62, h: 17 });
 
 export function drawTouchBack(ctx: Ctx): void {
-  const { x, y, w, h } = TOUCH_BACK;
+  const { x, y, w, h } = touchBack();
   drawSlant(ctx, x, y, w, h, { skew: 5, fill: 'rgba(10,10,18,0.85)', stroke: 'rgba(255,255,255,0.45)', drop: 2 });
   drawText(ctx, '◀ VOLTAR', x + w / 2, y + h / 2 + 0.5, { size: 6, color: '#e4e4e7', shadow: false });
 }
 
 /** Did this tap land on VOLTAR (or close to it)? */
-export const touchedBack = (tap: Point | null): boolean => !!tap && inRect(tap, TOUCH_BACK, 10);
+export const touchedBack = (tap: Point | null): boolean => !!tap && inRect(tap, touchBack(), 10);
 
 export interface MenuCardOptions {
   w?: number;

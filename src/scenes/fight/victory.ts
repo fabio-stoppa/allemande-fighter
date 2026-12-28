@@ -1,5 +1,5 @@
 // End of the fight: the zoom on the winner and the background behind them (wobble, rays, static).
-import { FLOOR, H, VICTORY_ZOOM, W } from '../../core/config.ts';
+import { FLOOR, H, VICTORY_ZOOM } from '../../core/config.ts';
 import type { Fighter } from '../../core/fighter.ts';
 import { texture } from '../../engine/fx.ts';
 import { view } from '../../engine/view.ts';
@@ -46,8 +46,8 @@ export function victoryZoom(winner: Fighter | null, cam: number, k: number, side
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   // the visible part of the stage, [f - a/z, f + (screen - a)/z], must fit in the original screen
   // the winner goes to one side of the screen; the banner stays on the other
-  const tx = W / 2 + side * W * 0.22;
-  const ax = clamp(fx + (tx - fx) * k, W - z * (W - fx), z * fx);
+  const tx = view.w / 2 + side * view.w * 0.22;
+  const ax = clamp(fx + (tx - fx) * k, view.w - z * (view.w - fx), z * fx);
   const ay = clamp(fy + (H * 0.5 - fy) * k, H - z * (H - fy), z * fy);
   return { k, z, fx, fy, ax, ay };
 }
@@ -96,12 +96,12 @@ export class VictoryBackdrop {
     // The wobble tints and darkens its low-resolution copy; without it, that's done over the full screen.
     if (view.lite) {
       ctx.save();
-      shadeVictory(ctx, -20, -20, W + 40, H + 40, color, k);
+      shadeVictory(ctx, -20, -20, view.w + 40, H + 40, color, k);
       ctx.restore();
     } else this.wobble(ctx, k, color, t);
     ctx.save();
 
-    const reach = Math.hypot(W, H);
+    const reach = Math.hypot(view.w, H);
     drawVictoryRays(ctx, ax, ay, k, color, reach, t);
     ctx.restore();
 
@@ -111,7 +111,7 @@ export class VictoryBackdrop {
     vignette.addColorStop(0, 'rgba(0,0,0,0)');
     vignette.addColorStop(1, `rgba(0,0,0,${0.6 * k})`);
     ctx.fillStyle = vignette;
-    ctx.fillRect(-20, -20, W + 40, H + 40);
+    ctx.fillRect(-20, -20, view.w + 40, H + 40);
     ctx.restore();
     if (!view.lite) this.drawStatic(ctx, k, t);
   }
@@ -123,9 +123,9 @@ export class VictoryBackdrop {
    */
   private wobble(ctx: CanvasRenderingContext2D, k: number, color: string, t: number): void {
     const c = ctx.canvas;
-    const px = c.width / W;
+    const px = c.width / view.w;
     const q = Math.min(px, WOBBLE_RES);
-    const bw = Math.max(1, Math.round(W * q));
+    const bw = Math.max(1, Math.round(view.w * q));
     const bh = Math.max(1, Math.round(H * q));
     let b = this.wobbleBuf;
     if (!b || b.canvas.width !== bw || b.canvas.height !== bh) {
@@ -181,14 +181,14 @@ export class VictoryBackdrop {
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = VICTORY_STATIC * k;
     ctx.globalCompositeOperation = 'overlay';
-    ctx.drawImage(sctx.canvas, 0, 0, W, H);
+    ctx.drawImage(sctx.canvas, 0, 0, view.w, H);
     ctx.globalCompositeOperation = 'source-over';
     // scanlines scrolling down slowly: one path, one fill
     ctx.globalAlpha = 0.18 * k;
     ctx.fillStyle = '#000';
     const off = (t * 0.5) % 3;
     ctx.beginPath();
-    for (let y = off; y < H; y += 3) ctx.rect(0, y, W, 1);
+    for (let y = off; y < H; y += 3) ctx.rect(0, y, view.w, 1);
     ctx.fill();
     ctx.restore();
   }

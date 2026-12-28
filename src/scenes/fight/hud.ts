@@ -8,7 +8,7 @@ import { PALETTE } from '../../engine/logo.ts';
 import { drawText, textWidth } from '../../engine/render.ts';
 import { stageGlowAt, stageLightAt, stageRimAt } from '../../engine/stage.ts';
 import { drawSlant, drawSlantPortrait, slantPath } from '../../engine/ui.ts';
-import { view } from '../../engine/view.ts';
+import { sideRoom, view } from '../../engine/view.ts';
 
 const BAR_H = 12;
 const BAR_SKEW = 5;
@@ -144,7 +144,10 @@ export class Hud {
     this.punish[side] = PUNISH_LIFE;
   }
 
-  /** Portraits, life bars, names, rounds won and the special meters, then the clock. */
+  /**
+   * Portraits, life bars, names, rounds won and the special meters, then the clock. In the centered W-wide
+   * area (the caller moves there), so the bars stay next to the clock on a wide screen.
+   */
   draw(ctx: CanvasRenderingContext2D, v: HudView): void {
     const m = v.match;
     m.fighters.forEach((f, i) => {
@@ -178,7 +181,9 @@ export class Hud {
         popOut: PORTRAIT_POP,
         // same size as the frame, shifted PORTRAIT_SHIFT toward the screen center
         image: { x: X(6 + PORTRAIT_SHIFT, PORTRAIT_W), y: 6, w: PORTRAIT_W, h: PORTRAIT },
-        light: hudLight(v.stage, X(6, PORTRAIT_W) + PORTRAIT_W / 2),
+        // on a wide screen the hair isn't cut by the screen edge: it melts into the stage instead
+        fade: sideRoom() > 0 ? { layer: i } : undefined,
+        light: hudLight(v.stage, sideRoom() + X(6, PORTRAIT_W) + PORTRAIT_W / 2),
       });
 
       // life
@@ -275,7 +280,7 @@ export class Hud {
     ctx.lineWidth = 1;
     ctx.stroke();
     // the stage's light catching the plate's edge
-    edgeGlow(ctx, v.stage, x + BAR_W / 2, () => slantPath(ctx, x, y, BAR_W, BAR_H, skew));
+    edgeGlow(ctx, v.stage, sideRoom() + x + BAR_W / 2, () => slantPath(ctx, x, y, BAR_W, BAR_H, skew));
   }
 
   /** Special meter: fills by fighting; when full, blinks "MAX" and glows (a MAX special is ready). */
@@ -349,7 +354,7 @@ export class Hud {
     ctx.restore();
   }
 
-  /** "PUNIÇÃO!" on a slanted plate in the corner of whoever landed the punish counter, under the combo counter. */
+  /** "PUNIÇÃO!" on a slanted plate in the corner of whoever landed the punish counter, under the combo counter (screen edges). */
   drawPunish(ctx: CanvasRenderingContext2D): void {
     this.punish.forEach((life, i) => {
       if (life <= 0) return;
@@ -360,19 +365,19 @@ export class Hud {
       ctx.globalAlpha = Math.min(1, life / 12);
       ctx.translate((1 - slide) * 50 * (left ? -1 : 1), 0);
       const bw = 86;
-      const bx = left ? -10 : W - bw + 10;
+      const bx = left ? -10 : view.w - bw + 10;
       drawSlant(ctx, bx, PUNISH_Y - 8, bw, 16, { skew: left ? 6 : -6, fill: '#b91c1c' });
       ctx.fillStyle = SIDE_COLORS[i];
-      ctx.fillRect(left ? 0 : W - 3, PUNISH_Y - 8, 3, 16);
+      ctx.fillRect(left ? 0 : view.w - 3, PUNISH_Y - 8, 3, 16);
       const pop = age < 4 ? 1 + (4 - age) * 0.1 : 1;
-      ctx.translate(left ? 10 : W - 10, PUNISH_Y);
+      ctx.translate(left ? 10 : view.w - 10, PUNISH_Y);
       ctx.scale(pop, pop);
       drawText(ctx, 'PUNIÇÃO!', 0, 0, { size: 8, color: '#fff7ed', outline: '#111', align: left ? 'left' : 'right' });
       ctx.restore();
     });
   }
 
-  /** Combo counter that slides in from the attacker's side (it stops shaking while paused). */
+  /** Combo counter that slides in from the attacker's edge of the screen (it stops shaking while paused). */
   drawCombos(ctx: CanvasRenderingContext2D, paused: boolean): void {
     this.combos.forEach((c, i) => {
       if (c.life <= 0) return;
@@ -389,14 +394,14 @@ export class Hud {
       if (c.shake > 0 && !paused)
         ctx.translate(Math.round((Math.random() - 0.5) * 2 * c.shake), Math.round((Math.random() - 0.5) * c.shake));
       const bw = 96;
-      const bx = left ? -10 : W - bw + 10;
+      const bx = left ? -10 : view.w - bw + 10;
       const g = ctx.createLinearGradient(left ? bx : bx + bw, 0, left ? bx + bw : bx, 0);
       g.addColorStop(0, 'rgba(0,0,0,0.75)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       drawSlant(ctx, bx, y - 14, bw, 30, { skew: left ? 8 : -8, fill: g });
       ctx.fillStyle = SIDE_COLORS[i];
-      ctx.fillRect(left ? 0 : W - 3, y - 14, 3, 30);
-      const nx = left ? 10 : W - 10;
+      ctx.fillRect(left ? 0 : view.w - 3, y - 14, 3, 30);
+      const nx = left ? 10 : view.w - 10;
       ctx.save();
       ctx.translate(nx, y - 2);
       ctx.scale(pop, pop);

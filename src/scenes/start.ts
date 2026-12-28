@@ -9,6 +9,7 @@ import { drawText, textWidth } from '../engine/render.ts';
 import { cue } from '../engine/sfx.ts';
 import { drawSlant } from '../engine/ui.ts';
 import { isChromium } from './browser.ts';
+import { fillScreen } from '../engine/view.ts';
 import type { Game, Scene } from './scene.ts';
 
 /** How long a key, click or touch waits for the browser to turn sound on before offering to play without it. */
@@ -70,7 +71,7 @@ export class StartScene implements Scene {
 
   draw(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, W, H);
+    fillScreen(ctx);
     const leaving = this.leaving >= 0;
     // after the press the text blinks fast and disappears
     const on = leaving

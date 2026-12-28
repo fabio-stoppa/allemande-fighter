@@ -18,6 +18,7 @@ import {
   drawSegments,
   drawShakenScene,
 } from '../../engine/ui.ts';
+import { sideRoom, view } from '../../engine/view.ts';
 import { OptionsScene } from '../options.ts';
 import type { Game } from '../scene.ts';
 import { trainingSettings } from './training.ts';
@@ -234,7 +235,7 @@ export class PauseMenu {
     const src = ctx.canvas;
     if (!this.frozen || this.frozen.width !== src.width || this.frozen.height !== src.height) {
       drawFight(ctx);
-      this.frozen = blurred(src, (PAUSE_BLUR * src.width) / W);
+      this.frozen = blurred(src, (PAUSE_BLUR * src.width) / view.w);
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -242,7 +243,15 @@ export class PauseMenu {
     ctx.restore();
 
     ctx.fillStyle = 'rgba(4,3,8,0.5)';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, view.w, H);
+    ctx.save();
+    ctx.translate(sideRoom(), 0);
+    this.drawOver(ctx);
+    ctx.restore();
+  }
+
+  /** The open menu (options, move list or the pause itself), in the centered W-wide area. */
+  private drawOver(ctx: CanvasRenderingContext2D): void {
     if (this.options) return this.options.draw(ctx);
     // same look as the title and options: slanted frame, cards and the tube-TV shake
     const side = this.movesOf;

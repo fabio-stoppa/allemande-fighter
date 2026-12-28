@@ -9,6 +9,7 @@ import { cue, whoosh } from '../engine/sfx.ts';
 import { IMPACT } from '../engine/fonts.ts';
 import { easeBack } from '../engine/logo.ts';
 import { drawText } from '../engine/render.ts';
+import { fillScreen } from '../engine/view.ts';
 import type { Game, Scene } from './scene.ts';
 
 const IN = [16, 46] as const; // the lettering arrives
@@ -50,7 +51,7 @@ export class SplashScene implements Scene {
   draw(ctx: CanvasRenderingContext2D): void {
     const t = this.t;
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, W, H);
+    fillScreen(ctx);
 
     const arrive = phase(t, IN);
     const fade = 1 - phase(t, OUT);

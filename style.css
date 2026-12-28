@@ -23,10 +23,11 @@ body {
   justify-content: center;
 }
 
+/* --ratio: the picture's width / height, set by main.ts (16:9, or wider with TELA LARGA) */
 #game,
 #game-2d {
-  width: min(100vw, calc(100vh * 16 / 9));
-  height: min(100vh, calc(100vw * 9 / 16));
+  width: min(100vw, calc(100vh * var(--ratio, 1.777778)));
+  height: min(100vh, calc(100vw / var(--ratio, 1.777778)));
   display: block;
 }
 

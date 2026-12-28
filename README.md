@@ -73,7 +73,7 @@ If you press two attacks together, the stronger one wins.
 - **Falling and getting up**: the sweep, the throw and any hit on someone in the air knock down. While down and getting up, nothing hits.
 - Crouching, the body is lower: high attacks can go over it.
 
-**Options:** on the title screen, pick **OPÇÕES** to toggle the old-TV (CRT) filter and set the music and effects volume. The **C** key also toggles the filter. Everything is saved in the browser.
+**Options:** on the title screen, pick **OPÇÕES** to toggle the old-TV (CRT) filter, let the game fill screens wider than 16:9, such as most phones (**TELA LARGA**: you see more of the stage, but distances and rules stay the same) and set the music and effects volume. The **C** key also toggles the filter. Everything is saved in the browser.
 
 **Gamepad:** just plug it in (in Firefox, press a button for it to show up). The first gamepad connected is 1P, the second is 2P.
 

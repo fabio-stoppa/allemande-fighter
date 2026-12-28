@@ -36,7 +36,17 @@ describe('settings', () => {
     const s = await load(fakeStorage());
     assert.deepEqual(
       { ...s.settings },
-      { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false, match: DEFAULT_SETUP },
+      {
+        crt: true,
+        wide: false,
+        resolution: '16bit',
+        quality: 'auto',
+        music: 8,
+        sfx: 8,
+        voice: 8,
+        fps: false,
+        match: DEFAULT_SETUP,
+      },
     );
     assert.equal(s.musicLevel(), 0.8);
     assert.equal(s.sfxLevel(), 0.8 * s.SFX_MAX);
@@ -46,6 +56,7 @@ describe('settings', () => {
   it('loads saved values, clamping and rounding the volumes', async () => {
     const saved = JSON.stringify({
       crt: false,
+      wide: true,
       resolution: '1440p',
       quality: 'low',
       music: 42,
@@ -58,6 +69,7 @@ describe('settings', () => {
       { ...s.settings },
       {
         crt: false,
+        wide: true,
         resolution: '1440p',
         quality: 'low',
         music: s.VOLUME_STEPS,
@@ -77,6 +89,7 @@ describe('settings', () => {
   it('ignores saved values of the wrong type', async () => {
     const saved = JSON.stringify({
       crt: 'no',
+      wide: 1,
       pixels: 1,
       resolution: '999p',
       quality: 'ultra',
@@ -88,7 +101,17 @@ describe('settings', () => {
     const s = await load(fakeStorage({ options: saved }));
     assert.deepEqual(
       { ...s.settings },
-      { crt: true, resolution: '16bit', quality: 'auto', music: 8, sfx: 8, voice: 8, fps: false, match: DEFAULT_SETUP },
+      {
+        crt: true,
+        wide: false,
+        resolution: '16bit',
+        quality: 'auto',
+        music: 8,
+        sfx: 8,
+        voice: 8,
+        fps: false,
+        match: DEFAULT_SETUP,
+      },
     );
   });
 
@@ -135,6 +158,17 @@ describe('settings', () => {
     assert.equal(s.renderScale('2160p', 8, true), 4);
     assert.equal(s.renderScale('720p', 8, true), 720 / 270);
     assert.equal(s.renderScale('16bit', 8, true), 1);
+  });
+
+  it('shows more of the stage on a wide screen only when asked, up to the stage width', async () => {
+    const s = await load(fakeStorage());
+    assert.equal(s.screenWidth(false, 844, 390), 480);
+    assert.equal(s.screenWidth(true, 1920, 1080), 480);
+    assert.equal(s.screenWidth(true, 800, 360), 600); // a 20:9 phone
+    assert.equal(s.screenWidth(true, 844, 390), 584); // even, so the centered menus sit on whole pixels
+    assert.equal(s.screenWidth(true, 3840, 1080), 640); // 32:9: no more background to show
+    assert.equal(s.screenWidth(true, 1024, 768), 480); // narrower than 16:9: bars above and below, as always
+    assert.equal(s.screenWidth(true, 0, 0), 480); // hidden window
   });
 
   it('picks the cheap drawing on touch devices and slow computers only in AUTO', async () => {

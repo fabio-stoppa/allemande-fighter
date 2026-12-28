@@ -3,6 +3,7 @@ import { H, W } from '../../core/config.ts';
 import { INTRO_FRAMES, WIN_POSE_FRAME, type Match } from '../../core/match.ts';
 import { drawText, textWidth } from '../../engine/render.ts';
 import { drawBand, drawSlant, slantPath } from '../../engine/ui.ts';
+import { view } from '../../engine/view.ts';
 import type { VictoryZoom } from './victory.ts';
 
 export type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
@@ -82,14 +83,14 @@ export class Banners {
     // the middle, so the side they were on relative to the loser isn't enough
     if (kind === 'end' && !this.side) {
       const end = v.endZoom();
-      this.side = end && end.ax < W / 2 ? 1 : -1;
+      this.side = end && end.ax < view.w / 2 ? 1 : -1;
     }
-    const cx = W / 2;
-    const room = W - 40;
+    const cx = view.w / 2;
+    const room = W - 40; // the same text size on every screen
 
     if (kind === 'end') return this.drawWinBanner(ctx, text, at, v);
     const lineColor = kind === 'ko' ? '#ef4444' : '#facc15';
-    drawBand(ctx, cy, kind === 'round' ? 34 : 50, { color: lineColor, reveal });
+    drawBand(ctx, cy, kind === 'round' ? 34 : 50, { color: lineColor, reveal, width: view.w });
 
     // comes in big and shrinks, as in the arcades
     const pop = Math.max(0, 1 - at / 8);
@@ -131,12 +132,12 @@ export class Banners {
     // side: from the winner toward the banner
     const side = this.side;
     const zoom = v.zoom;
-    const ax = zoom?.ax ?? W / 2;
+    const ax = zoom?.ax ?? view.w / 2;
     const ay = (zoom?.ay ?? H / 2) + v.camY;
     const body = winner ? v.winnerHeight * WIN_BODY * (zoom?.z ?? 1) : 0;
     // where the text may start: just outside the body
     const start = ax + side * (body + WIN_GAP);
-    const room = Math.max(80, side > 0 ? W - 8 - start : start - 8);
+    const room = Math.max(80, side > 0 ? view.w - 8 - start : start - 8);
     // a position measured from `start`, away from the winner
     const along = (u: number) => start + side * u;
     const tilt = -side * WIN_TILT;

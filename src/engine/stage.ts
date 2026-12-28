@@ -16,19 +16,21 @@ const WALL_PARALLAX = 0.6;
 /** where the wall meets the floor */
 const HORIZON = FLOOR - 34;
 
-/** How far the camera moves (0 = stage the size of the screen). */
-export const cameraRange = (stage: LoadedStage) => Math.max(0, stage.width - W);
+// `screenW` in this file: how many game pixels wide the picture is (W, or more in a wide fight: view.w)
 
-/** Camera position that puts stage point x in the middle of the screen. */
-export function cameraFor(stage: LoadedStage, x: number): number {
-  return Math.min(cameraRange(stage), Math.max(0, x - W / 2));
+/** How far the camera moves (0 = stage the size of the screen, or narrower). */
+export const cameraRange = (stage: LoadedStage, screenW = W) => Math.max(0, stage.width - screenW);
+
+/** Camera position that puts stage point x in the middle of the screen; a stage narrower than the screen stays centered. */
+export function cameraFor(stage: LoadedStage, x: number, screenW = W): number {
+  if (stage.width < screenW) return Math.round((stage.width - screenW) / 2);
+  return Math.min(cameraRange(stage, screenW), Math.max(0, x - screenW / 2));
 }
 
-const wallWidth = (stage: LoadedStage) => W + cameraRange(stage) * WALL_PARALLAX;
+const wallWidth = (stage: LoadedStage, screenW: number) => screenW + cameraRange(stage, screenW) * WALL_PARALLAX;
 
 /** Spotlights spread across the whole wall, one every ~96 px. */
-function lightsX(stage: LoadedStage): number[] {
-  const w = wallWidth(stage);
+function lightsX(w: number): number[] {
   const n = Math.max(5, Math.round(w / 96));
   return Array.from({ length: n }, (_, i) => Math.round(((i + 0.5) * w) / n));
 }
@@ -201,15 +203,22 @@ function sampleLight(stage: LoadedStage, kind: 'rim' | 'ambient', x: number, ste
 }
 
 /**
- * @param camX how far the camera has moved right (0 to stage.width - 480).
+ * @param camX how far the camera has moved right (0 to stage.width - screenW).
  *             Without it, shows the middle of the stage.
  */
 /**
  * `still`: the background image even when there's a video (small previews: a video frame costs far
  * more to draw). BAIXA quality (view.lite) always uses the image, when the stage has one.
  */
-export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = cameraRange(stage) / 2, still = false): void {
-  const range = cameraRange(stage);
+export function drawStage(
+  ctx: Ctx,
+  stage: LoadedStage,
+  t: number,
+  camX = cameraRange(stage) / 2,
+  still = false,
+  screenW = W,
+): void {
+  const range = cameraRange(stage, screenW);
   const along = range > 0 ? Math.min(1, Math.max(0, camX / range)) : 0.5;
   const video = (still || view.lite) && stage.background ? null : stage.backgroundVideo;
   if (video) keepPlaying(video);
@@ -224,27 +233,30 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
     // image height = screen height; the extra width is how far it scrolls. If it's too narrow
     // for the whole stage (16:9 video), scales up to cover the width and crops at the top
     // (the floor stays flush with the bottom edge)
-    const s = Math.max(H / src.ih, Math.max(W, stage.width) / src.iw);
+    const s = Math.max(H / src.ih, Math.max(screenW, stage.width) / src.iw);
     const w = src.iw * s;
     const h = src.ih * s;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    const x = -(w - W) * along;
+    const x = -(w - screenW) * along;
     // the still image is shrunk once to the size it's shown at: scaling a big picture down on every frame is slow
     const img = src.img === stage.background ? shownStill(stage.background, w, h) : src.img;
     ctx.drawImage(img, x, H - h, w, h);
     noteLight(stage, src.img, src.iw, src.ih, x, w);
     ctx.imageSmoothingEnabled = false;
   } else {
-    const wallX = -(wallWidth(stage) - W) * along;
-    ctx.drawImage(wallLayer(stage), wallX, 0, wallWidth(stage), H);
-    const wall = wallLayer(stage);
-    noteLight(stage, wall, wall.width, wall.height, wallX, wallWidth(stage));
-    ctx.drawImage(floorLayer(stage), -camX, 0, stage.width, H);
+    const wallW = wallWidth(stage, screenW);
+    const wallX = -(wallW - screenW) * along;
+    const wall = wallLayer(stage, wallW);
+    ctx.drawImage(wall, wallX, 0, wallW, H);
+    noteLight(stage, wall, wall.width, wall.height, wallX, wallW);
+    // the floor reaches both edges even when the stage is narrower than the screen
+    const floorW = Math.max(stage.width, screenW);
+    ctx.drawImage(floorLayer(stage, floorW), (stage.width - floorW) / 2 - camX, 0, floorW, H);
     ctx.save();
     ctx.translate(wallX, 0);
-    drawNeon(ctx, stage, t, wallWidth(stage) / 2);
-    drawBeams(ctx, stage, t);
+    drawNeon(ctx, stage, t, wallW / 2);
+    drawBeams(ctx, wallW, t);
     ctx.restore();
   }
   // darkens the top of the screen so the life bar shows up well
@@ -252,11 +264,11 @@ export function drawStage(ctx: Ctx, stage: LoadedStage, t: number, camX = camera
   g.addColorStop(0, 'rgba(0,0,0,0.5)');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, 54);
+  ctx.fillRect(0, 0, screenW, 54);
   // and the background above the screen, which a jump reveals when the camera rises: without this
   // the shade slides down with the stage and leaves a bright strip under the life bars
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(0, -H, W, H);
+  ctx.fillRect(0, -H, screenW, H);
 }
 
 /** the still background at the size it's shown (w × h game pixels), redone when the scale changes */
@@ -282,37 +294,35 @@ function shownStill(img: HTMLImageElement, w: number, h: number): CanvasImageSou
 
 // ---------- static parts (drawn once per stage) ----------
 
-// rebuilt when the scale changes (window resized), so they stay crisp
-const cache = new Map<string, { scale: number; canvas: HTMLCanvasElement }>();
+// rebuilt when the scale or the width changes (window resized, TELA LARGA), so they stay crisp
+const cache = new Map<string, { scale: number; width: number; canvas: HTMLCanvasElement }>();
 
 function cached(key: string, width: number, draw: (ctx: Ctx) => void): HTMLCanvasElement {
   const scale = view.scale;
   const hit = cache.get(key);
-  if (hit && hit.scale === scale) return hit.canvas;
+  if (hit && hit.scale === scale && hit.width === width) return hit.canvas;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(H * scale);
   const ctx = canvas.getContext('2d')!;
   ctx.scale(scale, scale);
   draw(ctx);
-  cache.set(key, { scale, canvas });
+  cache.set(key, { scale, width, canvas });
   return canvas;
 }
 
 /** Wall, foam and truss: moves slowly. */
-function wallLayer(stage: LoadedStage): HTMLCanvasElement {
-  const w = wallWidth(stage);
+function wallLayer(stage: LoadedStage, w: number): HTMLCanvasElement {
   return cached(stage.id + ':wall', w, ctx => {
     drawWall(ctx, stage, w);
     drawFoam(ctx, 26, 58);
     drawFoam(ctx, w - 26 - 76, 58);
-    drawTruss(ctx, stage, w);
+    drawTruss(ctx, w);
   });
 }
 
 /** Floor, amplifiers and drums: moves with the fighters. */
-function floorLayer(stage: LoadedStage): HTMLCanvasElement {
-  const w = stage.width;
+function floorLayer(stage: LoadedStage, w: number): HTMLCanvasElement {
   return cached(stage.id + ':floor', w, ctx => {
     drawFloor(ctx, stage, w);
     drawAmp(ctx, 20, HORIZON + 12);
@@ -386,7 +396,7 @@ function drawFoam(ctx: Ctx, x: number, y: number): void {
 }
 
 /** Lighting truss on the ceiling, with the spotlights. */
-function drawTruss(ctx: Ctx, stage: LoadedStage, width: number): void {
+function drawTruss(ctx: Ctx, width: number): void {
   const y = 8;
   ctx.fillStyle = '#3b3b45';
   ctx.fillRect(0, y, width, 2);
@@ -400,7 +410,7 @@ function drawTruss(ctx: Ctx, stage: LoadedStage, width: number): void {
     ctx.lineTo(x + 5, y + 8);
     ctx.fill();
   }
-  for (const x of lightsX(stage)) {
+  for (const x of lightsX(width)) {
     ctx.fillStyle = '#18181d';
     ctx.fillRect(x - 6, y + 10, 12, 10);
     ctx.fillStyle = '#3d3d47';
@@ -561,10 +571,10 @@ function drawNeon(ctx: Ctx, stage: LoadedStage, t: number, x: number): void {
   ctx.restore();
 }
 
-function drawBeams(ctx: Ctx, stage: LoadedStage, t: number): void {
+function drawBeams(ctx: Ctx, wallW: number, t: number): void {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  lightsX(stage).forEach((x, i) => {
+  lightsX(wallW).forEach((x, i) => {
     const sway = Math.sin(t * 0.013 + i * 1.7) * 60;
     const bottom = FLOOR + 6;
     const g = ctx.createLinearGradient(0, 30, 0, bottom);

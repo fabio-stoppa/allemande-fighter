@@ -35,6 +35,7 @@ import {
 import { spawnRipple } from '../engine/ripple.ts';
 import { hasSpinFrames, sheetFrame, shownPose } from '../core/animation.ts';
 import { drawFighterShadow, drawFighterSprite, drawProjectile, drawSpecialFx, type Rim } from '../engine/render.ts';
+import { sideRoom, view } from '../engine/view.ts';
 import { cameraFor, drawStage, stageGlowAt, stageLightAt, stageRimAt } from '../engine/stage.ts';
 import { altColorsNow } from '../engine/palette.ts';
 import { CLOUD_TONES, Effects } from '../engine/fx.ts';
@@ -150,6 +151,8 @@ export class FightScene implements Scene {
   private camX = 0;
   /** how far the camera has risen (pixels): on a high jump, so the head stays on screen */
   private camY = 0;
+  /** the picture's width the camera was placed for (it changes with the window and TELA LARGA) */
+  private camW = view.w;
   /** pause menu open (the fight is frozen), or null */
   private pause: PauseMenu | null = null;
   /** already chose to leave the fight (waiting for the transition) */
@@ -176,6 +179,7 @@ export class FightScene implements Scene {
     const controls = ([0, 1] as const).map(i => this.cpus[i] ?? players[this.playerOf(i) ?? 0]);
     this.match = new Match(this.defs, [controls[0], controls[1]], {
       width: stage.width,
+      // always W, however wide the picture is (view.w): the same distances on every screen
       screen: W,
       roundsToWin: roundsToWin(this.setup.rounds),
       roundTime: roundTime(this.setup.time),
@@ -227,7 +231,7 @@ export class FightScene implements Scene {
   /** The camera aims at the point between the two fighters. */
   private cameraTarget(): number {
     const [a, b] = this.match.fighters;
-    return cameraFor(this.stage, (a.x + b.x) / 2);
+    return cameraFor(this.stage, (a.x + b.x) / 2, view.w);
   }
 
   /** Raises the camera just enough for a high jumper's head to fit on screen. */
@@ -684,6 +688,11 @@ export class FightScene implements Scene {
 
   private drawFight(ctx: CanvasRenderingContext2D): void {
     const m = this.match;
+    // the picture got wider or narrower (maybe while paused): straight to the new spot
+    if (this.camW !== view.w) {
+      this.camW = view.w;
+      this.camX = this.cameraTarget();
+    }
     const pixelArt = this.game.content.game.pixelArt;
     // the HUD is drawn in plain screen coordinates, without shake, camera or zoom
     const base = ctx.getTransform();
@@ -701,7 +710,7 @@ export class FightScene implements Scene {
     const camY = Math.round(this.camY);
     if (camY > 0) {
       ctx.fillStyle = this.stage.colors.top;
-      ctx.fillRect(-20, -20, W + 40, camY + 21);
+      ctx.fillRect(-20, -20, view.w + 40, camY + 21);
       ctx.translate(0, camY);
     }
     // whatever stays fixed on screen (banner, victory rays) is left out of the zoom
@@ -709,10 +718,10 @@ export class FightScene implements Scene {
     const zoom = this.victoryZoom(cam);
     if (zoom) applyZoom(ctx, zoom);
     this.applyPunch(ctx, cam);
-    drawStage(ctx, this.stage, this.t, cam);
+    drawStage(ctx, this.stage, this.t, cam, false, view.w);
     if (this.dim > 0) {
       ctx.fillStyle = `rgba(6, 4, 16, ${Math.min(SUPER_DIM_ALPHA, DIM_ALPHA * this.dim)})`;
-      ctx.fillRect(-20, -20, W + 40, H + 40);
+      ctx.fillRect(-20, -20, view.w + 40, H + 40);
     }
     ctx.save();
     ctx.setTransform(screen);
@@ -723,6 +732,7 @@ export class FightScene implements Scene {
     // the HUD goes right over the stage: the fighters (standing, jumping or in the victory zoom),
     // the banners and the effects all pass in front of the life bars and portraits
     ctx.setTransform(base);
+    ctx.translate(sideRoom(), 0);
     this.hud.draw(ctx, { match: m, defs: this.defs, stage: this.stage, t: this.t, pixelArt, tags: this.tags() });
     ctx.restore();
     // from here on, everything in stage coordinates (the camera offsets)
@@ -747,7 +757,7 @@ export class FightScene implements Scene {
       ctx.save();
       ctx.setTransform(base);
       ctx.fillStyle = `rgba(4, 3, 10, ${VICTORY_FOCUS * this.victory})`;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, view.w, H);
       ctx.restore();
     }
 
@@ -785,12 +795,12 @@ export class FightScene implements Scene {
       ctx.save();
       ctx.globalCompositeOperation = 'difference';
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, view.w, H);
       ctx.restore();
     }
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(255,255,255,${this.flash * 0.6})`;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, view.w, H);
     }
   }
 

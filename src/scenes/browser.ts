@@ -3,6 +3,7 @@
 // much worse. It can't be skipped: it stays up for a few seconds, then the FABCOM intro follows as usual.
 import { H, W } from '../core/config.ts';
 import { drawText } from '../engine/render.ts';
+import { fillScreen } from '../engine/view.ts';
 import type { Game, Scene } from './scene.ts';
 
 const FADE = 20;
@@ -36,7 +37,7 @@ export class BrowserNoticeScene implements Scene {
 
   draw(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, W, H);
+    fillScreen(ctx);
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, this.t / FADE, (END - this.t) / FADE));
     const body = { size: 7, font: 'body', color: '#d4d4d8', shadow: false } as const;

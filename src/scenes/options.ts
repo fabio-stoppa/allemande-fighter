@@ -1,4 +1,4 @@
-// OPÇÕES screen (opened from the title screen): CRT filter, resolution, full screen, FPS counter, volumes,
+// OPÇÕES screen (opened from the title screen): wide screen, CRT filter, resolution, full screen, FPS counter, volumes,
 // the controls and, when a new version is ready, the restart that installs it.
 // ↑ ↓ picks the row, ← → changes the value, punch/START confirms, kick goes back; by touch, tap the value itself.
 import { H, W } from '../core/config.ts';
@@ -22,10 +22,22 @@ import {
   drawSegments,
   drawShakenScene,
 } from '../engine/ui.ts';
+import { fillScreen } from '../engine/view.ts';
 import type { Game, Scene } from './scene.ts';
 
 type Row =
-  'crt' | 'resolution' | 'quality' | 'fullscreen' | 'fps' | 'music' | 'sfx' | 'voice' | 'controls' | 'update' | 'back';
+  | 'wide'
+  | 'crt'
+  | 'resolution'
+  | 'quality'
+  | 'fullscreen'
+  | 'fps'
+  | 'music'
+  | 'sfx'
+  | 'voice'
+  | 'controls'
+  | 'update'
+  | 'back';
 /** on an iPhone the full-screen row opens the steps to install the game instead */
 const needsInstall = fullscreenNeedsInstall();
 /** the full-screen row only shows where there is a way to it (not inside some iframes) */
@@ -33,6 +45,7 @@ const canFullscreen = needsInstall || (typeof document !== 'undefined' && docume
 /** the rows always there; 'update' joins them, before VOLTAR, when a new version is ready */
 const BASE_ROWS: Row[] = [
   ...(canFullscreen ? ['fullscreen' as const] : []),
+  'wide',
   'resolution',
   'quality',
   'crt',
@@ -43,7 +56,10 @@ const BASE_ROWS: Row[] = [
   'controls',
   'back',
 ];
+/** the plain NÃO / SIM options */
+const isToggle = (row: Row): row is 'wide' | 'crt' | 'fps' => row === 'wide' || row === 'crt' || row === 'fps';
 const LABELS: Record<Row, string> = {
+  wide: 'TELA LARGA',
   crt: 'FILTRO CRT',
   resolution: 'RESOLUÇÃO',
   quality: 'QUALIDADE',
@@ -58,7 +74,7 @@ const LABELS: Record<Row, string> = {
 };
 
 /** rows get a little tighter once there are more than 7, so the panel still clears the help line */
-const pitchOf = (n: number) => (n > 10 ? 17 : n > 9 ? 18 : n > 8 ? 19 : n > 7 ? 20 : 22);
+const pitchOf = (n: number) => (n > 11 ? 16 : n > 10 ? 17 : n > 9 ? 18 : n > 8 ? 19 : n > 7 ? 20 : 22);
 const PANEL_X = { x: W / 2 - 150, w: 300 };
 /** grows with the rows; each extra row also lifts the panel a little so it stays clear of the help line */
 const panelOf = (n: number) => ({ ...PANEL_X, y: Math.max(42, 72 - (n - 6) * 10), h: 18 + n * pitchOf(n) });
@@ -141,7 +157,14 @@ export class OptionsScene implements Scene {
       if (row === 'back') return this.leave();
       if (row === 'controls') return this.openPanel('controls');
       if (row === 'update') return restartToUpdate();
-      if (row === 'crt' || row === 'resolution' || row === 'quality' || row === 'fullscreen' || row === 'fps')
+      if (
+        row === 'crt' ||
+        row === 'resolution' ||
+        row === 'quality' ||
+        row === 'fullscreen' ||
+        row === 'fps' ||
+        row === 'wide'
+      )
         this.change(row, 1, true);
     }
   }
@@ -199,7 +222,8 @@ export class OptionsScene implements Scene {
       now = settings[row];
       to = meterAt(x, x0, VALUE_W - VOLUME_NUM_W, VOLUME_STEPS);
     } else {
-      now = (row === 'fullscreen' ? document.fullscreenElement : row === 'crt' ? settings.crt : settings.fps) ? 1 : 0;
+      const on = row === 'fullscreen' ? document.fullscreenElement : isToggle(row) && settings[row];
+      now = on ? 1 : 0;
       to = segmentAt(x, x0, VALUE_W, 2);
     }
     if (to === null || to === now) return false;
@@ -227,7 +251,7 @@ export class OptionsScene implements Scene {
       // not a saved option: browsers only enter full screen right after a key press or touch, never on load
       void toggleFullscreen();
       blip();
-    } else if (row === 'crt' || row === 'fps') {
+    } else if (isToggle(row)) {
       updateSettings({ [row]: !settings[row] });
       blip();
     } else if (row === 'resolution') {
@@ -306,7 +330,7 @@ export class OptionsScene implements Scene {
         return;
       }
       drawText(ctx, LABELS[row], LABEL_X + (selected ? 3 : 0), y, { size: 7, align: 'left', color, shadow: false });
-      if (row === 'crt' || row === 'fps') this.drawSegments(ctx, y, ['NÃO', 'SIM'], settings[row] ? 1 : 0, selected);
+      if (isToggle(row)) this.drawSegments(ctx, y, ['NÃO', 'SIM'], settings[row] ? 1 : 0, selected);
       else if (row === 'resolution') this.drawPicker(ctx, y, selected);
       else if (row === 'quality')
         this.drawSegments(
@@ -371,7 +395,7 @@ export class OptionsScene implements Scene {
   /** Background: the school's video looping, darkened (without video, just black). */
   private drawBackground(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#07040a';
-    ctx.fillRect(0, 0, W, H);
+    fillScreen(ctx);
     drawMenuVideo(ctx, this.game.content.menuVideo, { veil: 0.6, t: this.t });
   }
 

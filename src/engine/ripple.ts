@@ -1,7 +1,8 @@
 // Liquid shockwaves: a ring that bends the image as it spreads from a point (the parry).
 // The scenes spawn them; main.ts hands the live ones to the WebGL filter (crt.ts), which does the
 // bending. Without WebGL, drawRippleFallback wobbles strips of the 2D frame instead.
-import { H, W } from '../core/config.ts';
+import { H } from '../core/config.ts';
+import { view } from './view.ts';
 
 export interface Ripple {
   /** center, in screen game pixels */
@@ -39,7 +40,7 @@ export function spawnRipple(x: number, y: number, now = performance.now(), stren
 export function activeRipples(now = performance.now()): RippleState[] {
   ripples = ripples.filter(r => now - r.born < RIPPLE_LIFE);
   return ripples.map(r => ({
-    u: r.x / W,
+    u: r.x / view.w,
     v: r.y / H,
     age: Math.max(0, (now - r.born) / RIPPLE_LIFE),
     strength: r.strength,

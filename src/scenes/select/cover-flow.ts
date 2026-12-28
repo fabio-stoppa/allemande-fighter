@@ -5,6 +5,7 @@ import type { LoadedStage } from '../../content/loader.ts';
 import { DISPLAY } from '../../engine/fonts.ts';
 import { drawStage } from '../../engine/stage.ts';
 import { drawBlurredShadow, slantPath } from '../../engine/ui.ts';
+import { sideRoom } from '../../engine/view.ts';
 import { drawName, type NameLook } from './text.ts';
 
 /** 16:9 covers; vertical center of the covers (middle of the screen) */
@@ -135,8 +136,8 @@ export class CoverFlow {
     const bob = Math.sin(v.t * 0.15) * 1.5;
     ctx.save();
     for (const [ax, dir] of [
-      [12 - bob, -1],
-      [W - 12 + bob, 1],
+      [12 - bob - sideRoom(), -1],
+      [W - 12 + bob + sideRoom(), 1],
     ] as const) {
       const arrow = (g: CanvasRenderingContext2D) => {
         g.beginPath();

@@ -22,6 +22,7 @@ import {
   touchedBack,
 } from '../engine/ui.ts';
 import { settings } from '../engine/settings.ts';
+import { fillScreen, sideRoom, view } from '../engine/view.ts';
 import type { Game, Scene } from './scene.ts';
 import { altArt } from '../engine/palette.ts';
 import { CoverFlow, flowAt } from './select/cover-flow.ts';
@@ -57,6 +58,10 @@ const ROLL_LAND = 48;
 const ROLL_END = 80;
 /** center of each large art (distance from the screen edge) */
 const ART_X = 112;
+/** The screen's real edge on a side (menus are laid out in the centered W-wide area: see sideRoom). */
+const edgeX = (p: 0 | 1): number => (p === 0 ? -sideRoom() : W + sideRoom());
+/** `x` from the left for 1P, mirrored for 2P; on a wide screen, moved outward by half of the extra room. */
+const artX = (p: 0 | 1, x: number): number => (p === 0 ? x - sideRoom() / 2 : W - x + sideRoom() / 2);
 const COLORS = ['#ef4444', '#38bdf8'];
 const TINTS = ['rgba(220,38,38,0.35)', 'rgba(37,99,235,0.35)'];
 
@@ -367,9 +372,9 @@ export class SelectScene implements Scene {
     ctx.save();
     ctx.globalAlpha = open;
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(0, 0, W, H);
+    fillScreen(ctx);
     ctx.restore();
-    drawBand(ctx, 112, 40 * open, { color: '#38bdf8', alpha: 0.9 });
+    drawBand(ctx, 112, 40 * open, { color: '#38bdf8', alpha: 0.9, x: -sideRoom(), width: view.w });
     if (open < 0.6) return;
     const slide = Math.max(0, 1 - age / 10) * W;
     const flash = Math.floor(age / 4) % 2 === 0 ? '#fde047' : '#fb923c';
@@ -394,11 +399,16 @@ export class SelectScene implements Scene {
       0,
       g => {
         if (menuVideo) drawMenuVideo(g, menuVideo, { veil: 0.55, t: this.t });
-        else drawStage(g, stages[0], this.t);
+        else {
+          g.save();
+          g.translate(-sideRoom(), 0);
+          drawStage(g, stages[0], this.t, undefined, false, view.w);
+          g.restore();
+        }
         g.fillStyle = `rgba(4,3,8,${menuVideo ? 0.5 : 0.86})`;
-        g.fillRect(0, 0, W, H);
+        fillScreen(g);
         for (const p of [0, 1] as const) {
-          const tint = g.createLinearGradient(p === 0 ? 0 : W, 0, W / 2, 0);
+          const tint = g.createLinearGradient(edgeX(p), 0, W / 2, 0);
           tint.addColorStop(0, TINTS[p]);
           tint.addColorStop(1, 'rgba(0,0,0,0)');
           g.fillStyle = tint;
@@ -426,7 +436,7 @@ export class SelectScene implements Scene {
       this.drawSideName(
         ctx,
         this.mystery(p) ? '???' : f.name.toUpperCase(),
-        p === 0 ? W * 0.27 : W * 0.73,
+        artX(p, W * 0.27),
         100,
         'center',
         p,
@@ -443,7 +453,7 @@ export class SelectScene implements Scene {
       // the background: the first colors stay up for the split second it takes)
       const same = p === 1 && this.shown(0) === this.shown(1);
       const f = (same && altArt(fighters[this.shown(p)])) || fighters[this.shown(p)];
-      const x = p === 0 ? ART_X : W - ART_X;
+      const x = artX(p, ART_X);
       const enter = 1 - (1 - Math.min(1, this.artT[p] / 6)) ** 2;
       const settle = 1 - (1 - Math.min(1, this.artT[p] / 14)) ** 3;
       const lockAge = this.lockT[p];
@@ -478,7 +488,7 @@ export class SelectScene implements Scene {
 
     // dark veil over everything (background and art); only the grid and text sit above it
     ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(0, 0, W, H);
+    fillScreen(ctx);
     const dark = ctx.createLinearGradient(0, 0, 0, H);
     dark.addColorStop(0, 'rgba(0,0,0,0.7)');
     dark.addColorStop(0.22, 'rgba(0,0,0,0)');
@@ -486,16 +496,16 @@ export class SelectScene implements Scene {
     dark.addColorStop(0.85, 'rgba(0,0,0,0.7)');
     dark.addColorStop(1, 'rgba(0,0,0,0.95)');
     ctx.fillStyle = dark;
-    ctx.fillRect(0, 0, W, H);
+    fillScreen(ctx);
     // and more at the edges, under the name and info (round, no hard line)
     for (const p of [0, 1] as const) {
-      const cx = p === 0 ? 0 : W;
+      const cx = edgeX(p);
       const g = ctx.createRadialGradient(cx, 204, 0, cx, 204, 160);
       g.addColorStop(0, 'rgba(0,0,0,0.6)');
       g.addColorStop(0.5, 'rgba(0,0,0,0.35)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
-      ctx.fillRect(p === 0 ? 0 : W - 160, 30, 160, H - 30);
+      ctx.fillRect(p === 0 ? cx : cx - 160, 30, 160, H - 30);
     }
 
     for (const p of [0, 1] as const) this.drawInfo(ctx, p);
@@ -518,7 +528,7 @@ export class SelectScene implements Scene {
       if (!this.locked[p]) continue;
       const pop = Math.max(0, 1 - this.lockT[p] / 6);
       ctx.save();
-      ctx.translate(p === 0 ? ART_X + 36 : W - ART_X - 36, 84);
+      ctx.translate(artX(p, ART_X + 36), 84);
       ctx.rotate(p === 0 ? -0.12 : 0.12);
       ctx.scale(1 + pop, 1 + pop);
       drawSlant(ctx, -34, -8, 68, 16, { skew: 4, fill: '#facc15', stroke: '#111', lineWidth: 1.5, drop: 2 });
@@ -542,15 +552,15 @@ export class SelectScene implements Scene {
   private halfPath(ctx: CanvasRenderingContext2D, p: 0 | 1): void {
     ctx.beginPath();
     if (p === 0) {
-      ctx.moveTo(0, 0);
+      ctx.moveTo(edgeX(0), 0);
       ctx.lineTo(W / 2 + 30, 0);
       ctx.lineTo(W / 2 - 30, H);
-      ctx.lineTo(0, H);
+      ctx.lineTo(edgeX(0), H);
     } else {
-      ctx.moveTo(W, 0);
+      ctx.moveTo(edgeX(1), 0);
       ctx.lineTo(W / 2 + 30, 0);
       ctx.lineTo(W / 2 - 30, H);
-      ctx.lineTo(W, H);
+      ctx.lineTo(edgeX(1), H);
     }
   }
 
@@ -558,7 +568,7 @@ export class SelectScene implements Scene {
   private drawInfo(ctx: CanvasRenderingContext2D, p: 0 | 1): void {
     const f = this.game.content.fighters[this.shown(p)];
     const left = p === 0;
-    const edge = left ? 12 : W - 12;
+    const edge = left ? edgeX(0) + 12 : edgeX(1) - 12;
     const align = left ? 'left' : 'right';
     const color = this.locked[p] ? '#facc15' : COLORS[p];
     const at = (w: number): number => (left ? edge : edge - w);
@@ -727,7 +737,7 @@ export class SelectScene implements Scene {
       g => {
         drawLiveStage(g, stage, this.t, this.shownT);
         g.fillStyle = 'rgba(0,0,0,0.25)';
-        g.fillRect(0, 0, W, H);
+        fillScreen(g);
         const dark = g.createLinearGradient(0, 0, 0, H);
         dark.addColorStop(0, 'rgba(0,0,0,0.8)');
         dark.addColorStop(0.2, 'rgba(0,0,0,0.1)');
@@ -736,7 +746,7 @@ export class SelectScene implements Scene {
         dark.addColorStop(0.8, 'rgba(0,0,0,0.75)');
         dark.addColorStop(1, 'rgba(0,0,0,0.95)');
         g.fillStyle = dark;
-        g.fillRect(0, 0, W, H);
+        fillScreen(g);
       },
       BG_SCALE_STAGE,
     );
@@ -747,7 +757,7 @@ export class SelectScene implements Scene {
       drawNoise(ctx, 0.45, this.t);
     if (blink > 0) {
       ctx.fillStyle = `rgba(255,255,255,${blink * (landed ? 0.6 : 0.25)})`;
-      ctx.fillRect(0, 0, W, H);
+      fillScreen(ctx);
     }
 
     const setup = this.phase === 'setup';
