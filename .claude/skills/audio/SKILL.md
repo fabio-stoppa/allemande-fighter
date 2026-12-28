@@ -24,17 +24,16 @@ reverb length, pre-delay, EQ, exciter, fake-stereo width, extra send for "big" l
 
 ## Where each sound goes
 
-| What                            | File                                           | Wiring                                                        |
-| ------------------------------- | ---------------------------------------------- | ------------------------------------------------------------- |
-| Announcer line                  | `public/announcer/<line>.mp3`                  | key in `public/announcer/announcer.json`                      |
-| Teacher's name (said on select) | `public/fighters/<id>/sounds/nome.mp3`         | `"sounds": {"select": "sounds/nome.mp3"}`                     |
-| Teacher hit/attack/ko/win       | `public/fighters/<id>/sounds/*.mp3`            | `sounds.attack/special/super/hit/ko/win` (`SoundKey`)         |
-| Winner line                     | `public/announcer/venceu-<fighter-folder>.mp3` | key `venceu-<id>`                                             |
-| Fight SFX (hits, swings, fall)  | `public/sfx/<kind>-<n>.mp3`                    | lists per kind in `public/sfx/sfx.json`                       |
-| Menu music                      | `public/menu/music.mp3`                        | `"music"` in `public/game.json`                               |
-| Fighter select music            | `public/menu/select.mp3`                       | `"selectMusic"` in `public/game.json`                         |
-| Menu music lead-in              | `public/menu/lead-in.mp3`                      | `"musicLeadIn"` in `public/game.json` (played once per visit) |
-| Stage music                     | `public/stages/<id>/music.mp3`                 | `"music"` in stage.json                                       |
+| What                            | File                                           | Wiring                                                |
+| ------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
+| Announcer line                  | `public/announcer/<line>.mp3`                  | key in `public/announcer/announcer.json`              |
+| Teacher's name (said on select) | `public/fighters/<id>/sounds/nome.mp3`         | `"sounds": {"select": "sounds/nome.mp3"}`             |
+| Teacher hit/attack/ko/win       | `public/fighters/<id>/sounds/*.mp3`            | `sounds.attack/special/super/hit/ko/win` (`SoundKey`) |
+| Winner line                     | `public/announcer/venceu-<fighter-folder>.mp3` | key `venceu-<id>`                                     |
+| Fight SFX (hits, swings, fall)  | `public/sfx/<kind>-<n>.mp3`                    | lists per kind in `public/sfx/sfx.json`               |
+| Menu music                      | `public/menu/music.mp3`                        | `"music"` in `public/game.json`                       |
+| Fighter select music            | `public/menu/select.mp3`                       | `"selectMusic"` in `public/game.json`                 |
+| Stage music                     | `public/stages/<id>/music.mp3`                 | `"music"` in stage.json                               |
 
 A teacher sound is one file or a list of takes (`"special": ["sounds/special-1.mp3", ...]`: random pick, never
 the same twice in a row). `super` is the MAX special (falls back to `special`); with neither, the shared
@@ -75,8 +74,7 @@ A missing line stays silent. `npm test` fails if announcer.json points at a miss
   Only the last song played stays decoded (about 23 MB a minute).
 - The menu theme has two versions of the same length, `menu/music.mp3` (busy: title, options, credits) and `menu/select.mp3`
   (quieter: fighter select), run together as layers of one `MusicTrack`; `playMusic(track, layer)` crossfades. Render both
-  from the same loop region and turn both down by the same amount, or their balance changes (the
-  lead-in too: it runs straight into the loop).
+  from the same loop region and turn both down by the same amount, or their balance changes.
 - Volumes come from `settings.ts` (`musicLevel()`/`sfxLevel()`). The options screen changes them live.
 
 ## Video audio
