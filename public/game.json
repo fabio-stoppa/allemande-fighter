@@ -4,6 +4,7 @@
   "pixelArt": true,
   "music": "menu/music.mp3",
   "selectMusic": "menu/select.mp3",
+  "musicLeadIn": "menu/lead-in.mp3",
   "menuVideo": "menu/background.mp4",
   "credits": [
     { "title": "Uma produção", "names": ["Escola de Música Allemande", "@allemandeescola"] },

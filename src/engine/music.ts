@@ -5,6 +5,8 @@
 // A song can have several layers: versions of the same length that run together, with one heard at a time
 // (the menu's busy version and the quieter one of the fighter select). Changing layers crossfades on the beat.
 //
+// It can also have a lead-in: a short file played once, the first time the song starts, right into the loop.
+//
 // A decoded song is big (about 23 MB a minute at 48 kHz, for each layer), so only the last one played stays
 // decoded; the others keep just the bytes of their files.
 
@@ -13,25 +15,33 @@ const LAYER_FADE = 0.6;
 /** The layers start this far ahead (s), so they all start on the same sample. */
 const START_AHEAD = 0.02;
 
+interface Decoded {
+  /** one per layer */
+  buffers: AudioBuffer[];
+  leadIn: AudioBuffer | null;
+}
 /** The last song decoded, so a rematch on the same stage starts at once. */
-let decoded: { track: MusicTrack; buffers: AudioBuffer[] } | null = null;
+let decoded: (Decoded & { track: MusicTrack }) | null = null;
 
 interface Playing {
+  /** one per layer, and then the lead-in when it was played */
   sources: AudioBufferSourceNode[];
   /** one per layer: 1 for the one heard, 0 for the others */
   layers: GainNode[];
   fade: GainNode;
   volume: GainNode;
-  /** when, on the context's clock, the song's start would have been */
+  /** when, on the context's clock, the loop's start would have been (ahead of now during the lead-in) */
   startedAt: number;
 }
 
 export class MusicTrack {
-  /** full addresses of the files, one per layer */
+  /** full addresses of the files: one per layer, and then the lead-in */
   readonly srcs: string[];
   private readonly bytes: Promise<(ArrayBuffer | null)[]>;
+  private readonly hasLeadIn: boolean;
+  private leadInPlayed = false;
   /** the decoding under way, so asking twice doesn't decode twice */
-  private decoding: Promise<AudioBuffer[]> | null = null;
+  private decoding: Promise<Decoded> | null = null;
   private playing: Playing | null = null;
   /** where to go on from, in seconds */
   private position = 0;
@@ -42,8 +52,9 @@ export class MusicTrack {
   private layer = 0;
 
   /** Starts downloading at once; a file that doesn't load stays silent. */
-  constructor(...srcs: string[]) {
-    this.srcs = srcs.map(src => new URL(src, location.href).href);
+  constructor(layers: string[], leadIn = '') {
+    this.hasLeadIn = !!leadIn;
+    this.srcs = [...layers, ...(leadIn ? [leadIn] : [])].map(src => new URL(src, location.href).href);
     this.bytes = Promise.all(
       this.srcs.map(src =>
         fetch(src)
@@ -60,7 +71,7 @@ export class MusicTrack {
   async play(ctx: AudioContext, out: AudioNode): Promise<void> {
     if (this.wanted) return;
     this.wanted = true;
-    const buffers = await this.decode(ctx);
+    const { buffers, leadIn } = await this.decode(ctx);
     // paused, or already started by another play(), while it decoded
     if (!buffers.length || !this.wanted || this.playing) return;
     const fade = ctx.createGain();
@@ -68,6 +79,10 @@ export class MusicTrack {
     level.gain.value = this.level;
     fade.connect(level).connect(out);
     const at = ctx.currentTime + START_AHEAD;
+    // the loop comes in as the lead-in ends
+    const withLeadIn = leadIn && !this.leadInPlayed && this.position === 0;
+    const loopAt = withLeadIn ? at + leadIn.duration : at;
+    this.leadInPlayed = true;
     const heard = Math.min(this.layer, buffers.length - 1);
     const layers = buffers.map((_, i) => {
       const gain = ctx.createGain();
@@ -80,10 +95,17 @@ export class MusicTrack {
       source.buffer = buffer;
       source.loop = true;
       source.connect(layers[i]);
-      source.start(at, this.position);
+      source.start(loopAt, this.position);
       return source;
     });
-    this.playing = { sources, layers, fade, volume: level, startedAt: at - this.position };
+    if (withLeadIn) {
+      const source = ctx.createBufferSource();
+      source.buffer = leadIn;
+      source.connect(fade);
+      source.start(at);
+      sources.push(source);
+    }
+    this.playing = { sources, layers, fade, volume: level, startedAt: loopAt - this.position };
   }
 
   /** Stops, keeping the position. */
@@ -134,18 +156,19 @@ export class MusicTrack {
     if (this.playing) this.playing.volume.gain.value = volume;
   }
 
-  private decode(ctx: AudioContext): Promise<AudioBuffer[]> {
-    if (decoded?.track === this) return Promise.resolve(decoded.buffers);
+  private decode(ctx: AudioContext): Promise<Decoded> {
+    if (decoded?.track === this) return Promise.resolve(decoded);
     if (this.decoding) return this.decoding;
     decoded = null; // free the last song before making room for this one
     this.decoding = this.bytes
       // a copy: decoding takes the bytes away
       .then(files => Promise.all(files.map(async f => (f ? ctx.decodeAudioData(f.slice(0)).catch(() => null) : null))))
-      .then(layers => {
+      .then(files => {
         this.decoding = null;
-        const buffers = layers.filter(b => b !== null);
-        if (buffers.length && this.wanted) decoded = { track: this, buffers };
-        return buffers;
+        const leadIn = this.hasLeadIn ? files[files.length - 1] : null;
+        const buffers = files.slice(0, this.hasLeadIn ? -1 : undefined).filter(b => b !== null);
+        if (buffers.length && this.wanted) decoded = { track: this, buffers, leadIn };
+        return { buffers, leadIn };
       });
     return this.decoding;
   }

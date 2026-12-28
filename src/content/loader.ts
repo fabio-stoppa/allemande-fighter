@@ -34,6 +34,8 @@ export interface GameInfo {
   music: string;
   /** a quieter version of it for the fighter select, played in step with it (same length); without it, `music` goes on */
   selectMusic: string;
+  /** a short lead-in played once, right before `music` starts for the first time, relative to public/ */
+  musicLeadIn: string;
   /** looping video behind the title and options, relative to public/ (no sound), e.g. menu/background.mp4 */
   menuVideo: string;
   /** extra sections for the credits screen, before the teachers and stages (which come from the content) */
@@ -288,7 +290,7 @@ async function loadStage(id: string, sd: boolean): Promise<LoadedStage> {
     id,
     background: (await loadImage(base + 'background.png')) ?? (await loadImage(base + 'background.jpg')),
     backgroundVideo: await backgroundVideo(base + 'background.mp4', sd),
-    musicAudio: def.music ? new MusicTrack(base + def.music) : null,
+    musicAudio: def.music ? new MusicTrack([base + def.music]) : null,
   };
 }
 
@@ -369,13 +371,14 @@ export async function loadContent(
     pixelArt: true,
     music: '',
     selectMusic: '',
+    musicLeadIn: '',
     menuVideo: '',
     credits: [] as CreditSection[],
   });
   info.credits = creditSections(info.credits);
   return {
     game: info,
-    menuMusic: info.music ? new MusicTrack(...[info.music, info.selectMusic].filter(Boolean)) : null,
+    menuMusic: info.music ? new MusicTrack([info.music, info.selectMusic].filter(Boolean), info.musicLeadIn) : null,
     menuVideo: info.menuVideo ? await backgroundVideo(info.menuVideo, sd) : null,
     fighters,
     stages,

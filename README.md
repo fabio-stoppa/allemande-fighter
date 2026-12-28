@@ -144,7 +144,7 @@ The effects live **outside** the sprites: the game animates each one separately 
 - **Feet touching the bottom edge**, centered horizontally.
 - The on-screen height is controlled by `spriteHeight` in the JSON.
 - If the images are pixel art, keep `"pixelArt": true` in `public/game.json`. If they are smooth drawings, use `false`.
-- The menu music is the `"music"` in `public/game.json`, with the path from `public/` (e.g. `"menu/music.mp3"`). `"selectMusic"` (optional) is a quieter version of it for the fighter select: both run together, so it needs exactly the same length.
+- The menu music is the `"music"` in `public/game.json`, with the path from `public/` (e.g. `"menu/music.mp3"`). `"selectMusic"` (optional) is a quieter version of it for the fighter select: both run together, so it needs exactly the same length. `"musicLeadIn"` (optional) is a short file played once, right before the menu music starts for the first time.
 - The background video of the title and options screens is `"menuVideo"` (e.g. `"menu/background.mp4"`). It loops, without sound; leave it `""` for a black background.
 
 **Tip for generating with AI:** first generate `idle.png` from the photo. Then, for each pose, use that image as a reference and ask for the same person, same outfit and same style, changing only the pose. Example prompt: _"16-bit fighting game pixel art, full body, facing right, transparent background, throwing a punch"_. Generate everything at the same size.
