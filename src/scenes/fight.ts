@@ -86,6 +86,7 @@ const SPIN_TAIL = 0.2;
 /** The spin's hits sound like blows of this much damage (its last hit, the heavier one). */
 const SPIN_HIT_DAMAGE = 9;
 const SPIN_LAST_DAMAGE = 16;
+const JUMP_VOL = 0.3;
 // warm dust, leaning toward the wood color: blends into the floor instead of looking like a glitch
 const DUST_COLORS = ['#d8b48a', '#b88c64', '#ecd2b0'];
 /** Color steps of the light read for dust, so nearby puffs share their cached sprites. */
@@ -677,6 +678,8 @@ export class FightScene implements Scene {
       const was = this.before[i] ?? { state: f.state, air: f.airborne, bounces: f.bounces, rushing: f.rushing };
       // a knocked-out body bouncing back up kicks no dust: the landing just before did
       if (!was.air && f.airborne && f.state !== 'ko') {
+        // only a jump of their own, not being launched or an uppercut
+        if (f.state === 'jump') cue('jump', JUMP_VOL);
         const away = (-Math.sign(f.vx) || 0) as -1 | 0 | 1;
         this.dust(f.x, 6, away, 0.8);
         // a running jump kicks a streak of dust back
@@ -709,7 +712,8 @@ export class FightScene implements Scene {
         this.dust(f.x, 2, (-f.facing * f.dashDir) as -1 | 1, 0.8);
       // the spin whooshes round as it starts advancing, cut to its length (the MAX one spins longer)
       if (f.rushing && !was.rushing) {
-        cue('spin', SPIN_VOL, 0, f.rushDuration / 60 + SPIN_TAIL);
+        const len = f.rushDuration / 60 + SPIN_TAIL;
+        playSfx(this.loaded(f).audio, 'rush', () => cue('spin', SPIN_VOL, 0, len), len);
         // it takes off with a gust: dust blown out to both sides and a kick to the screen
         this.dust(f.x, 14, 0, 1.4);
         this.cloud('ground', f.x, f.maxSpecial ? 100 : 76, 0, 24);

@@ -44,8 +44,9 @@
   "quotes": { "win": "Hoje é beber até cair!" },
   "sounds": {
     "select": "sounds/nome.mp3",
-    "special": ["sounds/special-1.mp3", "sounds/special-2.mp3", "sounds/special-3.mp3", "sounds/special-4.mp3", "sounds/special-5.mp3", "sounds/special-6.mp3"],
-    "super": ["sounds/super-1.mp3", "sounds/super-2.mp3", "sounds/super-3.mp3", "sounds/super-4.mp3"]
+    "special": ["sounds/special-1.mp3", "sounds/special-2.mp3", "sounds/special-3.mp3"],
+    "super": ["sounds/super-1.mp3", "sounds/super-2.mp3"],
+    "rush": ["sounds/rush-1.mp3", "sounds/rush-2.mp3"]
   },
   "hudFace": {"x": 943, "y": 90, "size": 372},
   "eyes": {"x": 966, "y": 70, "w": 372, "h": 84}

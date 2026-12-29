@@ -165,8 +165,14 @@ const lastTeacherTake = new WeakMap<AudioBuffer[], AudioBuffer>();
 /**
  * Plays the teacher's `key` sound (a random take, never the same twice in a row); if they don't
  * have it, plays the synthesized `fallback` sound. A file that didn't load stays silent.
+ * `len` cuts it after that many s, with a short fade.
  */
-export function playSfx(sounds: Partial<Record<SoundKey, AudioBuffer[]>>, key: SoundKey, fallback?: () => void): void {
+export function playSfx(
+  sounds: Partial<Record<SoundKey, AudioBuffer[]>>,
+  key: SoundKey,
+  fallback?: () => void,
+  len?: number,
+): void {
   const takes = sounds[key];
   if (!takes) return fallback?.();
   const fresh = takes.length > 1 ? takes.filter(b => b !== lastTeacherTake.get(takes)) : takes;
@@ -181,6 +187,12 @@ export function playSfx(sounds: Partial<Record<SoundKey, AudioBuffer[]>>, key: S
   g.gain.value = vol;
   src.connect(g).connect(mixOutput(ctx));
   src.start();
+  if (len !== undefined) {
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(vol, t + Math.max(0, len - 0.12));
+    g.gain.linearRampToValueAtTime(0, t + len);
+    src.stop(t + len + 0.02);
+  }
 }
 
 /**

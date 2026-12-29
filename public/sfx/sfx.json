@@ -1,7 +1,7 @@
 {
   "hit-light": ["hit-light-1.mp3", "hit-light-2.mp3", "hit-light-3.mp3"],
-  "hit-medium": ["hit-medium-1.mp3", "hit-medium-2.mp3", "hit-medium-3.mp3", "hit-medium-4.mp3"],
-  "hit-heavy": ["hit-heavy-1.mp3", "hit-heavy-2.mp3", "hit-heavy-3.mp3", "hit-heavy-4.mp3", "hit-heavy-5.mp3"],
+  "hit-medium": ["hit-medium-1.mp3", "hit-medium-2.mp3", "hit-medium-3.mp3", "hit-medium-4.mp3", "hit-medium-5.mp3", "hit-medium-6.mp3"],
+  "hit-heavy": ["hit-heavy-1.mp3", "hit-heavy-2.mp3", "hit-heavy-3.mp3", "hit-heavy-4.mp3", "hit-heavy-5.mp3", "hit-heavy-6.mp3", "hit-heavy-7.mp3"],
   "swing-light": ["swing-light-1.mp3", "swing-light-2.mp3"],
   "swing-heavy": ["swing-heavy-1.mp3", "swing-heavy-2.mp3", "swing-heavy-3.mp3"],
   "fall": ["fall-1.mp3", "fall-2.mp3"],
@@ -12,12 +12,14 @@
   "logo": ["logo-1.mp3"],
   "slash": ["slash-1.mp3"],
   "block": ["block-1.mp3", "block-2.mp3", "block-3.mp3", "block-4.mp3"],
-  "clash": ["clash-1.mp3"],
+  "clash": ["clash-1.mp3", "clash-2.mp3"],
   "special": ["special-1.mp3", "special-2.mp3", "special-3.mp3", "special-4.mp3", "special-5.mp3"],
   "guitar": ["guitar-1.mp3"],
   "whoosh": ["whoosh-1.mp3"],
   "coin": ["coin-1.mp3"],
   "victory": ["victory-1.mp3"],
   "meter-full": ["meter-full-1.mp3"],
-  "spin": ["spin-1.mp3"]
+  "spin": ["spin-1.mp3"],
+  "jump": ["jump-1.mp3", "jump-2.mp3", "jump-3.mp3"],
+  "parry": ["parry-1.mp3"]
 }

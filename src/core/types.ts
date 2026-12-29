@@ -68,7 +68,7 @@ export type Pose =
   /** the pre-fight intro: plays once while the round is announced, then holds its last frame */
   | 'intro';
 /** "super": the MAX special (without it, "special" plays). */
-export type SoundKey = 'attack' | 'special' | 'super' | 'hit' | 'ko' | 'win' | 'select';
+export type SoundKey = 'attack' | 'special' | 'super' | 'rush' | 'hit' | 'ko' | 'win' | 'select';
 
 export interface AttackData {
   /** frames before the attack becomes active */

@@ -177,7 +177,9 @@ export type SampleKind =
   | 'coin'
   | 'victory'
   | 'meter-full'
-  | 'spin';
+  | 'spin'
+  | 'jump'
+  | 'parry';
 export type SampleBank = Partial<Record<SampleKind, AudioBuffer[]>>;
 
 /** Recording volume relative to the `vol` the synth functions take. */
@@ -318,9 +320,10 @@ export function guard(vol = 0.6): void {
 
 /**
  * Parry (synthesized): a bright glassy ring, a few detuned bells fading with echo, over a dry tick and
- * a soft thud, so it reads as "caught" and not as a hit or a block.
+ * a soft thud, so it reads as "caught" and not as a hit or a block. A recorded blade ring sits under it.
  */
 export function parryRing(vol = 0.5): void {
+  cue('parry', vol * 0.7);
   const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime;

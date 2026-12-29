@@ -42,8 +42,9 @@
   "quotes": { "win": "Pague a mensalidade!" },
   "sounds": {
     "select": "sounds/nome.mp3",
-    "special": ["sounds/special-1.mp3", "sounds/special-2.mp3", "sounds/special-3.mp3", "sounds/special-4.mp3", "sounds/special-5.mp3", "sounds/special-6.mp3", "sounds/special-7.mp3"],
-    "super": ["sounds/super-1.mp3", "sounds/super-2.mp3"]
+    "special": ["sounds/special-1.mp3", "sounds/special-2.mp3", "sounds/special-3.mp3"],
+    "super": ["sounds/super-1.mp3", "sounds/super-2.mp3"],
+    "rush": ["sounds/rush-1.mp3", "sounds/rush-2.mp3"]
   },
   "hudFace": {"x": 765, "y": 92, "size": 512},
   "eyes": {"x": 809, "y": 133, "w": 444, "h": 99}

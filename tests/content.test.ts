@@ -173,7 +173,19 @@ describe('fight sound effects (public/sfx)', () => {
     if (!existsSync(json)) return; // no recordings: the synthesized sounds play
     const kinds = ['hit-light', 'hit-medium', 'hit-heavy', 'swing-light', 'swing-heavy', 'fall'];
     kinds.push('impact', 'impact-big', 'riser', 'boom', 'logo', 'slash');
-    kinds.push('block', 'clash', 'special', 'guitar', 'whoosh', 'coin', 'victory', 'meter-full', 'spin');
+    kinds.push(
+      'block',
+      'clash',
+      'special',
+      'guitar',
+      'whoosh',
+      'coin',
+      'victory',
+      'meter-full',
+      'spin',
+      'jump',
+      'parry',
+    );
     const list = readJSON(json) as Record<string, unknown>;
     for (const [kind, files] of Object.entries(list)) {
       assert.ok(kinds.includes(kind), `o som "${kind}" não existe (use: ${kinds.join(', ')})`);

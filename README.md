@@ -291,6 +291,8 @@ Record each sound as `.ogg` or `.mp3` inside `sounds/` and point to it in the JS
 }
 ```
 
+`"rush"` (optional) is the teacher's own spinning-rush sound, cut to the length of the spin; without it the shared one plays. Any sound can also be a list of files: a random one plays each time.
+
 Without a configured sound, the game plays a retro beep. The test warns if a listed file doesn't exist.
 
 `"select"` is the **teacher's name spoken by the announcer** when they're picked on the select screen: it plays with the same arcade echo as the fight lines (see below).
