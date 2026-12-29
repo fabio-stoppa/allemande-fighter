@@ -1,6 +1,7 @@
 // The fight's HUD: portraits, life bars, names, rounds won, clock, special meters, combo and punish plates.
 import { H, METER, W } from '../../core/config.ts';
 import type { Fighter } from '../../core/fighter.ts';
+import { overlaid } from '../../core/light.ts';
 import type { Match } from '../../core/match.ts';
 import type { LoadedFighter, LoadedStage } from '../../content/loader.ts';
 import { SLAB } from '../../engine/fonts.ts';
@@ -20,11 +21,12 @@ const HUD_DROP = 6;
 /**
  * HUD lighting: the stage's light colors are rounded to multiples of this, so the lit portraits are
  * rebuilt only when the light really changes (the camera pans). The edge light is overlaid like the
- * sprites' rim light: its strength and line width (game px).
+ * sprites' rim light, at this strength.
  */
 const HUD_LIGHT_STEP = 16;
 const HUD_GLOW_ALPHA = 0.8;
-const HUD_GLOW_WIDTH = 1.5;
+/** the life bars' edge, before the light */
+const BAR_EDGE = '#e5e5e5';
 const PORTRAIT_W = 46;
 const PORTRAIT_SKEW = PORTRAIT * SLOPE;
 /** how far the portrait frame drops so the head pokes out over the top */
@@ -276,11 +278,10 @@ export class Hud {
     ctx.restore();
 
     slantPath(ctx, x, y, BAR_W, BAR_H, skew);
-    ctx.strokeStyle = '#e5e5e5';
+    // the stage's light catches the plate's edge
+    ctx.strokeStyle = litEdge(v.stage, sideRoom() + x + BAR_W / 2);
     ctx.lineWidth = 1;
     ctx.stroke();
-    // the stage's light catching the plate's edge
-    edgeGlow(ctx, v.stage, sideRoom() + x + BAR_W / 2, () => slantPath(ctx, x, y, BAR_W, BAR_H, skew));
   }
 
   /** Special meter: fills by fighting; when full, blinks "MAX" and glows (a MAX special is ready). */
@@ -295,14 +296,7 @@ export class Hud {
     if (pop > 0) {
       const amp = METER_POP_SHAKE * pop;
       ctx.translate(Math.round((Math.random() - 0.5) * 2 * amp), Math.round((Math.random() - 0.5) * amp));
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = METER_POP_GLOW * pop;
-      ctx.fillStyle = `rgba(56,189,248,${0.8 * pop})`;
-      grownSlant(ctx, x, y, METER_W, h, skew, 2 + 3 * pop);
-      ctx.fill();
-      ctx.restore();
+      drawMeterGlow(ctx, x, y, h, skew, pop);
     }
     // black shadow: the meter's shape, 3.5px bigger and turned a little behind it (like the life bars')
     tiltedShadow(ctx, x + METER_W / 2, y + h / 2, left, () => grownSlant(ctx, x, y, METER_W, h, skew, 3.5));
@@ -496,6 +490,46 @@ function drawClock(ctx: CanvasRenderingContext2D, secs: number, t: number): void
   ctx.restore();
 }
 
+let glowLayer: CanvasRenderingContext2D | null = null;
+/**
+ * The blue glow around a meter that just filled up (`pop`: 1 dying out to 0). Drawn on a small canvas and
+ * added from there: a blurred shadow blended 'lighter' right on the screen canvas makes the browser work on
+ * a layer as big as the screen (at 4K, from 60 to 45 FPS while it lasted).
+ */
+function drawMeterGlow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  h: number,
+  skew: number,
+  pop: number,
+): void {
+  const k = view.scale;
+  // room for the shape at its biggest and the blur around it (the blur is in canvas pixels, not game ones)
+  const pad = 8 + (METER_POP_GLOW * 2) / k;
+  const w = Math.ceil((METER_W + pad * 2) * k);
+  const hh = Math.ceil((h + pad * 2) * k);
+  glowLayer ??= document.createElement('canvas').getContext('2d')!;
+  const g = glowLayer;
+  if (g.canvas.width !== w || g.canvas.height !== hh) {
+    g.canvas.width = w;
+    g.canvas.height = hh;
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, w, hh);
+  g.setTransform(k, 0, 0, k, (pad - x) * k, (pad - y) * k);
+  g.globalCompositeOperation = 'lighter';
+  g.shadowColor = '#38bdf8';
+  g.shadowBlur = METER_POP_GLOW * pop;
+  g.fillStyle = `rgba(56,189,248,${0.8 * pop})`;
+  grownSlant(g, x, y, METER_W, h, skew, 2 + 3 * pop);
+  g.fill();
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(g.canvas, 0, 0, w, hh, x - pad, y - pad, w / k, hh / k);
+  ctx.restore();
+}
+
 /** Stage light for a HUD portrait centered at screen x (colors rounded, so the lit copy is reused). */
 function hudLight(
   stage: LoadedStage,
@@ -506,20 +540,13 @@ function hudLight(
 }
 
 /**
- * The stage's light (color at screen x) overlaid along the edge of the shape `path` traces, like the
- * sprites' rim light: tints the bright parts under it and keeps their shading (does little on dark plates).
+ * The life bars' edge under the stage's light at screen x: tinted like an 'overlay' of that light would,
+ * but mixed here into a plain color. Blending 'overlay' on the screen canvas makes the graphics card copy
+ * what's already drawn, for every stroke: at 4K those two thin lines cost a third of the frame rate.
  */
-function edgeGlow(ctx: CanvasRenderingContext2D, stage: LoadedStage, x: number, path: () => void): void {
-  const color = stageGlowAt(stage, x, HUD_LIGHT_STEP);
-  if (!color) return;
-  ctx.save();
-  path();
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.globalAlpha = HUD_GLOW_ALPHA;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = HUD_GLOW_WIDTH;
-  ctx.stroke();
-  ctx.restore();
+function litEdge(stage: LoadedStage, x: number): string {
+  const light = stageGlowAt(stage, x, HUD_LIGHT_STEP);
+  return light ? overlaid(BAR_EDGE, light, HUD_GLOW_ALPHA) : BAR_EDGE;
 }
 
 /** The slanted shape slantPath traces, `g` bigger on every side (its slanted ends stay parallel). */

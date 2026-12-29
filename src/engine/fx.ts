@@ -100,7 +100,9 @@ function sprite(color: string, look: 'flare' | 'puff' | 'spark'): HTMLCanvasElem
   if (sprites.size > 256) sprites.clear();
   c = document.createElement('canvas');
   c.width = c.height = SPRITE;
-  const g = c.getContext('2d')!;
+  // kept in normal memory (what willReadFrequently does): as canvases on the graphics card, going from one
+  // color's sprite to the next for every speck of a dusty spin took it from 60 to under 50 FPS at 4K
+  const g = c.getContext('2d', { willReadFrequently: true })!;
   if (look === 'spark') {
     paintSpark(g, color);
     sprites.set(key, c);

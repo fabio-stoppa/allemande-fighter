@@ -38,6 +38,7 @@ import { drawFighterShadow, drawFighterSprite, drawProjectile, drawSpecialFx, ty
 import { sideRoom, view } from '../engine/view.ts';
 import { cameraFor, drawStage, stageGlowAt, stageLightAt, stageRimAt } from '../engine/stage.ts';
 import { altColorsNow } from '../engine/palette.ts';
+import { prepareSheet } from '../engine/sheets.ts';
 import { CLOUD_TONES, Effects } from '../engine/fx.ts';
 import { lightFromPowers, litColor, mixRGB, toRGB, type PowerLight, type SideLight } from '../core/light.ts';
 import type { Game, Scene } from './scene.ts';
@@ -46,6 +47,7 @@ import { CUT_IN, drawSuperCutIn, inSuperFreeze, type CutIn } from './fight/cut-i
 import { GhostTrails } from './fight/ghosts.ts';
 import { Hud, MONSTER_COMBO } from './fight/hud.ts';
 import { PauseMenu } from './fight/pause.ts';
+import { Rehearsal } from './fight/rehearsal.ts';
 import { lastSpinHit, specialColor, specialFx } from './fight/specials.ts';
 import { drawBoxes, keepTraining, trainingSettings } from './fight/training.ts';
 import {
@@ -124,6 +126,8 @@ export class FightScene implements Scene {
   private powerLights: PowerLight[] = [];
   /** zoom punch toward a heavy hit (k: strength, fading), in stage coordinates */
   private punchZoom = { k: 0, x: 0, y: 0 };
+  /** the moves played out of sight during the first intro, so the fight doesn't hitch on their first use */
+  private rehearsal: Rehearsal | null = null;
   /** sideways recoil of the screen, along the hit (flips sign and shrinks every frame, like a spring) */
   private kick = 0;
   /** impact frames left: the screen shows inverted, like in anime (K.O.) */
@@ -174,6 +178,8 @@ export class FightScene implements Scene {
     const colored: [LoadedFighter, LoadedFighter] = defs[0].id === defs[1].id ? [defs[0], altColorsNow(defs[1])] : defs;
     // each side's life (VIDA), as a share of the teacher's own
     this.defs = [withLife(colored[0], this.setup.life[0]), withLife(colored[1], this.setup.life[1])];
+    // already made while loading, unless the resolution changed since then or it's a second color
+    for (const f of this.defs) if (f.sheet && f.sheetImage) void prepareSheet(f.sheetImage, f.sheet, f.spriteHeight);
     this.stage = stage;
     const level = cpuLevel(this.setup.cpu);
     const sides = cpuSides(game.mode, this.setup.control);
@@ -190,6 +196,8 @@ export class FightScene implements Scene {
     for (const f of this.match.fighters) f.meter = startMeter(this.setup.meter);
     this.camX = this.cameraTarget();
     this.hud = new Hud([this.defs[0].stats.hp, this.defs[1].stats.hp]);
+    // BAIXA quality: a slow computer has no time to spare during the intro
+    if (!view.lite) this.rehearsal = new Rehearsal(this.defs, HIT_COLORS, game.content.game.pixelArt);
     this.voice = new FightVoice(game.content.announcer, () => (this.flash = 0.5));
     playMusic(stage.musicAudio);
   }
@@ -610,6 +618,7 @@ export class FightScene implements Scene {
     const p = this.punchZoom;
     if (p.k <= 0) return;
     const z = 1 + 0.045 * p.k;
+    view.hitZoom = z; // the fighters keep their sheet copies through it
     ctx.translate(p.x - cam, p.y);
     ctx.scale(z, z);
     ctx.translate(cam - p.x, -p.y);
@@ -741,6 +750,8 @@ export class FightScene implements Scene {
     const pixelArt = this.game.content.game.pixelArt;
     // the HUD is drawn in plain screen coordinates, without shake, camera or zoom
     const base = ctx.getTransform();
+    // under the stage, which covers it
+    if (this.rehearsal && !this.paused && (m.phase !== 'intro' || !this.rehearsal.step(ctx))) this.rehearsal = null;
 
     ctx.save();
     // the same shake applies to the stage and to whatever passes over the life bars
@@ -832,6 +843,7 @@ export class FightScene implements Scene {
     if (this.training && trainingSettings.boxes) drawBoxes(ctx, m);
     ctx.restore();
     ctx.restore();
+    view.hitZoom = 1;
 
     this.hud.drawCombos(ctx, this.paused);
     this.hud.drawPunish(ctx);

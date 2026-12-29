@@ -5,6 +5,9 @@
 // loader makes the copies a fight needs (prepareSheet; the recolor worker makes the second
 // color's); a size nobody made yet (window resized mid-fight) is drawn from a bigger copy while
 // it's made in the background, so drawing never waits for one.
+// Each copy is then cut into one small image per cell: drawing a cell out of a whole sheet makes the
+// browser send all of it (120-230 MB) to the graphics card, again and again as the poses change
+// (20-50 ms each time, at 4K).
 import { VICTORY_ZOOM } from '../core/config.ts';
 import { view } from './view.ts';
 
@@ -16,14 +19,25 @@ const STEPS = 8;
 /** most copies kept per sheet besides the shadow copy (fight, victory zoom, a resize); least recently used go first */
 const COPIES_MAX = 3;
 
+/** A sheet at some size: whole, or cut into its cells (row by row). `width` × `height` is always the whole's. */
+interface Copy {
+  width: number;
+  height: number;
+  whole?: SheetImage;
+  cells?: ImageBitmap[];
+}
+
 interface Copies {
   /** finished copies by r, least recently used first */
-  ready: Map<number, SheetImage>;
+  ready: Map<number, Copy>;
   /** copies being made */
   making: Map<number, Promise<void>>;
   /** the copy the floor shadows are cut from (kept apart: never pushed out by the others) */
   shadow?: { r: number; img: SheetImage };
   shadowMaking?: Promise<void>;
+  /** the sheet itself cut into cells (r = 1), when the fight draws from it as it is */
+  full?: Copy;
+  fullMaking?: Promise<void>;
 }
 const copies = new WeakMap<object, Copies>();
 /** each sheet's file, so its copies are decoded from it (off the main thread) */
@@ -40,9 +54,12 @@ function copiesOf(img: SheetImage): Copies {
   return c;
 }
 
-/** The size of copy to draw from when one sheet pixel covers `s` canvas pixels: the next 1/8 step (1 = the sheet itself). */
+/**
+ * The size of copy to draw from when one sheet pixel covers `s` canvas pixels: the next 1/8 step (1 = the
+ * sheet itself). A hair over a step (rounding errors) still counts as that step.
+ */
 export function sheetStep(s: number): number {
-  return Math.min(1, Math.ceil(s * STEPS) / STEPS);
+  return Math.min(1, Math.ceil(s * STEPS - 1e-6) / STEPS);
 }
 
 /** The shadow copy's size: about one sheet pixel per game pixel at the fighter's height (never less). */
@@ -80,7 +97,7 @@ function copySize(img: SheetImage, cols: number, rows: number, r: number, shadow
 
 /**
  * The copies a fight draws `img` from at the current screen size: the fighters as they stand, the
- * victory zoom (it covers the hit zooms in between) and the floor shadows. Sizes of 1 need none.
+ * victory zoom and the floor shadows. Sizes of 1 need none. The hit zooms use the standing size (view.hitZoom).
  */
 export function fightCopySizes(
   img: SheetImage,
@@ -102,30 +119,78 @@ export async function prepareSheet(
   sheet: { cols: number; rows: number },
   spriteHeight: number,
 ): Promise<void> {
-  await Promise.all(
-    fightCopySizes(img, sheet, spriteHeight).map(size =>
-      size.shadow
-        ? prepareShadowCopy(img, sheet.cols, sheet.rows, spriteHeight)
-        : prepareCopy(img, sheet.cols, sheet.rows, size.r),
-    ),
+  const making = fightCopySizes(img, sheet, spriteHeight).map(size =>
+    size.shadow
+      ? prepareShadowCopy(img, sheet.cols, sheet.rows, spriteHeight)
+      : prepareCopy(img, sheet.cols, sheet.rows, size.r),
   );
+  // a big screen shows the fighters from the sheet itself
+  const standing = sheetStep((view.scale * spriteHeight) / (img.height / sheet.rows));
+  if (standing >= 1) making.push(prepareFull(img, sheet.cols, sheet.rows));
+  await Promise.all(making);
 }
 
 /**
  * Takes copies of `img` made elsewhere (the recolor worker makes the second color's), as if made
- * here; one of the wrong size (a browser that ignored the resize) is left out and made when needed.
+ * here (drawn whole until they're cut); one of the wrong size (a browser that ignored the resize) is left out and made when needed.
  */
-export function adoptCopies(img: SheetImage, sizes: CopySize[], made: SheetImage[]): void {
+export function adoptCopies(
+  img: SheetImage,
+  sheet: { cols: number; rows: number },
+  sizes: CopySize[],
+  made: SheetImage[],
+): void {
   const c = copiesOf(img);
   sizes.forEach((size, i) => {
     const copy = made[i];
     if (copy?.width !== size.w || copy.height !== size.h) return;
     if (size.shadow) c.shadow = { r: size.r, img: copy };
-    else keepCopy(c, size.r, copy);
+    else {
+      keepCopy(c, size.r, asCopy(copy));
+      void cut(copy, sheet.cols, sheet.rows).then(done => c.ready.has(size.r) && c.ready.set(size.r, done));
+    }
   });
 }
 
-function keepCopy(c: Copies, r: number, copy: SheetImage): void {
+const asCopy = (img: SheetImage): Copy => ({ width: img.width, height: img.height, whole: img });
+
+/**
+ * A sheet cut into one image per cell; whole, if its cells aren't whole pixels or the browser can't.
+ * One cell after the other, so a fight already running isn't held up by all of them at once.
+ */
+async function cut(img: SheetImage, cols: number, rows: number, keep = false): Promise<Copy> {
+  const { width, height } = img;
+  const w = width / cols;
+  const h = height / rows;
+  if (!Number.isInteger(w) || !Number.isInteger(h)) return asCopy(img);
+  const cells: ImageBitmap[] = [];
+  try {
+    for (let i = 0; i < cols * rows; i++) {
+      cells.push(await createImageBitmap(img, (i % cols) * w, Math.floor(i / cols) * h, w, h));
+    }
+  } catch {
+    return asCopy(img);
+  }
+  // the pixels are all in the cells now
+  if (!keep && img instanceof ImageBitmap) img.close();
+  return { width, height, cells };
+}
+
+/** Sheets smaller than this many pixels (the half-size ones) are drawn whole at r = 1: not worth keeping them twice. */
+const CUT_FULL_FROM = 2e7;
+
+/** Cuts the sheet itself, for a screen big enough to draw from it (the sheet stays, for everything else). */
+function prepareFull(img: SheetImage, cols: number, rows: number): Promise<void> {
+  const c = copiesOf(img);
+  if (c.full || img.width * img.height < CUT_FULL_FROM) return Promise.resolve();
+  c.fullMaking ??= cut(img, cols, rows, true).then(copy => {
+    c.full = copy;
+    c.fullMaking = undefined;
+  });
+  return c.fullMaking;
+}
+
+function keepCopy(c: Copies, r: number, copy: Copy): void {
   if (c.ready.size >= COPIES_MAX) c.ready.delete(c.ready.keys().next().value!);
   c.ready.set(r, copy);
 }
@@ -136,10 +201,12 @@ function prepareCopy(img: SheetImage, cols: number, rows: number, r: number): Pr
   if (r >= 1 || c.ready.has(r)) return Promise.resolve();
   let making = c.making.get(r);
   if (!making) {
-    making = makeCopy(img, cols, rows, copySize(img, cols, rows, r)).then(copy => {
-      c.making.delete(r);
-      keepCopy(c, r, copy);
-    });
+    making = makeCopy(img, cols, rows, copySize(img, cols, rows, r))
+      .then(copy => cut(copy, cols, rows))
+      .then(copy => {
+        c.making.delete(r);
+        keepCopy(c, r, copy);
+      });
     c.making.set(r, making);
   }
   return making;
@@ -156,20 +223,37 @@ function prepareShadowCopy(img: SheetImage, cols: number, rows: number, spriteHe
   return c.shadowMaking;
 }
 
+/** Where to read one cell from: an image, the cell's corner in it, and the size of the whole sheet it comes from. */
+export interface CellSource {
+  img: CanvasImageSource;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /**
- * What to draw the sheet from at r of its size: the copy at r; if it isn't made yet, the smallest
- * bigger copy (or the sheet itself) while the one at r is made in the background. Never waits.
+ * What to draw cell `frame` from at r of the sheet's size: the copy at r; if it isn't made yet, the
+ * smallest bigger copy (or the sheet itself) while the one at r is made in the background. Never waits.
  */
-export function sheetCopy(img: SheetImage, cols: number, rows: number, r: number): SheetImage {
-  if (r >= 1) return img;
+export function sheetCell(img: SheetImage, cols: number, rows: number, frame: number, r: number): CellSource {
+  const { width, height, whole, cells } = pickCopy(img, cols, rows, r);
+  if (cells) return { img: cells[frame], x: 0, y: 0, width, height };
+  const x = (frame % cols) * (width / cols);
+  const y = Math.floor(frame / cols) * (height / rows);
+  return { img: whole ?? img, x, y, width, height };
+}
+
+function pickCopy(img: SheetImage, cols: number, rows: number, r: number): Copy {
   const c = copiesOf(img);
+  if (r >= 1) return c.full ?? asCopy(img);
   const exact = c.ready.get(r);
-  let use: [number, SheetImage] | undefined = exact && [r, exact];
+  let use: [number, Copy] | undefined = exact && [r, exact];
   // a bigger copy is just as sharp: no need to make another (the victory zoom covers the steps up to it)
   if (!use) for (const entry of c.ready) if (entry[0] > r && (!use || entry[0] < use[0])) use = entry;
   if (!use) {
     void prepareCopy(img, cols, rows, r);
-    return img;
+    return c.full ?? asCopy(img);
   }
   c.ready.delete(use[0]); // move to the end: most recently used
   c.ready.set(use[0], use[1]);

@@ -89,7 +89,7 @@ async function makeInWorker(f: LoadedFighter): Promise<void> {
   const [made] = await recolorInWorker([{ picture: sheet, sizes }]);
   if (copies.has(sheet)) return; // a fight couldn't wait and made it already
   copies.set(sheet, made.image);
-  adoptCopies(made.image, sizes, made.copies);
+  adoptCopies(made.image, f.sheet, sizes, made.copies);
   keep(alternates, f);
 }
 

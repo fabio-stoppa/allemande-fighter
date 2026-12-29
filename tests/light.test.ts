@@ -6,6 +6,7 @@ import {
   lightFromPowers,
   litColor,
   mixRGB,
+  overlaid,
   roundColor,
   toRGB,
   type PowerLight,
@@ -89,5 +90,18 @@ describe('closeLight', () => {
     assert.equal(closeLight(was, colorChannels('rgb(210,92,50)'), 12), true);
     assert.equal(closeLight(was, colorChannels('rgb(213,100,50)'), 12), false);
     assert.equal(closeLight(was, [200, 100, 50], 12), false); // different shape: never the same light
+  });
+});
+
+describe('overlaid', () => {
+  it("mixes like the canvas's overlay blend", () => {
+    assert.equal(overlaid('#e5e5e5', '#ffffff', 1), 'rgb(255,255,255)');
+    assert.equal(overlaid('#e5e5e5', '#000000', 1), 'rgb(203,203,203)');
+    assert.equal(overlaid('#404040', '#ff0000', 1), 'rgb(128,0,0)');
+  });
+
+  it('keeps black black, and the base when the light has no strength', () => {
+    assert.equal(overlaid('#000000', '#ff8000', 0.8), 'rgb(0,0,0)');
+    assert.equal(overlaid('#e5e5e5', '#ff8000', 0), 'rgb(229,229,229)');
   });
 });

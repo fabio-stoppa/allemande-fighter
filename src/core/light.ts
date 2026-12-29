@@ -125,3 +125,13 @@ export function colorChannels(color: string): number[] {
 export function closeLight(a: readonly number[], b: readonly number[], tolerance: number): boolean {
   return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tolerance);
 }
+
+/** `base` with `light` overlaid at `alpha` strength (what the canvas's 'overlay' blend gives), as a plain color. */
+export function overlaid(base: string, light: string, alpha: number): string {
+  const s = toRGB(light);
+  const mixed = toRGB(base).map((v, i) => {
+    const over = v <= 127.5 ? (2 * v * s[i]) / 255 : 255 - (2 * (255 - v) * (255 - s[i])) / 255;
+    return Math.round(v * (1 - alpha) + over * alpha);
+  });
+  return `rgb(${mixed.join(',')})`;
+}

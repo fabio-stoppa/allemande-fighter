@@ -16,7 +16,7 @@ import {
   drawShot,
 } from './vfx.ts';
 import { view } from './view.ts';
-import { shadowCopy, sheetCopy, sheetStep } from './sheets.ts';
+import { sheetCell, shadowCopy, sheetStep } from './sheets.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -578,6 +578,16 @@ function litCached(
 }
 
 /**
+ * Canvas pixels per sheet pixel for a sheet drawn at `k` game pixels per sheet pixel, leaving out a hit's
+ * zoom punch: those few frames stretch the copy in use a little instead of switching to a bigger one
+ * (over 150 MB to send to the graphics card, right as the hit lands: a visible stutter).
+ */
+function sheetScale(ctx: CanvasRenderingContext2D, k: number): number {
+  const m = ctx.getTransform();
+  return (Math.hypot(m.a, m.b) * k) / view.hitZoom;
+}
+
+/**
  * Where to read a sheet cell from: the sheet shrunk to the size shown (sheets.ts), so the whole big
  * sheet isn't shrunk on every draw. `s` is how many screen-canvas pixels one sheet pixel covers;
  * rx/ry are the copy's pixels per sheet pixel.
@@ -589,16 +599,8 @@ function sheetSource(
   frame: number,
   s: number,
 ): { img: CanvasImageSource; x: number; y: number; rx: number; ry: number } {
-  const c = sheetCopy(img, cols, rows, sheetStep(s));
-  const cw = c.width / cols;
-  const ch = c.height / rows;
-  return {
-    img: c,
-    x: (frame % cols) * cw,
-    y: Math.floor(frame / cols) * ch,
-    rx: c.width / img.width,
-    ry: c.height / img.height,
-  };
+  const c = sheetCell(img, cols, rows, frame, sheetStep(s));
+  return { img: c.img, x: c.x, y: c.y, rx: c.width / img.width, ry: c.height / img.height };
 }
 
 /** Crouching pose without its own drawing: the standing pose at this fraction of the height. */
@@ -673,10 +675,9 @@ export function drawFighterSprite(
     const left = (-cw * k) / 2;
     const top = -(ch - sheet.feet) * k;
     if (o.glow) {
-      const m = ctx.getTransform();
       drawAura(
         ctx,
-        auraCell(sheetImg, sheet.cols, sheet.rows, frame, Math.hypot(m.a, m.b) * k, o.glow),
+        auraCell(sheetImg, sheet.cols, sheet.rows, frame, sheetScale(ctx, k), o.glow),
         k,
         left,
         top,
@@ -686,25 +687,14 @@ export function drawFighterSprite(
     if (tinted) {
       // pre-filtered copy of this cell (no breathing: flash, block and ghosts are brief)
       poseMotion(ctx, general, t, still, missing);
-      const m = ctx.getTransform();
-      const cell = tintedCell(
-        sheetImg,
-        sheet.cols,
-        sheet.rows,
-        frame,
-        Math.hypot(m.a, m.b) * k,
-        brightness,
-        o.halo,
-        o.tint,
-      );
+      const cell = tintedCell(sheetImg, sheet.cols, sheet.rows, frame, sheetScale(ctx, k), brightness, o.halo, o.tint);
       pickSmoothing(ctx, k / cell.r, o.pixelArt ?? true);
       const { pad } = cell;
       const c = ambient ? litCached(cell.c, 0, 0, cell.c.width, cell.c.height, ambient, rimFor(cell.r, k)) : cell.c;
       const { width: w, height: h } = cell.c;
       ctx.drawImage(c, 0, 0, w, h, left - pad * k, top - pad * k, w * (k / cell.r), h * (k / cell.r));
     } else {
-      const m = ctx.getTransform();
-      let src = sheetSource(sheetImg, sheet.cols, sheet.rows, frame, Math.hypot(m.a, m.b) * k);
+      let src = sheetSource(sheetImg, sheet.cols, sheet.rows, frame, sheetScale(ctx, k));
       if (ambient) {
         const img = litCached(src.img, src.x, src.y, cw * src.rx, ch * src.ry, ambient, rimFor(src.rx, k));
         src = { ...src, img, x: 0, y: 0 };
