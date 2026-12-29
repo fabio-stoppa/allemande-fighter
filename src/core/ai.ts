@@ -3,12 +3,56 @@
 // (see `skill`): punishing openings (with specials too), linking hits into combos, hitting landings,
 // reading the opponent's habits, keeping its distance to poke, mixing up after a blocked attack, and
 // juggling a falling opponent with a special, and cancelling a special that connected into the MAX.
-import { GRAVITY, MAX, METER, PARRY, THROW_TECH } from './config.ts';
+// It does its specials with their commands, one direction a frame (see commandSteps), as a player does.
+import { DASH, GRAVITY, MAX, METER, PARRY, THROW_TECH } from './config.ts';
 import { Controls } from './controls.ts';
-import { CHARGE } from './motion.ts';
+import { CHARGE, type Direction } from './motion.ts';
 import type { Fighter } from './fighter.ts';
 import type { Match } from './match.ts';
 import { ATTACKS, type AttackName, type ButtonState, type SpecialKind } from './types.ts';
+
+/** The specials, by the plan that does them. */
+export type SpecialPlan = 'special' | 'rising' | 'rush' | 'maxSpecial' | 'maxRising' | 'maxRush';
+const SPECIAL_PLANS: readonly string[] = ['special', 'rising', 'rush', 'maxSpecial', 'maxRising', 'maxRush'];
+const isSpecial = (plan: string | null): plan is SpecialPlan => plan !== null && SPECIAL_PLANS.includes(plan);
+
+/** Each special's command, in numpad notation (6 = forward), a direction a frame; its button goes with the last. */
+const COMMANDS: Record<
+  'motion' | 'charge',
+  Record<SpecialPlan, { steps: readonly Direction[]; button: 'mp' | 'mk' }>
+> = {
+  motion: {
+    special: { steps: [2, 3, 6], button: 'mp' },
+    rising: { steps: [6, 2, 3], button: 'mp' },
+    rush: { steps: [2, 1, 4], button: 'mk' },
+    maxSpecial: { steps: [2, 3, 6, 2, 3, 6], button: 'mp' },
+    maxRising: { steps: [2, 3, 6, 2, 3, 6], button: 'mk' },
+    maxRush: { steps: [2, 1, 4, 2, 1, 4], button: 'mk' },
+  },
+  // once charged
+  charge: {
+    special: { steps: [6], button: 'mp' },
+    rising: { steps: [9], button: 'mk' },
+    rush: { steps: [6], button: 'mk' },
+    maxSpecial: { steps: [6, 4, 6], button: 'mp' },
+    maxRising: { steps: [3, 1, 9], button: 'mk' },
+    maxRush: { steps: [6, 4, 6], button: 'mk' },
+  },
+};
+
+/** The buttons that do a special's command, frame by frame. `forward`: the side the opponent is on. */
+export function commandSteps(me: Fighter, plan: SpecialPlan, forward: 'left' | 'right'): ButtonState[] {
+  const back = forward === 'right' ? 'left' : 'right';
+  const { steps, button } = COMMANDS[me.def.inputs === 'charge' ? 'charge' : 'motion'][plan];
+  return steps.map((d, i) => ({
+    ...([1, 2, 3].includes(d) ? { down: true } : d === 9 ? { up: true } : {}),
+    ...([3, 6, 9].includes(d) ? { [forward]: true } : [1, 4].includes(d) ? { [back]: true } : {}),
+    ...(i === steps.length - 1 ? { [button]: true } : {}),
+  }));
+}
+
+/** Frames a special's command takes before its button: it comes out that much later. */
+const commandLead = (me: Fighter, plan: SpecialPlan): number => commandSteps(me, plan, 'right').length - 1;
 
 type Plan =
   | 'idle'
@@ -22,12 +66,7 @@ type Plan =
   | 'parry'
   | 'lowParry'
   | 'jump'
-  | 'special'
-  | 'rising'
-  | 'rush'
-  | 'maxSpecial'
-  | 'maxRising'
-  | 'maxRush'
+  | SpecialPlan
   | 'charge'
   | 'throw'
   | AttackName
@@ -117,11 +156,11 @@ export function opening(f: Fighter): number {
   return 0;
 }
 
-/** Frames until an airborne fighter lands (0 on the ground). */
+/** Frames until an airborne fighter lands (0 on the ground; just launched, in the hit's freeze, counts as airborne). */
 export function framesToLand(f: Fighter): number {
   let { y, vy } = f;
   let n = 0;
-  while (y > 0 && n < 120) {
+  while ((y > 0 || vy > 0) && n < 120) {
     vy -= GRAVITY;
     y += vy;
     n++;
@@ -132,7 +171,7 @@ export function framesToLand(f: Fighter): number {
 /** How high an airborne fighter will be `frames` frames from now (0 once landed). */
 export function heightIn(f: Fighter, frames: number): number {
   let { y, vy } = f;
-  for (let n = 0; n < frames && y > 0; n++) {
+  for (let n = 0; n < frames && (y > 0 || vy > 0); n++) {
     vy -= GRAVITY;
     y += vy;
   }
@@ -141,6 +180,7 @@ export function heightIn(f: Fighter, frames: number): number {
 
 interface Option {
   move: Punisher;
+  /** frames until it hits, a special's command included */
   startup: number;
   reach: number;
   damage: number;
@@ -167,15 +207,18 @@ function allOptions(me: Fighter, specials: boolean): Option[] {
   // the spin travels: it reaches a few frames' run further than its spin
   const spinReach = rush.reach + rush.speed * 4;
   const spinDamage = rush.damage * rush.hits;
+  const after = (plan: SpecialPlan, startup: number) => commandLead(me, plan) + startup;
   if (upReady && me.cooldowns.rising === 0)
-    list.push({ move: 'rising', startup: rising.startup, reach: rising.reach, damage: rising.damage });
+    list.push({ move: 'rising', startup: after('rising', rising.startup), reach: rising.reach, damage: rising.damage });
   if (spinReady && me.cooldowns.rush === 0)
-    list.push({ move: 'rush', startup: rush.startup, reach: spinReach, damage: spinDamage });
+    list.push({ move: 'rush', startup: after('rush', rush.startup), reach: spinReach, damage: spinDamage });
   if (me.meterFull) {
     const up = rising.damage * MAX.rising.damage;
-    if (upReady) list.push({ move: 'maxRising', startup: rising.startup, reach: rising.reach, damage: up });
+    if (upReady)
+      list.push({ move: 'maxRising', startup: after('maxRising', rising.startup), reach: rising.reach, damage: up });
     const spin = spinDamage * MAX.rush.hits * MAX.rush.damage;
-    if (spinReady) list.push({ move: 'maxRush', startup: rush.startup, reach: spinReach, damage: spin });
+    if (spinReady)
+      list.push({ move: 'maxRush', startup: after('maxRush', rush.startup), reach: spinReach, damage: spin });
   }
   return list;
 }
@@ -207,17 +250,20 @@ const NEW_MOVE = {};
 /**
  * The strongest special of `me` that juggles `opponent` (falling, see Fighter.juggleable) before
  * they land, or null: it must start in time and reach, and the rush, which spins low, only catches
- * a body that has come down to its height.
+ * a body that has come down to its height. `freeze`: frames left of a hit's freeze, in which the
+ * command can already be done.
  */
-export function juggleWith(me: Fighter, opponent: Fighter, maxOnly = false): Punisher | null {
-  if (!opponent.juggleable(NEW_MOVE)) return null;
+export function juggleWith(me: Fighter, opponent: Fighter, maxOnly = false, freeze = 0): Punisher | null {
+  // launched, but the freeze still holds the body on the floor
+  const leaving = freeze > 0 && opponent.state === 'knockdown' && opponent.juggleOpen && opponent.vy > 0;
+  if (!opponent.juggleable(NEW_MOVE) && !leaving) return null;
   const land = framesToLand(opponent);
   const dist = Math.abs(opponent.x - me.x);
   const { rush } = me.def;
   let best: Option | null = null;
   for (const o of options(me, true, maxOnly)) {
     if ((NORMALS as readonly string[]).includes(o.move)) continue;
-    const at = o.startup + PUNISH_DELAY;
+    const at = o.startup + PUNISH_DELAY - Math.min(freeze, isSpecial(o.move) ? commandLead(me, o.move) : 0);
     const low = o.move === 'rush' || o.move === 'maxRush';
     const fits =
       at < land && o.reach + opponent.def.width / 2 > dist && (!low || heightIn(opponent, at) < rush.y + rush.h);
@@ -246,6 +292,11 @@ export interface CpuOptions {
 export class CpuControls extends Controls {
   plan: Plan = 'idle';
   private planT = 0;
+  /** the special's command being done: the frames left of it, and which side the opponent was on */
+  private command: ButtonState[] = [];
+  private commandSide: 'left' | 'right' = 'right';
+  /** frames since it last held forward (a fresh → right after another would dash) */
+  private sinceForward = Infinity;
   private reacted = false;
   private antiAired = false;
   /** decided to parry the attack coming: taps forward when it's about to land */
@@ -268,7 +319,7 @@ export class CpuControls extends Controls {
   private juggle: 'unrolled' | 'go' | 'skip' = 'unrolled';
   /** our uppercut or rush connected with the meter full: whether it cancels into the MAX (rolled once per special) */
   private superCancel: 'unrolled' | 'go' | 'skip' = 'unrolled';
-  /** the MAX it cancels into: held until it starts (a tap during the hit's freeze would lose the stick) */
+  /** the MAX it cancels into: its command is done again until it starts */
   private superMove: Punisher | null = null;
   /** our light or medium attack connected: whether it cancels into a special (rolled once per attack) */
   private cancel: 'unrolled' | 'go' | 'skip' = 'unrolled';
@@ -319,11 +370,13 @@ export class CpuControls extends Controls {
       return;
     }
     this.tech = 'unrolled';
+    this.sinceForward = this.held[opponent.x > me.x ? 'right' : 'left'] ? 0 : this.sinceForward + 1;
+    if (this.continueCommand(me, opponent, match)) return;
     // our light or medium attack connected: cancels it into a special (on a hit, the combo goes on)
     if (!me.cancelable) this.cancel = 'unrolled';
     else {
       // knocked into the air by it: a special that juggles them (see juggleWith)
-      const juggle = juggleWith(me, opponent);
+      const juggle = juggleWith(me, opponent, false, match.hitstop);
       if (this.cancel === 'unrolled') {
         const hit = opponent.state === 'hit' || !!juggle;
         this.cancel = this.random() < this.skill * (hit ? 0.9 : 0.3) + (hit ? 0.1 * this.level : 0) ? 'go' : 'skip';
@@ -333,13 +386,9 @@ export class CpuControls extends Controls {
         const dist = Math.abs(opponent.x - me.x);
         const move = juggle ?? punishWith(me, opponent, Infinity, true);
         // up close the strongest special that reaches; otherwise the shot
-        this.set(
-          this.buttonsFor(
-            me,
-            opponent,
-            move === 'rising' || move === 'rush' || move?.startsWith('max') ? move : dist > 40 ? 'special' : null,
-          ),
-        );
+        const special = isSpecial(move) ? move : dist > 40 ? 'special' : null;
+        if (special) this.startCommand(me, opponent, match, special);
+        else this.set({});
         return;
       }
     }
@@ -349,7 +398,7 @@ export class CpuControls extends Controls {
       this.superCancel = 'unrolled';
       this.superMove = null;
     } else {
-      // launched: during the hit's freeze the body hasn't left the floor yet, so its juggle is picked after
+      // launched: the command goes in during the hit's freeze, to come out as it ends
       const launched = opponent.state === 'knockdown' && opponent.juggleOpen;
       if (this.superCancel === 'unrolled') {
         const open = opponent.state === 'hit' || launched;
@@ -357,12 +406,12 @@ export class CpuControls extends Controls {
       }
       if (this.superCancel === 'go')
         this.superMove ??= launched
-          ? juggleWith(me, opponent, true)
+          ? juggleWith(me, opponent, true, match.hitstop)
           : opponent.state === 'hit'
             ? punishWith(me, opponent, Infinity, true, true)
             : null;
       if (this.superMove) {
-        this.set(this.buttonsFor(me, opponent, this.superMove));
+        this.startCommand(me, opponent, match, this.superMove as SpecialPlan);
         return;
       }
     }
@@ -382,7 +431,8 @@ export class CpuControls extends Controls {
     this.escape(me, opponent, dist);
 
     if (--this.planT <= 0) this.choosePlan(me, opponent, dist);
-    this.set(this.holdCharge(me, opponent, this.buttonsFor(me, opponent)));
+    if (isSpecial(this.plan)) this.startCommand(me, opponent, match, this.plan);
+    else this.set(this.holdCharge(me, opponent, this.buttonsFor(me, opponent)));
 
     // attack buttons are "taps": they count for one frame and then the CPU waits (less on the harder levels)
     if (TAPS.includes(this.plan)) {
@@ -391,6 +441,39 @@ export class CpuControls extends Controls {
       const parried = this.plan === 'parry' || this.plan === 'lowParry';
       this.setPlan('idle', parried ? Math.max(pause, PARRY.window) : pause);
     }
+  }
+
+  /** Starts a special's command: its first frame goes out now, the rest in continueCommand. */
+  private startCommand(me: Fighter, opponent: Fighter, match: Match, plan: SpecialPlan): void {
+    const forward = opponent.x > me.x ? 'right' : 'left';
+    this.commandSide = forward;
+    this.command = commandSteps(me, plan, forward);
+    // → again after letting go of it would be a dash: rolls in from ↘ instead
+    const neutral = !this.held.left && !this.held.right && !this.held.up && !this.held.down;
+    if (this.command[0][forward] && !this.command[0].down && neutral && this.sinceForward <= DASH.window)
+      this.command.unshift({ down: true, [forward]: true });
+    this.continueCommand(me, opponent, match);
+  }
+
+  /**
+   * The next frame of the command being done, if any (false: none, or it was lost: got hit, or the
+   * opponent switched sides). During a hit's freeze it waits with the button, which goes in as the freeze ends.
+   */
+  private continueCommand(me: Fighter, opponent: Fighter, match: Match): boolean {
+    if (!this.command.length) return false;
+    const free = (me.canAct && !me.airborne) || me.cancelable || me.superCancelable;
+    if (!free || (opponent.x > me.x ? 'right' : 'left') !== this.commandSide) {
+      this.command = [];
+      return false;
+    }
+    if (this.command.length === 1 && match.hitstop > 0) {
+      // keeps the stick where it was (a charge stays held)
+      const { left, right, up, down } = this.held;
+      this.set({ left, right, up, down });
+      return true;
+    }
+    this.set(this.command.shift()!);
+    return true;
   }
 
   /** Counts what the opponent just started doing, for their habits. */
@@ -526,9 +609,15 @@ export class CpuControls extends Controls {
     // with the meter full, sometimes the MAX uppercut (invincible all the way up)
     // a charge teacher only has the uppercut if down was held long enough
     const upReady = me.def.inputs !== 'charge' || me.motion.downCharged;
+    // and only if its command ends before they land
+    const land = framesToLand(opponent);
+    const inTime = (plan: SpecialPlan) => commandLead(me, plan) + me.def.rising.startup < land;
     if (this.random() < this.level * 0.7 + this.skill * (0.15 + this.habits.jump * 0.5)) {
-      if (upReady && me.meterFull && this.random() < 0.5) this.setPlan('maxRising', 2);
-      else this.setPlan(upReady && me.cooldowns.rising === 0 && this.random() < 0.5 ? 'rising' : 'chp', 2);
+      if (upReady && me.meterFull && inTime('maxRising') && this.random() < 0.5) this.setPlan('maxRising', 2);
+      else {
+        const up = upReady && me.cooldowns.rising === 0 && inTime('rising');
+        this.setPlan(up && this.random() < 0.5 ? 'rising' : 'chp', 2);
+      }
     }
   }
 
@@ -570,14 +659,14 @@ export class CpuControls extends Controls {
 
   /**
    * A charge teacher keeps its charge: whenever the plan leaves the stick alone, it holds ↙ (only ←
-   * under a standing attack or a throw, so they stay standing). Walking in, jumping, a dash's taps and
-   * the special itself let go.
+   * under a standing attack or a throw, so they stay standing). Walking in, jumping and a dash's taps
+   * let go, and so do the specials' commands.
    */
   private holdCharge(me: Fighter, opponent: Fighter, b: ButtonState): ButtonState {
     if (me.def.inputs !== 'charge' || this.plan === 'dash' || this.plan === 'backdash') return b;
     const back = opponent.x > me.x ? 'left' : 'right';
     const forward = back === 'left' ? 'right' : 'left';
-    if (b[forward] || b.up || b.special) return b;
+    if (b[forward] || b.up) return b;
     const standing = ATTACKS.some(a => b[a]) && !b.down;
     // with something coming, holding back would block it: only if the level's roll chose to block
     // (otherwise it keeps just ↓; the back charge survives a moment, see CHARGE.buffer)
@@ -656,11 +745,11 @@ export class CpuControls extends Controls {
     }
   }
 
-  /** The buttons for `plan` (by default the current one). */
-  private buttonsFor(me: Fighter, opponent: Fighter, plan: Plan | null = this.plan): ButtonState {
+  /** The current plan's buttons (a special's: see startCommand). */
+  private buttonsFor(me: Fighter, opponent: Fighter): ButtonState {
     const forward = opponent.x > me.x ? 'right' : 'left';
     const back = forward === 'right' ? 'left' : 'right';
-    const p = plan ?? 'idle';
+    const p = this.plan;
     switch (p) {
       case 'approach':
         return { [forward]: true };
@@ -691,19 +780,6 @@ export class CpuControls extends Controls {
         return { lp: true, lk: true };
       case 'jump':
         return { up: true, [forward]: true };
-      case 'special':
-        return { special: true };
-      case 'rising':
-        return { special: true, down: true };
-      case 'rush':
-        return { special: true, [forward]: true };
-      // ESP + an attack button: the MAX version
-      case 'maxSpecial':
-        return { special: true, hp: true };
-      case 'maxRising':
-        return { special: true, down: true, hp: true };
-      case 'maxRush':
-        return { special: true, [forward]: true, hk: true };
       case 'lp':
       case 'mp':
       case 'hp':
@@ -718,7 +794,7 @@ export class CpuControls extends Controls {
       case 'cmk':
       case 'chk':
         return { down: true, [p.slice(1)]: true };
-      case 'idle':
+      default:
         return {};
     }
   }
@@ -733,17 +809,24 @@ export type TrainingCpu = 'still' | 'normal' | 'specials' | 'max';
 export const TRAINING_CPU: readonly TrainingCpu[] = ['still', 'normal', 'specials', 'max'];
 
 const SPAM_ORDER: readonly SpecialKind[] = ['projectile', 'rising', 'rush'];
+const SPAM_PLANS: Record<SpecialKind, readonly [SpecialPlan, SpecialPlan]> = {
+  projectile: ['special', 'maxSpecial'],
+  rising: ['rising', 'maxRising'],
+  rush: ['rush', 'maxRush'],
+};
 /** frames the CPU waits, once free again (and its shot gone), before the next special */
 export const SPAM_REST = 30;
 
 /**
- * Training dummy that fires its specials in turn, through the ESP button (+ an attack button for
- * the MAX one, with the meter filled up first). A charge teacher holds ↙ for the charge before each.
+ * Training dummy that fires its specials in turn, with their commands (the MAX ones with the meter
+ * filled up first). A charge teacher holds ↙ for the charge before each.
  */
 export class SpecialSpammer {
   private next = 0;
   private wait = SPAM_REST;
   private charge = 0;
+  /** the frames left of the command being done */
+  private command: ButtonState[] = [];
   private readonly max: boolean;
 
   constructor(max: boolean) {
@@ -756,8 +839,10 @@ export class SpecialSpammer {
     if (busy) {
       this.wait = SPAM_REST;
       this.charge = 0;
+      this.command = [];
       return {};
     }
+    if (this.command.length) return this.command.shift()!;
     if (this.wait > 0) {
       this.wait--;
       return {};
@@ -775,7 +860,8 @@ export class SpecialSpammer {
     this.next = (this.next + 1) % SPAM_ORDER.length;
     this.wait = SPAM_REST;
     if (this.max) me.meter = METER.max;
-    const held: ButtonState = kind === 'rising' ? { down: true } : kind === 'rush' ? { [back]: true } : {};
-    return { ...held, special: true, ...(this.max ? { hp: true } : {}) };
+    const [plain, max] = SPAM_PLANS[kind];
+    this.command = commandSteps(me, this.max ? max : plain, me.facing === 1 ? 'right' : 'left');
+    return this.command.shift()!;
   }
 }

@@ -101,7 +101,8 @@ describe('CPU punishes', () => {
       [0.5, false],
     ] as const) {
       const { match, a, cpu } = cpuFight(level);
-      placeClose(match, 74);
+      // just out of the kick's reach: it reads the whiff and stays put, then steps in
+      placeClose(match, 94);
       a.controls.set({ hk: true });
       match.step();
       assert.equal(punished(match, cpu, 40), expected, `level ${level}`);
@@ -139,7 +140,10 @@ describe('CPU combos', () => {
       cpu.plan = 'idle';
       cpu.think(b, a, match);
       // a link goes for the strongest hit that fits: a special (the CPU's usual play up close never is)
-      linked.push(!!cpu.held.special);
+      // (its command starts now, and each new hit starts another)
+      const inCommand = () => (cpu as unknown as { command: unknown[] }).command.length > 0;
+      linked.push(inCommand());
+      while (inCommand()) cpu.think(b, a, match);
       // time passes in the stun (the CPU sees it) before the next hit restarts it
       a.t = 10;
       cpu.think(b, a, match);

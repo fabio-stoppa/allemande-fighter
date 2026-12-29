@@ -1,6 +1,6 @@
 {
  "games": 300,
- "fingerprint": "f1b58b5922eb",
+ "fingerprint": "d6b6ef315d63",
  "pairings": [
   {
    "a": "chamy",
@@ -8,30 +8,30 @@
    "level": "easy",
    "games": 300,
    "draws": 0,
-   "seconds": 73,
-   "winnerLife": 37,
+   "seconds": 72,
+   "winnerLife": 38,
    "sides": [
     {
-     "wins": 138,
-     "damage": 57142,
-     "hits": 9304,
-     "blocked": 3594,
-     "throws": 168,
-     "specials": 2207,
-     "supers": 188,
-     "punishes": 350,
-     "parries": 298
+     "wins": 148,
+     "damage": 56862,
+     "hits": 9672,
+     "blocked": 4323,
+     "throws": 176,
+     "specials": 1848,
+     "supers": 485,
+     "punishes": 314,
+     "parries": 281
     },
     {
-     "wins": 162,
-     "damage": 57540,
-     "hits": 9359,
-     "blocked": 3748,
-     "throws": 199,
-     "specials": 2198,
-     "supers": 213,
-     "punishes": 296,
-     "parries": 246
+     "wins": 152,
+     "damage": 56740,
+     "hits": 9543,
+     "blocked": 4243,
+     "throws": 186,
+     "specials": 1877,
+     "supers": 494,
+     "punishes": 260,
+     "parries": 232
     }
    ]
   },
@@ -41,30 +41,30 @@
    "level": "normal",
    "games": 300,
    "draws": 0,
-   "seconds": 76,
+   "seconds": 72,
    "winnerLife": 41,
    "sides": [
     {
-     "wins": 155,
-     "damage": 56614,
-     "hits": 8615,
-     "blocked": 5255,
-     "throws": 228,
-     "specials": 2583,
-     "supers": 271,
-     "punishes": 755,
-     "parries": 712
+     "wins": 157,
+     "damage": 54749,
+     "hits": 9055,
+     "blocked": 5413,
+     "throws": 230,
+     "specials": 2208,
+     "supers": 547,
+     "punishes": 632,
+     "parries": 656
     },
     {
-     "wins": 145,
-     "damage": 55108,
-     "hits": 8480,
-     "blocked": 5011,
-     "throws": 258,
-     "specials": 2475,
-     "supers": 255,
-     "punishes": 723,
-     "parries": 701
+     "wins": 143,
+     "damage": 53877,
+     "hits": 8966,
+     "blocked": 5394,
+     "throws": 227,
+     "specials": 2179,
+     "supers": 545,
+     "punishes": 578,
+     "parries": 578
     }
    ]
   },
@@ -75,29 +75,29 @@
    "games": 300,
    "draws": 0,
    "seconds": 66,
-   "winnerLife": 39,
+   "winnerLife": 40,
    "sides": [
     {
-     "wins": 142,
-     "damage": 56047,
-     "hits": 7081,
-     "blocked": 4318,
-     "throws": 356,
-     "specials": 2400,
-     "supers": 358,
-     "punishes": 1376,
-     "parries": 466
+     "wins": 159,
+     "damage": 56804,
+     "hits": 8667,
+     "blocked": 4702,
+     "throws": 348,
+     "specials": 2390,
+     "supers": 601,
+     "punishes": 1286,
+     "parries": 408
     },
     {
-     "wins": 158,
-     "damage": 58065,
-     "hits": 7048,
-     "blocked": 4347,
-     "throws": 315,
-     "specials": 2459,
-     "supers": 360,
-     "punishes": 1434,
-     "parries": 538
+     "wins": 141,
+     "damage": 55641,
+     "hits": 8253,
+     "blocked": 4406,
+     "throws": 321,
+     "specials": 2390,
+     "supers": 590,
+     "punishes": 1275,
+     "parries": 404
     }
    ]
   },
@@ -107,30 +107,30 @@
    "level": "easy",
    "games": 300,
    "draws": 0,
-   "seconds": 63,
-   "winnerLife": 40,
+   "seconds": 61,
+   "winnerLife": 44,
    "sides": [
     {
-     "wins": 165,
-     "damage": 60484,
-     "hits": 9775,
-     "blocked": 2105,
-     "throws": 163,
-     "specials": 1166,
-     "supers": 42,
-     "punishes": 331,
-     "parries": 259
+     "wins": 200,
+     "damage": 62136,
+     "hits": 10731,
+     "blocked": 1896,
+     "throws": 116,
+     "specials": 759,
+     "supers": 453,
+     "punishes": 281,
+     "parries": 238
     },
     {
-     "wins": 135,
-     "damage": 53350,
-     "hits": 7998,
-     "blocked": 4022,
-     "throws": 148,
-     "specials": 1135,
-     "supers": 334,
+     "wins": 100,
+     "damage": 49759,
+     "hits": 7428,
+     "blocked": 3524,
+     "throws": 137,
+     "specials": 1171,
+     "supers": 304,
      "punishes": 209,
-     "parries": 228
+     "parries": 221
     }
    ]
   },
@@ -140,30 +140,30 @@
    "level": "normal",
    "games": 300,
    "draws": 0,
-   "seconds": 62,
-   "winnerLife": 41,
+   "seconds": 61,
+   "winnerLife": 43,
    "sides": [
     {
-     "wins": 139,
-     "damage": 56106,
-     "hits": 8568,
-     "blocked": 2780,
-     "throws": 168,
-     "specials": 1129,
-     "supers": 127,
-     "punishes": 745,
-     "parries": 579
+     "wins": 173,
+     "damage": 59490,
+     "hits": 10005,
+     "blocked": 2711,
+     "throws": 153,
+     "specials": 1005,
+     "supers": 509,
+     "punishes": 685,
+     "parries": 561
     },
     {
-     "wins": 161,
-     "damage": 53797,
-     "hits": 8415,
-     "blocked": 4854,
-     "throws": 145,
-     "specials": 1705,
-     "supers": 515,
-     "punishes": 431,
-     "parries": 519
+     "wins": 127,
+     "damage": 51646,
+     "hits": 8029,
+     "blocked": 4541,
+     "throws": 144,
+     "specials": 1483,
+     "supers": 496,
+     "punishes": 433,
+     "parries": 503
     }
    ]
   },
@@ -173,30 +173,30 @@
    "level": "hard",
    "games": 300,
    "draws": 0,
-   "seconds": 58,
-   "winnerLife": 44,
+   "seconds": 56,
+   "winnerLife": 41,
    "sides": [
     {
-     "wins": 158,
-     "damage": 59469,
-     "hits": 7538,
-     "blocked": 2463,
-     "throws": 161,
-     "specials": 1626,
-     "supers": 334,
-     "punishes": 1284,
-     "parries": 420
+     "wins": 146,
+     "damage": 54960,
+     "hits": 8314,
+     "blocked": 2417,
+     "throws": 181,
+     "specials": 1678,
+     "supers": 544,
+     "punishes": 1095,
+     "parries": 340
     },
     {
-     "wins": 142,
-     "damage": 56344,
-     "hits": 8286,
-     "blocked": 3714,
-     "throws": 276,
-     "specials": 2594,
-     "supers": 580,
-     "punishes": 915,
-     "parries": 386
+     "wins": 154,
+     "damage": 55143,
+     "hits": 7861,
+     "blocked": 3290,
+     "throws": 208,
+     "specials": 2363,
+     "supers": 544,
+     "punishes": 854,
+     "parries": 343
     }
    ]
   },
@@ -206,30 +206,30 @@
    "level": "easy",
    "games": 300,
    "draws": 0,
-   "seconds": 58,
-   "winnerLife": 44,
+   "seconds": 59,
+   "winnerLife": 45,
    "sides": [
     {
-     "wins": 154,
-     "damage": 58367,
-     "hits": 8950,
-     "blocked": 1724,
-     "throws": 108,
-     "specials": 962,
-     "supers": 313,
-     "punishes": 250,
-     "parries": 206
+     "wins": 142,
+     "damage": 58513,
+     "hits": 8714,
+     "blocked": 1717,
+     "throws": 100,
+     "specials": 1047,
+     "supers": 302,
+     "punishes": 238,
+     "parries": 189
     },
     {
-     "wins": 146,
-     "damage": 58128,
-     "hits": 8845,
-     "blocked": 1686,
-     "throws": 92,
-     "specials": 940,
-     "supers": 294,
-     "punishes": 243,
-     "parries": 222
+     "wins": 158,
+     "damage": 59736,
+     "hits": 9114,
+     "blocked": 1667,
+     "throws": 98,
+     "specials": 1017,
+     "supers": 334,
+     "punishes": 257,
+     "parries": 219
     }
    ]
   },
@@ -240,29 +240,29 @@
    "games": 300,
    "draws": 0,
    "seconds": 56,
-   "winnerLife": 44,
+   "winnerLife": 42,
    "sides": [
     {
-     "wins": 148,
-     "damage": 56097,
-     "hits": 8764,
-     "blocked": 2144,
-     "throws": 94,
-     "specials": 1551,
-     "supers": 459,
-     "punishes": 457,
-     "parries": 382
+     "wins": 154,
+     "damage": 57063,
+     "hits": 8840,
+     "blocked": 2143,
+     "throws": 97,
+     "specials": 1464,
+     "supers": 468,
+     "punishes": 486,
+     "parries": 416
     },
     {
-     "wins": 152,
-     "damage": 56928,
-     "hits": 8903,
-     "blocked": 2120,
-     "throws": 105,
-     "specials": 1521,
-     "supers": 461,
-     "punishes": 428,
-     "parries": 371
+     "wins": 146,
+     "damage": 55923,
+     "hits": 8659,
+     "blocked": 2087,
+     "throws": 93,
+     "specials": 1406,
+     "supers": 460,
+     "punishes": 412,
+     "parries": 389
     }
    ]
   },
@@ -272,30 +272,30 @@
    "level": "hard",
    "games": 300,
    "draws": 0,
-   "seconds": 54,
-   "winnerLife": 42,
+   "seconds": 55,
+   "winnerLife": 43,
    "sides": [
     {
-     "wins": 149,
-     "damage": 55409,
-     "hits": 8098,
-     "blocked": 1845,
-     "throws": 134,
-     "specials": 2272,
-     "supers": 524,
-     "punishes": 756,
-     "parries": 344
+     "wins": 145,
+     "damage": 57617,
+     "hits": 8007,
+     "blocked": 1727,
+     "throws": 127,
+     "specials": 2230,
+     "supers": 523,
+     "punishes": 780,
+     "parries": 327
     },
     {
-     "wins": 151,
-     "damage": 56877,
-     "hits": 8230,
-     "blocked": 1868,
-     "throws": 154,
-     "specials": 2281,
-     "supers": 522,
-     "punishes": 829,
-     "parries": 343
+     "wins": 155,
+     "damage": 57852,
+     "hits": 8054,
+     "blocked": 1999,
+     "throws": 161,
+     "specials": 2324,
+     "supers": 536,
+     "punishes": 817,
+     "parries": 320
     }
    ]
   }

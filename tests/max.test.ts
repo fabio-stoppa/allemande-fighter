@@ -172,7 +172,7 @@ describe('MAX uppercut and spin', () => {
   });
 });
 
-describe('ESP button + attack (touch and CPU)', () => {
+describe('ESP button + attack', () => {
   it('with the meter full makes each special MAX', () => {
     const one = (held: ButtonState) => {
       const { match, a } = fightingMatch();
