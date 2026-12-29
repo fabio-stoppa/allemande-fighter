@@ -24,16 +24,17 @@ reverb length, pre-delay, EQ, exciter, fake-stereo width, extra send for "big" l
 
 ## Where each sound goes
 
-| What                            | File                                           | Wiring                                                     |
-| ------------------------------- | ---------------------------------------------- | ---------------------------------------------------------- |
-| Announcer line                  | `public/announcer/<line>.mp3`                  | key in `public/announcer/announcer.json`                   |
-| Teacher's name (said on select) | `public/fighters/<id>/sounds/nome.mp3`         | `"sounds": {"select": "sounds/nome.mp3"}`                  |
-| Teacher hit/attack/ko/win       | `public/fighters/<id>/sounds/*.mp3`            | `sounds.attack/special/super/rush/hit/ko/win` (`SoundKey`) |
-| Winner line                     | `public/announcer/venceu-<fighter-folder>.mp3` | key `venceu-<id>`                                          |
-| Fight SFX (hits, swings, fall)  | `public/sfx/<kind>-<n>.mp3`                    | lists per kind in `public/sfx/sfx.json`                    |
-| Menu music                      | `public/menu/music.mp3`                        | `"music"` in `public/game.json`                            |
-| Fighter select music            | `public/menu/select.mp3`                       | `"selectMusic"` in `public/game.json`                      |
-| Stage music                     | `public/stages/<id>/music.mp3`                 | `"music"` in stage.json                                    |
+| What                            | File                                           | Wiring                                                                                                         |
+| ------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Announcer line                  | `public/announcer/<line>.mp3`                  | key in `public/announcer/announcer.json`                                                                       |
+| Teacher's name (said on select) | `public/fighters/<id>/sounds/nome.mp3`         | `"sounds": {"select": "sounds/nome.mp3"}`                                                                      |
+| Teacher hit/attack/ko/win       | `public/fighters/<id>/sounds/*.mp3`            | `sounds.attack/special/super/rush/hit/ko/win` (`SoundKey`)                                                     |
+| Teacher's shouts                | `public/fighters/<id>/sounds/voice-*.mp3`      | `sounds.voiceLight/voiceMedium/voiceHeavy/voiceSpecial/voiceProjectile/voiceRising/voiceRush/voiceHit/voiceKo` |
+| Winner line                     | `public/announcer/venceu-<fighter-folder>.mp3` | key `venceu-<id>`                                                                                              |
+| Fight SFX (hits, swings, fall)  | `public/sfx/<kind>-<n>.mp3`                    | lists per kind in `public/sfx/sfx.json`                                                                        |
+| Menu music                      | `public/menu/music.mp3`                        | `"music"` in `public/game.json`                                                                                |
+| Fighter select music            | `public/menu/select.mp3`                       | `"selectMusic"` in `public/game.json`                                                                          |
+| Stage music                     | `public/stages/<id>/music.mp3`                 | `"music"` in stage.json                                                                                        |
 
 A teacher sound is one file or a list of takes (`"special": ["sounds/special-1.mp3", ...]`: random pick, never
 the same twice in a row). `super` is the MAX special (falls back to `special`); with neither, the shared
@@ -43,6 +44,20 @@ peak normalize, or they come out ~8 dB louder. Tio Gui: electric sparks and powe
 beams; Chamy: lute, guitar and orchestra.
 `rush` is the teacher's own spinning-rush sound, cut to the spin's length (about -23 LUFS, it plays along with
 `special`); without it the shared `spin` plays.
+
+**Shouts** (`voice*` keys) play over the other sounds, one at a time per fighter, on most attacks (fewer in a flurry) and some hits: odds and
+pauses are in `src/core/shouts.ts`, playback in `src/scenes/fight/shouts.ts`. Missing kinds fall back:
+`voiceProjectile` / `voiceRising` / `voiceRush` → `voiceSpecial` → `voiceHeavy` → `voiceMedium` → `voiceLight`, `voiceKo` → `voiceHit`; no pain recorded = silent when hit.
+The K.O. and MAX special shouts get an arcade echo at runtime (`SHOUT_ECHO_*` in `src/engine/audio.ts`): use the longest take for the K.O. Cut each take by hand from the recording at -18 LUFS:
+`DRY=1 LUFS=-18 tools/clean-voice.sh takes.ogg public/fighters/<id>/sounds/voice-hit-1.mp3 2.74 3.14`.
+`DRY=1` takes the room's echo off (`tools/dereverb.py`; the game adds none to the other teacher sounds). Skip the first take of a
+WhatsApp voice note: it has background hum until the phone's noise reduction kicks in.
+`PUNCH=1` makes a shout heavier (chest, attack, saturation, and the treble WhatsApp takes away; never change a teacher's pitch). `tools/cut-shouts-tio-gui.sh` re-cuts all of Tio Gui's.
+An attack's shout is delayed so its loudest moment lands with the blow (`landIn`, from the attack's startup).
+Levels are evened as they play: every shout at `SHOUT_LEVEL` (`audio.ts`), every `hit-*` take at `HIT_LEVEL` (`sfx.ts`),
+about equal in the game. Files needn't match, but cut a hit's lead-in: it should peak within 60 ms.
+End the cut 0.09 s after the voice stops (that's the fade): the room's answer comes later, and `DRY=1` misses it.
+Start the cut right at the voice (10 ms before it at most), or the shout lands after the whoosh and the blow.
 
 **Layered mixes**: `tools/mix_sfx.py` builds the ElevenLabs-based takes (Tio Gui `special-1..3`, `super-1..2`, `rush`;
 Chamy `special-1..3`, `super-1..2`, `rush`; shared `jump`, `parry`, `clash-2`, `hit-heavy-6..7`, `hit-medium-5..6`)

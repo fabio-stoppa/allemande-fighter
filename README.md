@@ -293,6 +293,8 @@ Record each sound as `.ogg` or `.mp3` inside `sounds/` and point to it in the JS
 
 `"rush"` (optional) is the teacher's own spinning-rush sound, cut to the length of the spin; without it the shared one plays. Any sound can also be a list of files: a random one plays each time.
 
+`"voiceLight"`, `"voiceMedium"`, `"voiceHeavy"`, `"voiceSpecial"` (or one for each special: `"voiceProjectile"`, `"voiceRising"` for the uppercut, `"voiceRush"` for the spin), `"voiceHit"` and `"voiceKo"` (optional) are the teacher's shouts. Unlike the sounds above, they play on top of the punches and swings, and not every time: most attacks (fewer when many come in a row), some hits taken, and always on specials and the K.O. (the K.O. and the MAX specials with a long arcade echo).
+
 Without a configured sound, the game plays a retro beep. The test warns if a listed file doesn't exist.
 
 `"select"` is the **teacher's name spoken by the announcer** when they're picked on the select screen: it plays with the same arcade echo as the fight lines (see below).

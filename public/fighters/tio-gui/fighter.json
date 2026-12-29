@@ -44,7 +44,14 @@
     "select": "sounds/nome.mp3",
     "special": ["sounds/special-1.mp3", "sounds/special-2.mp3", "sounds/special-3.mp3"],
     "super": ["sounds/super-1.mp3", "sounds/super-2.mp3"],
-    "rush": ["sounds/rush-1.mp3", "sounds/rush-2.mp3"]
+    "rush": ["sounds/rush-1.mp3", "sounds/rush-2.mp3"],
+    "voiceLight": ["sounds/voice-light-1.mp3", "sounds/voice-light-2.mp3", "sounds/voice-light-3.mp3"],
+    "voiceMedium": ["sounds/voice-medium-1.mp3", "sounds/voice-medium-2.mp3", "sounds/voice-medium-3.mp3"],
+    "voiceHeavy": ["sounds/voice-heavy-1.mp3", "sounds/voice-heavy-2.mp3", "sounds/voice-heavy-3.mp3"],
+    "voiceProjectile": "sounds/voice-projectile.mp3",
+    "voiceRising": "sounds/voice-rising.mp3",
+    "voiceRush": "sounds/voice-rush.mp3",
+    "voiceKo": "sounds/voice-ko.mp3"
   },
   "hudFace": {"x": 765, "y": 92, "size": 512},
   "eyes": {"x": 809, "y": 133, "w": 444, "h": 99}

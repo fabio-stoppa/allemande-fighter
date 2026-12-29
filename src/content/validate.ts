@@ -14,7 +14,20 @@ import {
   STAGE_W_RANGE,
 } from '../core/config.ts';
 
-const SOUND_KEYS = ['attack', 'special', 'super', 'rush', 'hit', 'ko', 'win', 'select'];
+const SOUND_KEYS = [
+  ...['attack', 'special', 'super', 'rush', 'hit', 'ko', 'win', 'select'],
+  ...[
+    'voiceLight',
+    'voiceMedium',
+    'voiceHeavy',
+    'voiceSpecial',
+    'voiceProjectile',
+    'voiceRising',
+    'voiceRush',
+    'voiceHit',
+    'voiceKo',
+  ],
+];
 const ATTACK_FIELDS = ['startup', 'active', 'recovery', 'damage', 'reach', 'y', 'h', 'push'];
 const SPECIAL_NUMBERS = ['startup', 'recovery', 'cooldown', 'damage', 'speed', 'size'];
 const IMAGE_FILES = new Set([...POSES.map(name => `${name}.png`), ART_FILE, SHEET_FILE, SHEET_SD_FILE, ART_SD_FILE]);

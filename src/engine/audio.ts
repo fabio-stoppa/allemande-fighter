@@ -2,7 +2,7 @@
 // and sounds synthesized on the fly (sfx.ts) when they don't.
 // Everything (music, SFX, announcer) goes out through one mix node, so pausing the fight can
 // let the whole mix ring out in a big hall reverb (the reverb only exists while the tail rings).
-import { evenGain, loudLevel } from '../core/loudness.ts';
+import { evenGain, loudLevel, loudPoint } from '../core/loudness.ts';
 import type { SoundKey } from '../core/types.ts';
 import type { MusicTrack } from './music.ts';
 import { musicLevel, onSettingsChange, sfxLevel } from './settings.ts';
@@ -160,8 +160,60 @@ document.addEventListener('visibilitychange', () => setAway(document.hidden));
 addEventListener('pagehide', () => setAway(true));
 addEventListener('pageshow', e => e.persisted && setAway(false));
 
+/**
+ * The echo of the K.O. scream and the MAX special's shout, as in the 90s arcades: the whole shout comes back
+ * every SHOUT_ECHO_TIME s, bouncing side to side, quieter and duller each time. It fades out before the announcer's "Nocaute!" (2 s of slow motion).
+ */
+const SHOUT_ECHO_TIME = 0.24;
+/** Volume of the first repeat, and of each one after it compared to the one before (0 to 1). */
+const SHOUT_ECHO_LEVEL = 0.65;
+const SHOUT_ECHO_FEEDBACK = 0.58;
+/** Each repeat loses the highs above this (Hz). */
+const SHOUT_ECHO_DARK = 3200;
+/** When the echo is taken apart (s): long silent by then. */
+const SHOUT_ECHO_END = 5;
+const SHOUT_ECHO_PAN = 0.45;
+
+/** Sends `from` through an echo made for this one shout. */
+function shoutEcho(ctx: AudioContext, from: AudioNode): void {
+  const send = ctx.createGain();
+  send.gain.value = SHOUT_ECHO_LEVEL;
+  const left = ctx.createDelay(1);
+  const right = ctx.createDelay(1);
+  left.delayTime.value = right.delayTime.value = SHOUT_ECHO_TIME;
+  const panL = ctx.createStereoPanner();
+  const panR = ctx.createStereoPanner();
+  panL.pan.value = -SHOUT_ECHO_PAN;
+  panR.pan.value = SHOUT_ECHO_PAN;
+  const nodes: AudioNode[] = [send, left, right, panL, panR];
+  // from one side to the other, and back
+  const pass = (a: AudioNode, b: AudioNode) => {
+    const dark = ctx.createBiquadFilter();
+    dark.type = 'lowpass';
+    dark.frequency.value = SHOUT_ECHO_DARK;
+    const again = ctx.createGain();
+    again.gain.value = SHOUT_ECHO_FEEDBACK;
+    a.connect(dark).connect(again).connect(b);
+    nodes.push(dark, again);
+  };
+  from.connect(send).connect(left);
+  pass(left, right);
+  pass(right, left);
+  left.connect(panL).connect(mixOutput(ctx));
+  right.connect(panR).connect(mixOutput(ctx));
+  setTimeout(() => nodes.forEach(n => n.disconnect()), SHOUT_ECHO_END * 1000);
+}
+
 /** the take each list of teacher takes played last, so the next one is a different one */
 const lastTeacherTake = new WeakMap<AudioBuffer[], AudioBuffer>();
+
+/** where each take is at its loudest (s), measured the first time it's asked */
+const loudPoints = new WeakMap<AudioBuffer, number>();
+function loudPointOf(clip: AudioBuffer): number {
+  let at = loudPoints.get(clip);
+  if (at === undefined) loudPoints.set(clip, (at = loudPoint(clip.getChannelData(0), clip.sampleRate)));
+  return at;
+}
 
 /** How loud each recording is (dB), measured the first time it's asked. */
 const levels = new WeakMap<AudioBuffer, number>();
@@ -172,37 +224,58 @@ export function levelGain(clip: AudioBuffer, target: number): number {
   return evenGain(level, target);
 }
 
+/** Every teacher's shouts play at this level (dB), about as loud as the blows (HIT_LEVEL in sfx.ts). */
+const SHOUT_LEVEL = -16;
+
+interface SfxOptions {
+  /** cuts it after this many s, with a short fade */
+  len?: number;
+  /** adds the arcade echo (K.O., MAX special) */
+  echo?: boolean;
+  /** s from now its loudest moment should land (a take slower than that starts at once) */
+  landIn?: number;
+}
+
 /**
  * Plays the teacher's `key` sound (a random take, never the same twice in a row); if they don't
  * have it, plays the synthesized `fallback` sound. A file that didn't load stays silent.
- * `len` cuts it after that many s, with a short fade.
+ * Returns what cuts it short (undefined: no file played).
  */
 export function playSfx(
   sounds: Partial<Record<SoundKey, AudioBuffer[]>>,
   key: SoundKey,
   fallback?: () => void,
-  len?: number,
-): void {
+  { len, echo = false, landIn = 0 }: SfxOptions = {},
+): (() => void) | undefined {
   const takes = sounds[key];
-  if (!takes) return fallback?.();
+  if (!takes) {
+    fallback?.();
+    return;
+  }
   const fresh = takes.length > 1 ? takes.filter(b => b !== lastTeacherTake.get(takes)) : takes;
   const clip = fresh[Math.floor(Math.random() * fresh.length)];
   const ctx = audioContext();
-  const vol = 0.9 * sfxLevel();
-  if (!clip || !ctx || vol <= 0) return;
+  if (!clip || !ctx || sfxLevel() <= 0) return;
+  const vol = 0.9 * sfxLevel() * (key.startsWith('voice') ? levelGain(clip, SHOUT_LEVEL) : 1);
   lastTeacherTake.set(takes, clip);
   const src = ctx.createBufferSource();
   src.buffer = clip;
   const g = ctx.createGain();
   g.gain.value = vol;
   src.connect(g).connect(mixOutput(ctx));
-  src.start();
+  if (echo) shoutEcho(ctx, g);
+  const t = ctx.currentTime + (landIn > 0 ? Math.max(0, landIn - loudPointOf(clip)) : 0);
+  src.start(t);
   if (len !== undefined) {
-    const t = ctx.currentTime;
     g.gain.setValueAtTime(vol, t + Math.max(0, len - 0.12));
     g.gain.linearRampToValueAtTime(0, t + len);
     src.stop(t + len + 0.02);
   }
+  return () => {
+    g.gain.cancelScheduledValues(ctx.currentTime);
+    g.gain.setTargetAtTime(0, ctx.currentTime, 0.012);
+    src.stop(ctx.currentTime + 0.08);
+  };
 }
 
 /**

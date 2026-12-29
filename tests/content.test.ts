@@ -211,6 +211,7 @@ describe('validators', () => {
 
   it('takes a sound as one file or a list of takes', () => {
     assert.deepEqual(validateFighter({ name: 'X', sounds: { special: 'a.mp3', super: ['b.mp3', 'c.mp3'] } }), []);
+    assert.deepEqual(validateFighter({ name: 'X', sounds: { voiceLight: ['a.mp3'], voiceHit: 'b.mp3' } }), []);
     for (const bad of [[], ['a.mp3', 3], 7]) {
       const errors = validateFighter({ name: 'X', sounds: { special: bad } });
       assert.equal(errors.length, 1);

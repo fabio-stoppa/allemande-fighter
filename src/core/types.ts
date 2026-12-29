@@ -67,8 +67,19 @@ export type Pose =
   | 'win'
   /** the pre-fight intro: plays once while the round is announced, then holds its last frame */
   | 'intro';
+/** The teacher's shouts, played over the other sounds and only now and then (see core/shouts.ts). */
+export type ShoutKey =
+  | 'voiceLight'
+  | 'voiceMedium'
+  | 'voiceHeavy'
+  | 'voiceSpecial'
+  | 'voiceProjectile'
+  | 'voiceRising'
+  | 'voiceRush'
+  | 'voiceHit'
+  | 'voiceKo';
 /** "super": the MAX special (without it, "special" plays). */
-export type SoundKey = 'attack' | 'special' | 'super' | 'rush' | 'hit' | 'ko' | 'win' | 'select';
+export type SoundKey = 'attack' | 'special' | 'super' | 'rush' | 'hit' | 'ko' | 'win' | 'select' | ShoutKey;
 
 export interface AttackData {
   /** frames before the attack becomes active */
