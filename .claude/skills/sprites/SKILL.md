@@ -81,8 +81,8 @@ Hand-made art is only the characters (sheet, art), icons, backgrounds and the MA
 Every effect is code: shots, impacts, uppercut, rush ring, hits, guards, specials powering up
 (`src/engine/vfx.ts`), floor dust and KO smoke (`vfx.drawDust`), sparks and flares (`src/engine/fx.ts`).
 A teacher's `"vfx"` in fighter.json picks the specials' style: `"glow"` (default, soft light),
-`"plasma"` (Tio Gui: crackling electric arcs, plasma globes) or `"sound"` (Chamy: audio-waveform
-bars bouncing like a live meter, in lines, rings and around the belt, plus musical notes). A new style is a branch in each vfx.ts special.
+`"plasma"` (Tio Gui: crackling electric arcs, plasma globes) or `"sound"` (Chamy: sound waves
+woven out of fine crossing curves, `waveMesh`, in lines, rings and around the belt). A new style is a branch in each vfx.ts special.
 
 ## Portraits
 

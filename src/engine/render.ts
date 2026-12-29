@@ -3,10 +3,18 @@
 import { pickPose, poseFallbacks, poseFamily, sheetFrame } from '../core/animation.ts';
 import type { Projectile } from '../core/match.ts';
 import type { Pose, VfxStyle } from '../core/types.ts';
-import type { LoadedFighter, Picture } from '../content/loader.ts';
+import type { LimbTip, LoadedFighter, Picture } from '../content/loader.ts';
 import { BODY, DISPLAY, IMPACT } from './fonts.ts';
 import { closeLight, colorChannels, roundColor } from '../core/light.ts';
-import { drawRising, drawRushGlow, drawRushRing, drawRushSparks, drawRushStreaks, drawShot } from './vfx.ts';
+import {
+  drawRising,
+  drawRushFloor,
+  drawRushGlow,
+  drawRushRing,
+  drawRushSparks,
+  drawRushStreaks,
+  drawShot,
+} from './vfx.ts';
 import { view } from './view.ts';
 import { shadowCopy, sheetCopy, sheetStep } from './sheets.ts';
 
@@ -1036,6 +1044,8 @@ export interface SpecialFx {
   /** the rush's attack box: where it starts above the feet, and its height (the ring fills it) */
   boxY?: number;
   boxH?: number;
+  /** the rush's spinning leg or weapon as drawn: its tip in front and behind, and how far around it is now (radians, 0 = front) */
+  limb?: { front: LimbTip; back: LimbTip; angle: number } | null;
   /** height above the floor (the uppercut rises) */
   air: number;
   /** opacity (the effect fades out at the end) */
@@ -1077,63 +1087,72 @@ export function drawSpecialFx(
 }
 
 /**
- * The rush ring is drawn `x` times wider than the attack box's reach, lying flat like a belt around
- * the waist (the middle of the box): seen almost edge-on, it's `flat` times as tall as it is wide.
- * The hit area stays the box.
+ * The rush ring lies flat like a belt around the waist (the middle of the attack box): seen almost
+ * edge-on, it's this many times as tall as it is wide. It follows the drawn leg or weapon: it goes
+ * through its tip in front and behind, tilted to match, its bright head on the tip. Without spin
+ * frames in the sheet it's as wide as the attack box.
  */
-const RING_DRAW = { x: 2.2, flat: 0.2 } as const;
+const RING_FLAT = 0.2;
 /**
  * The ring's look, normal and MAX: bright heads racing around it (each with a tail `tail` radians
- * long), spin speed (radians a frame), and for MAX a second, wider ring spinning the other way
- * (`outer` times the size), sparks flung off the heads, a glow and longer streaks.
+ * long), spin speed (radians a frame), and for MAX a second, smaller ring inside it trailing
+ * behind (`inner` times the size), sparks flung off the heads, a glow and longer streaks.
  */
 const RING_LOOK = {
-  normal: { heads: 3, tail: 2.2, spin: 0.5, outer: 0, sparks: 0, streaks: 3, scale: 1 },
-  max: { heads: 5, tail: 1.6, spin: 0.75, outer: 1.35, sparks: 10, streaks: 7, scale: 1.2 },
+  normal: { heads: 3, tail: 2.2, spin: 0.5, inner: 0, sparks: 0, streaks: 3 },
+  max: { heads: 5, tail: 1.6, spin: 0.75, inner: 0.74, sparks: 10, streaks: 7 },
 } as const;
 
+/** Following a drawn limb, the ring has one head, on its tip, with a tail this long (radians). */
+const LIMB_TAIL = 4.6;
+/** The MAX one's inner ring trails this far behind (radians). */
+const INNER_LAG = 0.7;
+
 /**
- * The rush ring (see vfx.drawRushRing): a flat ellipse around the waist like a belt (see RING_DRAW),
+ * The rush ring (see vfx.drawRushRing): a flat ellipse around the waist like a belt (see RING_FLAT),
  * its far half behind the body and its near half in front.
- * The MAX one is bigger and faster, with more heads, a glow, a second wider ring spinning the other
- * way, sparks flung off the heads and longer speed streaks.
+ * The MAX one has a glow, a second ring inside it, sparks flung off and longer speed streaks.
  */
 function drawRushFx(ctx: Ctx, fx: SpecialFx, x: number, y: number, facing: 1 | -1, layer: FxLayer): void {
   const look = fx.max ? RING_LOOK.max : RING_LOOK.normal;
-  const boxY = fx.boxY ?? fx.height * 0.36;
-  const boxH = fx.boxH ?? fx.height * 0.28;
-  const cy = y - boxY - boxH / 2;
-  const rx = fx.reach * RING_DRAW.x * look.scale;
-  const ry = rx * RING_DRAW.flat;
-  const spin = fx.t * look.spin * facing;
+  const { limb } = fx;
+  let rx = fx.reach;
+  let spin = fx.t * look.spin * facing;
+  let { heads, tail }: { heads: number; tail: number } = look;
   if (layer !== 'front') {
-    if (fx.max) drawRushGlow(ctx, x, cy, rx, fx.t, fx.color, fx.alpha);
-    drawRushStreaks(ctx, x, cy, rx, ry, fx.t, facing, look.streaks, fx.max ? 26 : 16, fx.color, fx.alpha);
+    const wide = limb ? (limb.front.ahead - limb.back.ahead) / 2 : rx;
+    drawRushFloor(ctx, x, y + fx.air, wide, fx.t, fx.color, fx.alpha);
   }
-  const plasma = { t: fx.t, style: fx.style ?? 'glow' };
-  drawRushRing(ctx, x, cy, rx, ry, spin, facing, look.heads, look.tail, fx.color, fx.alpha, layer, plasma);
-  if (look.outer) {
-    // the second ring: wider, a bit lower, fainter, spinning the other way
-    const r2 = look.outer;
-    drawRushRing(
-      ctx,
-      x,
-      cy + ry * 0.6,
-      rx * r2,
-      ry * r2,
-      -spin * 0.8,
-      -facing,
-      3,
-      2.6,
-      fx.color,
-      fx.alpha * 0.6,
-      layer,
-      plasma,
-    );
+  ctx.save();
+  if (limb) {
+    const { front, back } = limb;
+    const across = front.ahead - back.ahead;
+    ctx.translate(x + (facing * (front.ahead + back.ahead)) / 2, y - (front.up + back.up) / 2);
+    ctx.rotate(-facing * Math.atan2(front.up - back.up, across));
+    rx = Math.hypot(across, front.up - back.up) / 2;
+    // facing left, the front is the ring's left side and it turns the other way
+    spin = facing > 0 ? limb.angle : Math.PI - limb.angle;
+    heads = 1;
+    tail = LIMB_TAIL;
+  } else {
+    ctx.translate(x, y - (fx.boxY ?? fx.height * 0.36) - (fx.boxH ?? fx.height * 0.28) / 2);
+  }
+  const ry = rx * RING_FLAT;
+  if (layer !== 'front') {
+    if (fx.max) drawRushGlow(ctx, 0, 0, rx, fx.t, fx.color, fx.alpha);
+    drawRushStreaks(ctx, 0, 0, rx, ry, fx.t, facing, look.streaks, fx.max ? 26 : 16, fx.color, fx.alpha);
+  }
+  const style = { t: fx.t, style: fx.style ?? 'glow' };
+  drawRushRing(ctx, 0, 0, rx, ry, spin, facing, heads, tail, fx.color, fx.alpha, layer, { ...style, blade: true });
+  if (look.inner) {
+    const [rx2, ry2] = [rx * look.inner, ry * look.inner];
+    const lag = spin - facing * INNER_LAG;
+    drawRushRing(ctx, 0, 0, rx2, ry2, lag, facing, heads, tail, fx.color, fx.alpha * 0.6, layer, style);
   }
   if (look.sparks && layer !== 'back') {
-    drawRushSparks(ctx, x, cy, rx, ry, spin, fx.t, facing, look.sparks, fx.color, fx.alpha);
+    drawRushSparks(ctx, 0, 0, rx, ry, spin, fx.t, facing, look.sparks, fx.color, fx.alpha);
   }
+  ctx.restore();
 }
 
 /**

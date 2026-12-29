@@ -46,7 +46,7 @@ import { CUT_IN, drawSuperCutIn, inSuperFreeze, type CutIn } from './fight/cut-i
 import { GhostTrails } from './fight/ghosts.ts';
 import { Hud, MONSTER_COMBO } from './fight/hud.ts';
 import { PauseMenu } from './fight/pause.ts';
-import { specialColor, specialFx } from './fight/specials.ts';
+import { lastSpinHit, specialColor, specialFx } from './fight/specials.ts';
 import { drawBoxes, keepTraining, trainingSettings } from './fight/training.ts';
 import {
   VICTORY_EASE,
@@ -81,6 +81,9 @@ const INTRO_DELAY = 30;
 /** The spinning rush whoosh: volume, and how long it rings past the end of the spin (s). */
 const SPIN_VOL = 0.5;
 const SPIN_TAIL = 0.2;
+/** The spin's hits sound like blows of this much damage (its last hit, the heavier one). */
+const SPIN_HIT_DAMAGE = 9;
+const SPIN_LAST_DAMAGE = 16;
 // warm dust, leaning toward the wood color: blends into the floor instead of looking like a glitch
 const DUST_COLORS = ['#d8b48a', '#b88c64', '#ecd2b0'];
 /** Color steps of the light read for dust, so nearby puffs share their cached sprites. */
@@ -451,13 +454,18 @@ export class FightScene implements Scene {
         const heavy = e.damage >= 10;
         this.rumble(e.target.side, heavy ? 0.7 : 0.35, heavy ? 160 : 90);
         this.shake = Math.max(this.shake, heavy ? 6 : 3);
+        // the spinning rush hits harder than its damage per hit says, its last hit most of all
+        const by = this.match.fighters[1 - e.target.side];
+        const spin = by.rushing && !heavy ? (lastSpinHit(by) ? 'last' : 'hit') : null;
         // was already being hit: it's a combo
         const attacker = (1 - e.target.side) as 0 | 1;
         this.combo[attacker] =
           this.combo[attacker] > 0 && ['hit', 'knockdown'].includes(e.target.state) ? this.combo[attacker] + 1 : 1;
         const n = this.combo[attacker];
-        this.hitEffects(x, y, heavy, n, this.awayFromAttacker(e.target));
-        playSfx(this.loaded(e.target).audio, 'hit', () => punch(power(e.damage)));
+        if (spin) this.spinHitEffects(by, e.target, x, y, spin === 'last');
+        else this.hitEffects(x, y, heavy, n, this.awayFromAttacker(e.target));
+        const force = spin === 'last' ? SPIN_LAST_DAMAGE : spin ? SPIN_HIT_DAMAGE : e.damage;
+        playSfx(this.loaded(e.target).audio, 'hit', () => punch(power(force)));
         // combo counter on the attacker's corner, like in modern games
         // it shakes with each hit, harder on the heavy ones and on a COMBO MONSTRO
         const shake = n % MONSTER_COMBO === 0 ? 7 : heavy ? 4.5 : 3;
@@ -570,6 +578,33 @@ export class FightScene implements Scene {
     this.punchZoom = { k: 1, x, y };
   }
 
+  /**
+   * A hit of the spinning rush: a slash in the special's color over the hit spark, with a shake and a
+   * small zoom punch. The last one goes all out: the heavy spark, a burst in the
+   * teacher's style, focus lines, a flash. The MAX one hits many times: each in-between hit is smaller.
+   */
+  private spinHitEffects(by: Fighter, target: Fighter, x: number, y: number, last: boolean): void {
+    const dir = this.awayFromAttacker(target);
+    const color = specialColor(by);
+    const max = by.maxSpecial;
+    this.fx.flare(x, y, color, last ? 84 : max ? 44 : 56, last ? 12 : 8);
+    this.fx.hitSpark(x, y, last ? 112 : max ? 72 : 88, dir, last);
+    this.fx.slash(x, y, color, last ? 150 : max ? 90 : 116, dir, last ? 14 : 11);
+    this.fx.sparks(x, y, [color, '#ffffff'], last ? 24 : max ? 7 : 12, last ? 4.2 : 3.2, dir);
+    this.kick = dir * (last ? 6 : max ? 2 : 3.5);
+    this.shake = Math.max(this.shake, last ? 9 : max ? 3.5 : 5);
+    this.punchZoom = { k: last ? 1.5 : max ? 0.35 : 0.6, x, y };
+    this.dust(target.x, last ? 14 : 4, dir, last ? 1.5 : 1);
+    if (!last) return;
+    this.fx.burst(x, y, color, max ? 150 : 115, dir, max, by.def.vfx);
+    this.fx.embers(x, y, color, 10, 18);
+    this.fx.focusLines(x, y, '#ffffff', 12);
+    this.cloud('ground', target.x, 70, 0, 24);
+    this.flash = Math.max(this.flash, max ? 0.4 : 0.25);
+    this.rumble(target.side, 0.8, 200);
+    this.rumble(by.side, 0.4, 120);
+  }
+
   /** Zoom punch: a quick push toward the hit point (screen coordinates, so after the camera offset is known). */
   private applyPunch(ctx: CanvasRenderingContext2D, cam: number): void {
     const p = this.punchZoom;
@@ -584,12 +619,14 @@ export class FightScene implements Scene {
    * Where a hit's effects go (stage x, screen y). For a punch or kick: the attacker's fist or foot
    * as drawn in the sheet (the attack box is a rough area, the sparks have to sit on the limb),
    * but not past the middle of the target. Otherwise (throws, specials, shots, no sheet): the
-   * match's point, `x` and `height` above the floor.
+   * match's point, `x` and `height` above the floor. The spinning rush: as high as the drawn leg or
+   * weapon that hits.
    */
   private hitPoint(target: Fighter, x: number, height: number): { x: number; y: number } {
     const fallback = { x, y: FLOOR - height };
     const a = this.match.fighters[1 - target.side];
     const lf = this.loaded(a);
+    if (a.rushing && lf.spin) return { x, y: this.floorY(a) - lf.spin.front.up };
     const { t, progress } = a.animTime;
     const tip = a.state === 'attack' && lf.sheet ? lf.tips[sheetFrame(lf.sheet, a.pose, t, progress).frame] : undefined;
     if (!tip) return fallback;
@@ -662,9 +699,17 @@ export class FightScene implements Scene {
       if (f.state === 'dash' && !f.airborne && this.t % 3 === 0)
         this.dust(f.x, 2, (-f.facing * f.dashDir) as -1 | 1, 0.8);
       // the spin whooshes round as it starts advancing, cut to its length (the MAX one spins longer)
-      if (f.rushing && !was.rushing) cue('spin', SPIN_VOL, 0, f.rushDuration / 60 + SPIN_TAIL);
+      if (f.rushing && !was.rushing) {
+        cue('spin', SPIN_VOL, 0, f.rushDuration / 60 + SPIN_TAIL);
+        // it takes off with a gust: dust blown out to both sides and a kick to the screen
+        this.dust(f.x, 14, 0, 1.4);
+        this.cloud('ground', f.x, f.maxSpecial ? 100 : 76, 0, 24);
+        this.cloud('dash', f.x, 64, -f.facing as -1 | 1, 20);
+        this.shake = Math.max(this.shake, f.maxSpecial ? 5 : 3);
+        this.rumble(f.side, 0.3, 100);
+      }
       // the spin kicks up dust behind; the sweep, where the foot scrapes the floor
-      if (f.rushing && this.t % 4 === 0) this.dust(f.x - f.facing * 10, 2, -f.facing as -1 | 1, 0.9);
+      if (f.rushing && this.t % 3 === 0) this.dust(f.x - f.facing * 10, 3, -f.facing as -1 | 1, 1.2);
       if (f.state === 'attack' && f.attackName === 'chk' && f.attack && f.t === f.attack.startup + 1) {
         this.dust(f.x + f.facing * f.attack.reach * 0.8, 10, f.facing, 1.2);
         this.cloud('dash', f.x + f.facing * f.attack.reach * 0.6, 48, f.facing, 18);
@@ -828,7 +873,7 @@ export class FightScene implements Scene {
   }
 
   private drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, pixelArt: boolean): void {
-    const fx = specialFx(f);
+    const fx = specialFx(f, this.loaded(f).spin);
     // whoever just got hit shakes during the hitstop
     const jitter = this.match.hitstop > 0 && f.flash > 0 ? (this.t % 2 ? 2 : -2) : 0;
     // the uppercut leaves the trail behind the body; the rush ring wraps around it (far half behind)

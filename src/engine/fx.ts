@@ -15,6 +15,7 @@ import {
   drawDust,
   drawGuard as drawGuardFx,
   drawHit as drawHitFx,
+  drawSlash,
   seeded,
   type DustKind,
 } from './vfx.ts';
@@ -44,7 +45,7 @@ interface Particle {
   grow: number;
   alpha: number;
 }
-type ShapeKind = 'flare' | 'lines' | 'impact' | 'burst' | 'hit' | 'guard';
+type ShapeKind = 'flare' | 'lines' | 'impact' | 'burst' | 'hit' | 'guard' | 'slash';
 interface Shape {
   kind: ShapeKind;
   x: number;
@@ -59,6 +60,8 @@ interface Shape {
   flipX?: number;
   /** burst: the MAX one (more spikes, a second ring, more sparks); hit: a heavy hit */
   max?: boolean;
+  /** slash: how it's turned (radians) */
+  tilt?: number;
   /** burst and charge: the teacher's style ("vfx") */
   style?: VfxStyle;
   /** dust and smoke: their colors, lit by the stage */
@@ -68,7 +71,9 @@ interface Shape {
 /** Above this, the oldest particles are dropped (a long combo can't snowball the frame time). */
 const MAX_PARTICLES = 320;
 /** Size of the cached gradient sprites (scaled when drawn). */
-const SPRITE = 32;
+const SPRITE = 64;
+/** Where a spark's head is along its sprite (0 = the tail's end, 1 = the very front). */
+const SPARK_HEAD = 0.85;
 const FOCUS_LINES = 34;
 const GRAIN = 64;
 const TAU = Math.PI * 2;
@@ -83,8 +88,11 @@ function rgba(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-/** flare: white-hot core, colored halo. puff: soft round blob (dust, smoke). */
-function sprite(color: string, look: 'flare' | 'puff'): HTMLCanvasElement {
+/**
+ * flare: white-hot core, colored halo. puff: soft round blob (dust, smoke). spark: a needle of light
+ * flying to the right, thin and faint at its tail, white near its head.
+ */
+function sprite(color: string, look: 'flare' | 'puff' | 'spark'): HTMLCanvasElement {
   const key = `${look}${color}`;
   let c = sprites.get(key);
   if (c) return c;
@@ -93,12 +101,19 @@ function sprite(color: string, look: 'flare' | 'puff'): HTMLCanvasElement {
   c = document.createElement('canvas');
   c.width = c.height = SPRITE;
   const g = c.getContext('2d')!;
+  if (look === 'spark') {
+    paintSpark(g, color);
+    sprites.set(key, c);
+    return c;
+  }
   const r = SPRITE / 2;
   const grad = g.createRadialGradient(r, r, 0, r, r, r);
   if (look === 'flare') {
     grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.18, rgba(color, 0.95));
-    grad.addColorStop(0.5, rgba(color, 0.35));
+    grad.addColorStop(0.14, rgba(color, 0.9));
+    grad.addColorStop(0.3, rgba(color, 0.5));
+    grad.addColorStop(0.5, rgba(color, 0.2));
+    grad.addColorStop(0.75, rgba(color, 0.05));
     grad.addColorStop(1, rgba(color, 0));
   } else {
     grad.addColorStop(0, rgba(color, 1));
@@ -109,6 +124,29 @@ function sprite(color: string, look: 'flare' | 'puff'): HTMLCanvasElement {
   g.fillRect(0, 0, SPRITE, SPRITE);
   sprites.set(key, c);
   return c;
+}
+
+/** Paints the spark sprite (see sprite): soft across, its light growing from the tail to the head. */
+function paintSpark(g: CanvasRenderingContext2D, color: string): void {
+  const [cr, cg, cb] = toRGB(color);
+  const img = g.createImageData(SPRITE, SPRITE);
+  for (let y = 0; y < SPRITE; y++) {
+    for (let x = 0; x < SPRITE; x++) {
+      const u = (x + 0.5) / SPRITE;
+      const v = Math.abs((y + 0.5) / SPRITE - 0.5) * 2;
+      // how wide it is here: growing to the head, then rounding off
+      const wide = u < SPARK_HEAD ? (u / SPARK_HEAD) ** 0.9 : Math.sqrt(1 - ((u - SPARK_HEAD) / (1 - SPARK_HEAD)) ** 2);
+      const d = Math.min(1, v / Math.max(0.001, wide));
+      const light = (1 - d * d) ** 2.5 * Math.min(1, u / SPARK_HEAD) ** 1.3;
+      const white = light ** 2;
+      const i = (y * SPRITE + x) * 4;
+      img.data[i] = cr + (255 - cr) * white;
+      img.data[i + 1] = cg + (255 - cg) * white;
+      img.data[i + 2] = cb + (255 - cb) * white;
+      img.data[i + 3] = 255 * light;
+    }
+  }
+  g.putImageData(img, 0, 0);
 }
 
 /** Drops dead entries without allocating a new array. */
@@ -331,6 +369,14 @@ export class Effects {
   }
 
   /**
+   * The slash of a spinning blow, drawn in code (vfx.drawSlash): a wide, flat crescent in `color`
+   * across the target, `size` wide in game pixels, going `dir`, turned a bit at random.
+   */
+  slash(x: number, y: number, color: string, size: number, dir: -1 | 1, life = 11): void {
+    this.shapes.push({ kind: 'slash', x, y, color, size, life, maxLife: life, flipX: dir, tilt: rand(-0.3, 0.3) });
+  }
+
+  /**
    * A blow stopped by a guard, drawn in code (vfx.drawGuard): a big blue energy shield facing the
    * attacker (`dir` is away from them, 0 = either way), with sparks glancing back toward them.
    */
@@ -407,6 +453,9 @@ export class Effects {
     for (const s of this.shapes) if (s.kind === 'burst') this.drawBurst(ctx, s);
     for (const s of this.shapes) if (s.kind === 'guard') this.drawGuard(ctx, s);
     for (const s of this.shapes) if (s.kind === 'hit') this.drawHit(ctx, s);
+    for (const s of this.shapes)
+      if (s.kind === 'slash')
+        drawSlash(ctx, s.x, s.y, s.size, 1 - s.life / s.maxLife, s.flipX ?? 1, s.color, s.tilt ?? 0);
     for (const s of this.shapes) if (s.kind === 'impact' && isEnergy(s.anim)) this.drawImpact(ctx, s);
 
     // light on top: 'screen' brightens without blowing out to flat white like 'lighter'
@@ -463,21 +512,19 @@ export class Effects {
     this.shapes.push({ kind, x, y, color, size, life, maxLife: life });
   }
 
-  /** A comet: a narrow kite pointing along the velocity, its tail as long as the speed, white-hot at first. */
+  /** A spark: its sprite turned along the velocity, as long as the speed, thinning as it dies. */
   private drawSpark(ctx: CanvasRenderingContext2D, p: Particle): void {
     const k = p.life / p.maxLife;
     const speed = Math.hypot(p.vx, p.vy) || 1;
     const ux = p.vx / speed;
     const uy = p.vy / speed;
-    const len = speed * 2.8 + 1.5;
-    const w = Math.max(0.5, p.size * (0.4 + 0.6 * k));
+    const len = speed * 3.4 + 3;
+    const w = Math.max(1, p.size * 2.2 * (0.35 + 0.65 * k));
     ctx.globalAlpha = Math.min(1, k * 1.6);
-    ctx.fillStyle = p.color;
-    kite(ctx, p.x, p.y, ux, uy, len, w);
-    if (k > 0.5) {
-      ctx.fillStyle = '#ffffff';
-      kite(ctx, p.x, p.y, ux, uy, len * 0.55, w * 0.45);
-    }
+    ctx.save();
+    ctx.transform(ux, uy, -uy, ux, p.x, p.y);
+    ctx.drawImage(sprite(p.color, 'spark'), -len * SPARK_HEAD, -w / 2, len, w);
+    ctx.restore();
   }
 
   private drawEmber(ctx: CanvasRenderingContext2D, p: Particle): void {
@@ -529,7 +576,11 @@ export class Effects {
   private drawLines(ctx: CanvasRenderingContext2D, s: Shape): void {
     const k = 1 - s.life / s.maxLife;
     ctx.globalAlpha = 0.5 * (1 - k * k);
-    ctx.fillStyle = s.color;
+    // fading in from their inner tips
+    const g = ctx.createRadialGradient(s.x, s.y, 80, s.x, s.y, 320);
+    g.addColorStop(0, rgba(s.color, 0));
+    g.addColorStop(1, rgba(s.color, 1));
+    ctx.fillStyle = g;
     ctx.beginPath();
     for (let i = 0; i < FOCUS_LINES; i++) {
       const a = (i / FOCUS_LINES) * TAU + Math.random() * 0.15;
@@ -544,22 +595,4 @@ export class Effects {
     }
     ctx.fill();
   }
-}
-
-function kite(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  ux: number,
-  uy: number,
-  len: number,
-  w: number,
-): void {
-  ctx.beginPath();
-  ctx.moveTo(x - ux * len, y - uy * len);
-  ctx.lineTo(x - uy * w, y + ux * w);
-  ctx.lineTo(x + ux * w * 1.5, y + uy * w * 1.5);
-  ctx.lineTo(x + uy * w, y - ux * w);
-  ctx.closePath();
-  ctx.fill();
 }

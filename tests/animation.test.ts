@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { forwardTip, sheetFrame, shownPose } from '../src/core/animation.ts';
+import { forwardTip, sheetFrame, shownPose, spinAngle } from '../src/core/animation.ts';
 import { DEFAULT_SHEET, withDefaults } from '../src/core/config.ts';
 
 // 6 fps = a new frame every 10 game frames
@@ -79,6 +79,16 @@ describe('shownPose (the pre-fight intro)', () => {
       [0, 10, 20, 30, 90].map(t => sheetFrame(introSheet, 'intro', t).frame),
       [20, 21, 22, 22, 22],
     );
+  });
+});
+
+describe('spinAngle', () => {
+  it('has the limb in front during the front spin frame and behind during the back one', () => {
+    const rushSheet = withDefaults({ frames: { idle: 0, rush: [5, 6, 7] } }, DEFAULT_SHEET);
+    for (let t = 0; t < 40; t++) {
+      const inFront = Math.cos(spinAngle(t)) > 0;
+      assert.equal(sheetFrame(rushSheet, 'rush', t).frame, inFront ? 6 : 7, `t = ${t}`);
+    }
   });
 });
 

@@ -79,7 +79,18 @@ export interface LoadedFighter extends FighterData {
    * in game pixels ahead of the fighter and up from the feet. Visual only (where the hit sparks
    * go): the rules never read the drawings.
    */
-  tips: Record<number, { ahead: number; up: number }>;
+  tips: Record<number, LimbTip>;
+  /**
+   * Where the spinning rush's two frames draw the tip of the limb: in front, then behind (`ahead` is
+   * negative there). null: the sheet has no such pair. Visual only (the ring goes through both).
+   */
+  spin: { front: LimbTip; back: LimbTip } | null;
+}
+
+/** A limb's tip, in game pixels ahead of the fighter and up from the feet. */
+export interface LimbTip {
+  ahead: number;
+  up: number;
 }
 
 export interface LoadedStage extends StageData {
@@ -189,6 +200,7 @@ async function loadFighter(id: string, smallArt: boolean, smallSheet: boolean): 
   fitAttacksToBody(def);
   scaleFighter(def, FIGHTER_SCALE);
   const tips = def.sheet && sheetImage ? measureTips(def.sheet, sheetImage, def.spriteHeight) : {};
+  const spin = def.sheet && sheetImage ? measureSpin(def.sheet, sheetImage, def.spriteHeight, tips) : null;
   // the shrunk copies a fight draws from, made now so the fight never stops to make them
   if (def.sheet && sheetImage) await prepareSheet(sheetImage, def.sheet, def.spriteHeight);
 
@@ -208,7 +220,7 @@ async function loadFighter(id: string, smallArt: boolean, smallSheet: boolean): 
     }),
   );
   const nameVoice = audio.select?.[0] ?? null;
-  return { ...def, id, images, sheetImage, artScale, portrait, audio, nameVoice, tips };
+  return { ...def, id, images, sheetImage, artScale, portrait, audio, nameVoice, tips, spin };
 }
 
 /** heightCm and build become spriteHeight, height and width (whatever the JSON sets directly still applies). */
@@ -242,6 +254,33 @@ const MEASURE_SCALE = 0.5;
 
 /** Every cell's limb tip (forwardTip), in game pixels for a sheet drawn `spriteHeight` tall. Once per teacher. */
 function measureTips(sheet: SheetData, img: Picture, spriteHeight: number): LoadedFighter['tips'] {
+  const cells = Array.from({ length: sheet.cols * sheet.rows }, (_, i) => i);
+  return cellTips(sheet, img, spriteHeight, cells);
+}
+
+/** The spinning rush's front and back tips (see LoadedFighter.spin); the back one is read off the mirrored cell. */
+function measureSpin(
+  sheet: SheetData,
+  img: Picture,
+  spriteHeight: number,
+  tips: LoadedFighter['tips'],
+): LoadedFighter['spin'] {
+  const { rush } = sheet.frames;
+  // the windup, then the limb in front and behind
+  if (!Array.isArray(rush) || rush.length !== 3) return null;
+  const front = tips[rush[1]];
+  const back = cellTips(sheet, img, spriteHeight, [rush[2]], true)[rush[2]];
+  return front && back ? { front, back: { ahead: -back.ahead, up: back.up } } : null;
+}
+
+/** The limb tips of some cells; `mirrored`: of what reaches furthest backward instead. */
+function cellTips(
+  sheet: SheetData,
+  img: Picture,
+  spriteHeight: number,
+  cells: number[],
+  mirrored = false,
+): LoadedFighter['tips'] {
   const cw = img.width / sheet.cols;
   const ch = img.height / sheet.rows;
   const w = Math.max(1, Math.round(cw * MEASURE_SCALE));
@@ -252,7 +291,8 @@ function measureTips(sheet: SheetData, img: Picture, spriteHeight: number): Load
   const k = spriteHeight / h;
   const feet = sheet.feet * MEASURE_SCALE;
   const tips: LoadedFighter['tips'] = {};
-  for (let i = 0; i < sheet.cols * sheet.rows; i++) {
+  if (mirrored) g.setTransform(-1, 0, 0, 1, w, 0);
+  for (const i of cells) {
     g.clearRect(0, 0, w, h);
     g.drawImage(img, (i % sheet.cols) * cw, Math.floor(i / sheet.cols) * ch, cw, ch, 0, 0, w, h);
     const tip = forwardTip(g.getImageData(0, 0, w, h).data, w, h);

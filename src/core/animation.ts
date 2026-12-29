@@ -2,12 +2,22 @@
 import { MOVES, PUNCHES, type Pose, type SheetData } from './types.ts';
 
 /** Game frames per spin frame of the spinning rush (spins much faster than the sheet's "fps"). */
-const RUSH_SPIN = 4;
+export const RUSH_SPIN = 4;
 
 /** Does the spinning rush have its own spin frames? (without them, the game mirrors the sprite to look like it's spinning) */
 export function hasSpinFrames(sheet: SheetData | undefined): boolean {
   const rush = sheet?.frames.rush;
   return Array.isArray(rush) && rush.length >= 3;
+}
+
+/**
+ * How far around the spinning rush's limb (a leg, a weapon) is at pose time `t`, in radians, when the
+ * sheet draws it in two frames, in front and then behind: 0 in the middle of the front one, π in the
+ * middle of the back one, and on around at an even speed.
+ */
+export function spinAngle(t: number): number {
+  const turn = RUSH_SPIN * 2;
+  return (((t % turn) - (RUSH_SPIN - 1) / 2) / turn) * Math.PI * 2;
 }
 
 /** Poses that loop the animation nonstop. The others play once and hold on the last frame. */
