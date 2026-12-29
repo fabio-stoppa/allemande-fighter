@@ -4,7 +4,7 @@ import { CpuControls, SpecialSpammer, type TrainingCpu } from '../core/ai.ts';
 import { FLOOR, H, MAX, W } from '../core/config.ts';
 import type { Fighter } from '../core/fighter.ts';
 import type { ShoutMoment } from '../core/shouts.ts';
-import type { Pose } from '../core/types.ts';
+import type { Pose, SoundKey } from '../core/types.ts';
 import { Match, type MatchEvent } from '../core/match.ts';
 import {
   DEFAULT_SETUP,
@@ -18,7 +18,7 @@ import {
   type MatchSetup,
 } from '../core/setup.ts';
 import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
-import { pauseMusic, playMusic, playSfx, stopMusic } from '../engine/audio.ts';
+import { pauseMusic, placeFighter, playMusic, playSfx, stopMusic } from '../engine/audio.ts';
 import { silenceAnnouncer } from '../engine/announcer.ts';
 import {
   blip,
@@ -30,6 +30,7 @@ import {
   guard,
   knockout,
   parryRing,
+  playFrom,
   punch,
   subDrop,
   swing,
@@ -130,7 +131,7 @@ export class FightScene implements Scene {
   private readonly banners = new Banners();
   private readonly voice: FightVoice;
   /** each side's teacher shouting (attacks, hits taken, the K.O.) */
-  private readonly shouts = [new FightShouts(), new FightShouts()] as const;
+  private readonly shouts = [new FightShouts(0), new FightShouts(1)] as const;
   private readonly backdrop = new VictoryBackdrop();
   /** this frame's light sources from the powers (see gatherPowerLights) */
   private powerLights: PowerLight[] = [];
@@ -297,6 +298,8 @@ export class FightScene implements Scene {
     this.camX += (this.cameraTarget() - this.camX) * 0.15;
     if (Math.abs(this.cameraTarget() - this.camX) < 0.05) this.camX = this.cameraTarget();
     this.camY += (this.cameraTargetY() - this.camY) * 0.2;
+    // the voices and effects come from where the fighters are on the screen
+    for (const f of m.fighters) placeFighter(f.side, ((f.x - this.camX) / view.w) * 2 - 1, f.y / H);
     if (m.phase === 'end' && m.matchWinner) {
       // decide once: the winner stays on the side they were already on relative to the other
       if (!this.victorySide) {
@@ -419,12 +422,12 @@ export class FightScene implements Scene {
         this.hud.meterFull(e.fighter.side);
         break;
       case 'attack':
-        playSfx(this.loaded(e.fighter).audio, 'attack', () => swing(power(e.fighter.attack?.damage ?? 8)));
+        this.sound(e.fighter, 'attack', () => swing(power(e.fighter.attack?.damage ?? 8)));
         this.shout(e.fighter, strength(e.fighter.attackName), e.fighter.attack?.damage, e.fighter.attack?.startup);
         break;
       case 'special': {
         const f = e.fighter;
-        playSfx(this.loaded(f).audio, 'special', () => energy());
+        this.sound(f, 'special', energy);
         // (a MAX shot already shouted when the fight froze)
         if (!f.maxSpecial) this.shout(f, f.specialKind);
         // the stage darkens for a moment and the fighter glows in the special's color
@@ -452,8 +455,7 @@ export class FightScene implements Scene {
         // the fighter flares up in the special's color and their art fills a panel behind the fight
         const f = e.fighter;
         const color = specialColor(f);
-        const audio = this.loaded(f).audio;
-        playSfx(audio, audio.super ? 'super' : 'special', () => energy());
+        this.sound(f, this.loaded(f).audio.super ? 'super' : 'special', energy);
         this.shout(f, f.specialKind, 0, 0, true);
         subDrop();
         comboImpact();
@@ -488,7 +490,7 @@ export class FightScene implements Scene {
         if (spin) this.spinHitEffects(by, e.target, x, y, spin === 'last');
         else this.hitEffects(x, y, heavy, n, this.awayFromAttacker(e.target));
         const force = spin === 'last' ? SPIN_LAST_DAMAGE : spin ? SPIN_HIT_DAMAGE : e.damage;
-        playSfx(this.loaded(e.target).audio, 'hit', () => punch(power(force)));
+        this.sound(e.target, 'hit', () => punch(power(force)));
         // (the blow that knocks out gets the K.O. shout instead)
         if (e.target.hp > 0) this.shout(e.target, 'hit', force);
         // combo counter on the attacker's corner, like in modern games
@@ -505,7 +507,7 @@ export class FightScene implements Scene {
       }
       case 'block':
         this.hud.shakeSide(e.target.side, 1.2);
-        guard();
+        playFrom(e.target.side, guard);
         this.rumble(e.target.side, 0.15, 60);
         {
           const { x, y } = this.hitPoint(e.target, e.x, e.y);
@@ -521,7 +523,7 @@ export class FightScene implements Scene {
         // caught on time: a glassy ring, a white flash and a liquid shockwave bending the screen
         this.hud.shakeSide(e.target.side, 2);
         this.parryGlow[e.target.side] = PARRY_GLOW;
-        parryRing();
+        playFrom(e.target.side, parryRing);
         this.rumble(e.target.side, 0.35, 90);
         const { x, y } = this.hitPoint(e.target, e.x, e.y);
         const dir = this.awayFromAttacker(e.target);
@@ -534,7 +536,7 @@ export class FightScene implements Scene {
       }
       case 'throw': {
         // grab: impact on the grabbed fighter's chest, no text (the hit comes with the slam)
-        punch(0.25, 0.5);
+        playFrom(e.target.side, () => punch(0.25, 0.5));
         const y = this.floorY(e.target) - e.target.def.height * 0.6;
         this.fx.flare(e.target.x, y, '#fb923c', 36);
         this.fx.hitSpark(e.target.x, y, 56);
@@ -561,7 +563,7 @@ export class FightScene implements Scene {
         this.fx.sparks(e.x, FLOOR - e.y, ['#ffffff', '#facc15'], 14, 2.8);
         break;
       case 'ko': {
-        playSfx(this.loaded(e.target).audio, 'ko', knockout);
+        this.sound(e.target, 'ko', knockout);
         this.shout(e.target, 'ko');
         this.rumble(e.target.side, 1, 500);
         this.rumble((1 - e.target.side) as 0 | 1, 0.5, 300);
@@ -581,11 +583,16 @@ export class FightScene implements Scene {
         break;
       }
       case 'win':
-        playSfx(this.loaded(e.fighter).audio, 'win');
+        this.sound(e.fighter, 'win');
         break;
       case 'roundOver':
         break;
     }
+  }
+
+  /** The teacher's own `key` sound, or the shared `effect`, from where the fighter stands. `len`: cut after this many s. */
+  private sound(f: Fighter, key: SoundKey, effect?: () => void, len?: number): void {
+    playSfx(this.loaded(f).audio, key, effect && (() => playFrom(f.side, effect)), { side: f.side, len });
   }
 
   private shout(f: Fighter, moment: ShoutMoment, damage = 0, startup = 0, max = false): void {
@@ -700,7 +707,7 @@ export class FightScene implements Scene {
       // a knocked-out body bouncing back up kicks no dust: the landing just before did
       if (!was.air && f.airborne && f.state !== 'ko') {
         // only a jump of their own, not being launched or an uppercut
-        if (f.state === 'jump') cue('jump', JUMP_VOL);
+        if (f.state === 'jump') playFrom(f.side, () => cue('jump', JUMP_VOL));
         const away = (-Math.sign(f.vx) || 0) as -1 | 0 | 1;
         this.dust(f.x, 6, away, 0.8);
         // a running jump kicks a streak of dust back
@@ -734,7 +741,7 @@ export class FightScene implements Scene {
       // the spin whooshes round as it starts advancing, cut to its length (the MAX one spins longer)
       if (f.rushing && !was.rushing) {
         const len = f.rushDuration / 60 + SPIN_TAIL;
-        playSfx(this.loaded(f).audio, 'rush', () => cue('spin', SPIN_VOL, 0, len), { len });
+        this.sound(f, 'rush', () => cue('spin', SPIN_VOL, 0, len), len);
         // it takes off with a gust: dust blown out to both sides and a kick to the screen
         this.dust(f.x, 14, 0, 1.4);
         this.cloud('ground', f.x, f.maxSpecial ? 100 : 76, 0, 24);

@@ -2,7 +2,7 @@
 // stays silent, except punch() and swing(), which synthesize an arcade hit and an air sweep then.
 // The menu blip, confirm and cancel, and the parry, are synthesized on purpose. Everything goes through a compressor
 // (the "bus"), so the hits sound strong without clipping.
-import { audioContext, levelGain, mixOutput } from './audio.ts';
+import { audioContext, fighterSpot, levelGain, mixOutput, type Side } from './audio.ts';
 import { onSettingsChange, sfxLevel } from './settings.ts';
 
 const VOLUME = 0.5;
@@ -58,6 +58,19 @@ function bus(ac: AudioContext): { main: AudioNode; echo: AudioNode } {
   return b;
 }
 
+/** The fighter the effects being played come from (null: no place, they fill the screen). */
+let from: Side | null = null;
+
+/** The effects `play` starts come from where that side's fighter stands (see placeFighter in audio.ts). */
+export function playFrom(side: Side, play: () => void): void {
+  from = side;
+  try {
+    play();
+  } finally {
+    from = null;
+  }
+}
+
 /** Envelope: rises fast to `peak` and decays to silence over `dur` seconds. */
 function env(ac: AudioContext, start: number, peak: number, dur: number, attack = 0.005, echo = false): GainNode {
   const g = ac.createGain();
@@ -65,7 +78,7 @@ function env(ac: AudioContext, start: number, peak: number, dur: number, attack 
   g.gain.exponentialRampToValueAtTime(peak * VOLUME, start + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
   const b = bus(ac);
-  g.connect(b.main);
+  g.connect(from === null ? b.main : fighterSpot(ac, from, b.main));
   if (echo) g.connect(b.echo);
   return g;
 }
@@ -193,6 +206,9 @@ const IMPACT_GAIN = 0.9;
 /** When the knocked-out fighter hits the floor, after the blow (s). */
 const FALL_DELAY = 0.45;
 
+/** Cinematic sounds, which fill the screen even as part of a fighter's (see playFrom). */
+const WIDE: readonly SampleKind[] = ['impact', 'impact-big', 'boom', 'sub-drop'];
+
 let samples: SampleBank = {};
 const lastTake = new Map<SampleKind, AudioBuffer>();
 
@@ -239,7 +255,7 @@ function sample(kind: SampleKind, vol: number, { delay = 0, echo = false, endIn,
     g.gain.linearRampToValueAtTime(0, t + len);
   }
   const b = bus(ac);
-  src.connect(g).connect(b.main);
+  src.connect(g).connect(from === null || WIDE.includes(kind) ? b.main : fighterSpot(ac, from, b.main));
   if (echo) g.connect(b.echo);
   src.start(t, skip);
   if (len !== undefined) src.stop(t + len + 0.02);

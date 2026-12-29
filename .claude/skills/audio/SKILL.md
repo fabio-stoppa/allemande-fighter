@@ -45,6 +45,10 @@ beams; Chamy: lute, guitar and orchestra.
 `rush` is the teacher's own spinning-rush sound, cut to the spin's length (about -23 LUFS, it plays along with
 `special`); without it the shared `spin` plays.
 
+**3D sound**: in a fight, a fighter's shouts and effects go through HRTF panners moved every frame to their place on the
+screen (`placeFighter`, `SPOT_SPREAD` in `audio.ts`; effects: `playFrom` in `sfx.ts`). Blows, blocks and parries sound from
+whoever takes them. Not placed: the cinematic sounds (`WIDE`), clashes, the full meter, the echoes, announcer, music, menus.
+
 **MAX call** (never a normal special): the teacher's `super`, their shout with echo, the cinematic impact and the
 `sub-drop` recording (cut from 0.66 s of ElevenLabs' `DSGNBoom`, lightly saturated so small speakers give its harmonics).
 

@@ -227,7 +227,52 @@ export function levelGain(clip: AudioBuffer, target: number): number {
 /** Every teacher's shouts play at this level (dB), about as loud as the blows (HIT_LEVEL in sfx.ts). */
 const SHOUT_LEVEL = -16;
 
+/**
+ * 3D sound: each fighter's shouts and effects come from where they stand on the screen, through the browser's
+ * model of how the two ears hear (HRTF): real 3D on headphones, left/right on speakers. The distance doesn't
+ * change the volume.
+ */
+export type Side = 0 | 1;
+/** How far to the side the screen's edge sounds, and how high its top does (1 = as far as the screen is in front). */
+const SPOT_SPREAD = 2;
+const SPOT_RISE = 0.8;
+/** Where each side's sounds come from now, and the panners playing there: one per output (the voices', the effects'). */
+const newPlace = () => ({ x: 0, y: 0, spots: new Map<AudioNode, PannerNode>() });
+const places: Record<Side, ReturnType<typeof newPlace>> = { 0: newPlace(), 1: newPlace() };
+
+/** What to connect a sound to so it comes from where that side's fighter stands, on its way to `out`. */
+export function fighterSpot(ctx: AudioContext, side: Side, out: AudioNode = mixOutput(ctx)): AudioNode {
+  const { x, y, spots } = places[side];
+  let spot = spots.get(out);
+  if (!spot) {
+    spot = new PannerNode(ctx, { panningModel: 'HRTF', rolloffFactor: 0, positionX: x, positionY: y, positionZ: -1 });
+    spot.connect(out);
+    spots.set(out, spot);
+  }
+  return spot;
+}
+
+/**
+ * Moves a side's sounds, also while they play. `x`: -1 (the screen's left edge) to 1 (right), `y`: 0 (floor) to 1 (top).
+ * Called from the fight's first frame, so the browser has the 3D model loaded by the first blow.
+ */
+export function placeFighter(side: Side, x: number, y: number): void {
+  const ctx = audioContext();
+  if (!ctx) return;
+  fighterSpot(ctx, side);
+  const place = places[side];
+  place.x = Math.max(-1, Math.min(1, x)) * SPOT_SPREAD;
+  place.y = Math.max(0, Math.min(1, y)) * SPOT_RISE;
+  for (const spot of place.spots.values()) {
+    // gliding there, so it doesn't crackle
+    spot.positionX.setTargetAtTime(place.x, ctx.currentTime, 0.03);
+    spot.positionY.setTargetAtTime(place.y, ctx.currentTime, 0.03);
+  }
+}
+
 interface SfxOptions {
+  /** the fighter it comes from: it sounds from where they stand (see placeFighter) */
+  side?: Side;
   /** cuts it after this many s, with a short fade */
   len?: number;
   /** adds the arcade echo (K.O., MAX special) */
@@ -245,7 +290,7 @@ export function playSfx(
   sounds: Partial<Record<SoundKey, AudioBuffer[]>>,
   key: SoundKey,
   fallback?: () => void,
-  { len, echo = false, landIn = 0 }: SfxOptions = {},
+  { side, len, echo = false, landIn = 0 }: SfxOptions = {},
 ): (() => void) | undefined {
   const takes = sounds[key];
   if (!takes) {
@@ -262,7 +307,7 @@ export function playSfx(
   src.buffer = clip;
   const g = ctx.createGain();
   g.gain.value = vol;
-  src.connect(g).connect(mixOutput(ctx));
+  src.connect(g).connect(side === undefined ? mixOutput(ctx) : fighterSpot(ctx, side));
   if (echo) shoutEcho(ctx, g);
   const t = ctx.currentTime + (landIn > 0 ? Math.max(0, landIn - loudPointOf(clip)) : 0);
   src.start(t);

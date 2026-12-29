@@ -17,9 +17,14 @@ const INSTEAD: Partial<Record<ShoutKey, ShoutKey>> = {
 
 export class FightShouts {
   private readonly timer = new ShoutTimer();
+  private readonly side: 0 | 1;
   private cut: (() => void) | undefined;
   /** frame the blow being shouted lands */
   private landsAt = 0;
+
+  constructor(side: 0 | 1) {
+    this.side = side;
+  }
 
   /**
    * Maybe shouts; a new shout cuts the one still playing (one mouth: a blow interrupts the attack's).
@@ -35,7 +40,7 @@ export class FightShouts {
     if (!key) return;
     this.cut?.();
     // the K.O. scream echoes away through the slow motion, the MAX shout through its freeze
-    this.cut = playSfx(audio, key, undefined, { echo: moment === 'ko' || max, landIn: startup / 60 });
+    this.cut = playSfx(audio, key, undefined, { side: this.side, echo: moment === 'ko' || max, landIn: startup / 60 });
     this.landsAt = t + startup;
   }
 }
