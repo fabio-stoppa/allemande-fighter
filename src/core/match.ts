@@ -313,7 +313,8 @@ export class Match implements Arena {
     const m = MAX.projectile;
     // the MAX one: bigger, faster, hits several times (each hit weaker than a normal one)
     // and each of its hits lands as MAX_SPLIT hits, each with its share of the damage
-    const damage = max ? splitDamage(Math.max(1, Math.round(base.damage * m.damage)), true) : base.damage;
+    const full = base.damage * owner.specialDamage;
+    const damage = max ? splitDamage(Math.max(1, Math.round(full * m.damage)), true) : Math.max(1, Math.round(full));
     const special = { ...base, damage, size: max ? Math.round(base.size * m.size) : base.size };
     this.projectiles.push({
       owner,

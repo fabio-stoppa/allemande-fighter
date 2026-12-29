@@ -60,7 +60,7 @@ The keyboard uses a hitbox-style layout: the left hand moves, the right hand att
 - **Rising uppercut** (→ ↓ ↘ + punch): rises with an uppercut, is invincible at the start, and knocks down. Great against jumpers. But if it misses, you're stuck on landing and can't block. Heavy punch rises higher and deals more.
 - **Spinning rush** (↓ ↙ ← + kick): advances spinning and hits up to 3 times; the last hit knocks down. Heavy kick goes further.
 
-Each one has its own cooldown. The special key (P, Numpad 0, LT on the gamepad, **ESP** on mobile) is a shortcut: alone it fires the projectile, with ↓ the uppercut and with ← or → the spin.
+Each one has its own cooldown. The special key (P, Numpad 0, LT on the gamepad, **ESP** on mobile) is a shortcut: alone it fires the projectile, with ↓ the uppercut and with ← or → the spin. It's easier, so it deals 20% less damage than the full command.
 
 If you press two attacks together, the stronger one wins.
 

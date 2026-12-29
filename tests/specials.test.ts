@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { sheetFrame } from '../src/core/animation.ts';
-import { DEFAULT_SHEET, withDefaults } from '../src/core/config.ts';
+import { DEFAULT_SHEET, METER, SHORTCUT_DAMAGE, withDefaults } from '../src/core/config.ts';
 import { MotionBuffer, type Direction } from '../src/core/motion.ts';
 import { validateFighter } from '../src/content/validate.ts';
 import { fightingMatch, placeClose, run, types } from './helpers.ts';
 import type { Match } from '../src/core/match.ts';
+import type { ButtonState } from '../src/core/types.ts';
 
 const buffer = (...codes: Direction[]) => {
   const m = new MotionBuffer();
@@ -139,7 +140,7 @@ describe('spinning rush', () => {
   });
 });
 
-describe('ESP button (touch and CPU)', () => {
+describe('ESP button', () => {
   it('alone fires the projectile; with ↓ the uppercut; with a side the spin', () => {
     const one = (held: object) => {
       const { match, a } = fightingMatch();
@@ -149,6 +150,39 @@ describe('ESP button (touch and CPU)', () => {
     assert.equal(one({}), 'projectile');
     assert.equal(one({ down: true }), 'rising');
     assert.equal(one({ right: true }), 'rush');
+  });
+
+  it('deals 20% less than the command, MAX too', () => {
+    const damage = (held: ButtonState, max = false) => {
+      const { match, a, b } = fightingMatch();
+      placeClose(match, 60);
+      if (max) a.meter = METER.max;
+      run(match, 1, { ...held, special: true, ...(max ? { hp: true } : {}) });
+      const share = a.specialDamage;
+      // the same special, done in full
+      const full = fightingMatch();
+      placeClose(full.match, 60);
+      if (a.specialKind === 'projectile') full.a.startSpecial(1, full.match, max);
+      else if (a.specialKind === 'rising') full.a.startRising(1, full.match, max);
+      else full.a.startRush(1, full.match, max);
+      run(match, 200);
+      run(full.match, 200);
+      return { share, ratio: (100 - b.hp) / (100 - full.b.hp) };
+    };
+    for (const held of [{}, { down: true }, { right: true }]) {
+      for (const max of [false, true]) {
+        const { share, ratio } = damage(held, max);
+        assert.equal(share, SHORTCUT_DAMAGE);
+        // whole points of damage per hit: not exactly 80%
+        assert.ok(ratio >= 0.7 && ratio <= 0.86, `${JSON.stringify(held)} max ${max}: ${ratio}`);
+      }
+    }
+  });
+
+  it('the command deals full damage', () => {
+    const { match, a } = fightingMatch();
+    dragonPunch(match);
+    assert.equal(a.specialDamage, 1);
   });
 
   it('each special has its own cooldown', () => {

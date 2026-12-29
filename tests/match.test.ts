@@ -163,7 +163,8 @@ describe('special move', () => {
     const { match, b } = fightingMatch();
     const events = tap(match, 0, 'special').concat(run(match, 120));
     assert.ok(types(events).includes('special'));
-    assert.equal(b.hp, 100 - 12);
+    // with the shortcut button: 80% of the 12
+    assert.equal(b.hp, 100 - 10);
     assert.equal(match.projectiles.length, 0);
   });
 

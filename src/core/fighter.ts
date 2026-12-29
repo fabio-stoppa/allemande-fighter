@@ -20,6 +20,7 @@ import {
   PARRY,
   RISING_POWER,
   RUSH_LENGTH,
+  SHORTCUT_DAMAGE,
   SPECIAL_SPEED,
   THROW,
   THROW_TECH,
@@ -103,6 +104,14 @@ const PARRY_STATES: readonly FighterState[] = ['idle', 'walk', 'crouch'];
 /** States that drop a pending stagger (got hit: the parried attack is over). */
 const STAGGER_ENDS: readonly FighterState[] = ['hit', 'knockdown', 'ko', 'thrown'];
 
+/** A special the buttons asked for; `shortcut`: with the ESP button, not its command. */
+interface PickedSpecial {
+  kind: SpecialKind;
+  power: number;
+  max: boolean;
+  shortcut?: boolean;
+}
+
 export class Fighter {
   readonly def: FighterData;
   readonly controls: Controls;
@@ -130,6 +139,8 @@ export class Fighter {
   specialKind: SpecialKind = 'projectile';
   /** uppercut strength / rush length (depends on the button: light, medium, heavy) */
   specialPower = 1;
+  /** the current special's share of its damage: SHORTCUT_DAMAGE when done with the shortcut button, else 1 */
+  specialDamage = 1;
   /** the current special is the MAX version (spent the full meter) */
   maxSpecial = false;
   /** special meter, 0 to METER.max; carries over between rounds */
@@ -651,21 +662,21 @@ export class Fighter {
   }
 
   /** The projectile (↓ ↘ → + punch). MAX: hits several times. */
-  startSpecial(speed = 1, arena?: Arena, max = false): void {
+  startSpecial(speed = 1, arena?: Arena, max = false, share = 1): void {
     this.specialSpeed = speed;
     this.cooldown = this.def.special.cooldown;
-    this.beginSpecial('projectile', 1, max, arena);
+    this.beginSpecial('projectile', 1, max, share, arena);
   }
 
   /** The rising uppercut (→ ↓ ↘ + punch). MAX: much stronger, invincible all the way up. */
-  startRising(power = 1, arena?: Arena, max = false): void {
+  startRising(power = 1, arena?: Arena, max = false, share = 1): void {
     this.cooldowns.rising = this.def.rising.cooldown;
-    this.beginSpecial('rising', power, max, arena);
+    this.beginSpecial('rising', power, max, share, arena);
     this.attack = {
       startup: 0,
       active: 0,
       recovery: 0,
-      damage: splitDamage(Math.round(this.def.rising.damage * power * (max ? MAX.rising.damage : 1)), max),
+      damage: splitDamage(Math.round(this.def.rising.damage * power * share * (max ? MAX.rising.damage : 1)), max),
       reach: this.def.rising.reach,
       y: Math.round(this.def.height * 0.3),
       h: this.def.height,
@@ -677,16 +688,16 @@ export class Fighter {
   }
 
   /** The spinning rush (↓ ↙ ← + kick). MAX: more hits, stronger, goes further. */
-  startRush(length = 1, arena?: Arena, max = false): void {
+  startRush(length = 1, arena?: Arena, max = false, share = 1): void {
     const r = this.def.rush;
     this.cooldowns.rush = r.cooldown;
-    this.beginSpecial('rush', length, max, arena);
+    this.beginSpecial('rush', length, max, share, arena);
     this.rushHits = 0;
     this.attack = {
       startup: 0,
       active: 0,
       recovery: 0,
-      damage: splitDamage(Math.round(r.damage * (max ? MAX.rush.damage : 1)), max),
+      damage: splitDamage(Math.round(r.damage * share * (max ? MAX.rush.damage : 1)), max),
       reach: r.reach,
       y: r.y,
       h: r.h,
@@ -695,9 +706,10 @@ export class Fighter {
     if (!max) arena?.specialStarted(this, r.name);
   }
 
-  private beginSpecial(kind: SpecialKind, power: number, max: boolean, arena?: Arena): void {
+  private beginSpecial(kind: SpecialKind, power: number, max: boolean, share: number, arena?: Arena): void {
     this.specialKind = kind;
     this.specialPower = power;
+    this.specialDamage = share;
     this.maxSpecial = max;
     this.attackHit = false;
     this.parriedNow = false;
@@ -927,8 +939,9 @@ export class Fighter {
    * With the meter full, the double command does the MAX version (no cooldown: the meter pays):
    *   motion: ↓ ↘ → ↓ ↘ → + punch (shot), + kick (uppercut); ↓ ↙ ← ↓ ↙ ← + kick (spin)
    *   charge: [←] → ← → + punch (shot), + kick (spin); [↙] ↘ ↙ ↗ + kick (uppercut)
-   * The ESP button (touch and CPU): alone = shot, with ↓ = uppercut, with ← or → = spin;
+   * The ESP button: alone = shot, with ↓ = uppercut, with ← or → = spin;
    * with an attack button held and the meter full, the MAX one. A charge teacher must charge for it too.
+   * The shortcut deals less damage than the command (SHORTCUT_DAMAGE).
    */
   private trySpecials(arena: Arena, buffered = false): boolean {
     const pick = this.pickSpecial(buffered);
@@ -937,15 +950,16 @@ export class Fighter {
     return true;
   }
 
-  private startPicked(pick: { kind: SpecialKind; power: number; max: boolean }, arena: Arena): void {
+  private startPicked(pick: PickedSpecial, arena: Arena): void {
     const { kind, power, max } = pick;
-    if (kind === 'projectile') this.startSpecial(power, arena, max);
-    else if (kind === 'rising') this.startRising(power, arena, max);
-    else this.startRush(power, arena, max);
+    const share = pick.shortcut ? SHORTCUT_DAMAGE : 1;
+    if (kind === 'projectile') this.startSpecial(power, arena, max, share);
+    else if (kind === 'rising') this.startRising(power, arena, max, share);
+    else this.startRush(power, arena, max, share);
   }
 
   /** Which special the buttons ask for now (null: none), with its strength. */
-  private pickSpecial(buffered = false): { kind: SpecialKind; power: number; max: boolean } | null {
+  private pickSpecial(buffered = false): PickedSpecial | null {
     const c = this.controls;
     const m = this.motion;
     const pressed = (b: Button) => this.pressedRecently(b, buffered);
@@ -979,11 +993,13 @@ export class Fighter {
     }
 
     if (!pressed('special')) return null;
+    const short = (p: PickedSpecial): PickedSpecial => ({ ...p, shortcut: true });
     // in a cancel, an attack button pressed during the hit's freeze counts even if already let go
     const max = full && ATTACKS.some(b => c.held[b] || pressed(b));
-    if (c.held.down) return (max || rising === 0) && (!charge || m.downCharged) ? up(1, max) : null;
-    if (c.held.left || c.held.right) return (max || rush === 0) && (!charge || m.backCharged) ? spin(1, max) : null;
-    return (max || shot) && (!charge || m.backCharged) ? projectile(1, max) : null;
+    if (c.held.down) return (max || rising === 0) && (!charge || m.downCharged) ? short(up(1, max)) : null;
+    if (c.held.left || c.held.right)
+      return (max || rush === 0) && (!charge || m.backCharged) ? short(spin(1, max)) : null;
+    return (max || shot) && (!charge || m.backCharged) ? short(projectile(1, max)) : null;
   }
 
   /** Leaves the ground: the jump arc stays fixed until landing, as in Street Fighter. */
