@@ -1,7 +1,7 @@
 // FPS counter: average over a window, worst frame gap, and reset.
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { drawsInSoftware, FPS_WINDOW, FpsMeter, SlowWatch, WindowAverage } from '../src/core/fps.ts';
+import { drawsInSoftware, FPS_WINDOW, FpsMeter, gpuKind, SlowWatch, WindowAverage } from '../src/core/fps.ts';
 
 /** Feeds frames spaced by `gap` ms, starting at `from`; returns the last timestamp. */
 function feed(m: FpsMeter, count: number, gap: number, from = 0): number {
@@ -97,5 +97,31 @@ describe('drawsInSoftware', () => {
     );
     assert.equal(drawsInSoftware('llvmpipe (LLVM 17.0.6, 256 bits)'), true);
     assert.equal(drawsInSoftware(null), true); // no WebGL without the software fallback
+  });
+});
+
+describe('gpuKind', () => {
+  it("tells the processor's own graphics from a card", () => {
+    for (const name of [
+      'ANGLE (Intel, Mesa Intel(R) Graphics (RPL-P), OpenGL ES 3.2)',
+      'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'ANGLE (Intel, Intel(R) Arc(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'ANGLE (AMD, AMD Radeon 780M Graphics (radeonsi, phoenix), OpenGL ES 3.2)',
+    ])
+      assert.equal(gpuKind(name), 'integrated', name);
+    for (const name of [
+      'ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 6GB Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)',
+      'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'ANGLE (AMD, AMD Radeon RX 6800M Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)',
+    ])
+      assert.equal(gpuKind(name), 'ok', name);
+  });
+
+  it('says there is none when the browser draws on the CPU', () => {
+    assert.equal(gpuKind(null), 'none');
+    assert.equal(gpuKind('llvmpipe (LLVM 17.0.6, 256 bits)'), 'none');
   });
 });

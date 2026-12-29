@@ -5,7 +5,7 @@ import '@fontsource/alfa-slab-one/400.css';
 import '@fontsource/anton/400.css';
 import pkg from '../package.json';
 import { H, W } from './core/config.ts';
-import { drawsInSoftware, FpsMeter, SlowWatch, WindowAverage } from './core/fps.ts';
+import { FpsMeter, SlowWatch, WindowAverage } from './core/fps.ts';
 import { loadContent, type Content } from './content/loader.ts';
 import { initAudio, playMusic } from './engine/audio.ts';
 import { onMenuSound, setSamples } from './engine/sfx.ts';
@@ -14,6 +14,7 @@ import { activeRipples, drawRippleFallback } from './engine/ripple.ts';
 import { Input, type Shortcut } from './engine/input.ts';
 import { toggleFullscreen } from './engine/fullscreen.ts';
 import { keepOffline, prepareOffline } from './engine/pwa.ts';
+import { gpuInUse } from './engine/gpu.ts';
 import { loadFonts } from './engine/fonts.ts';
 import { drawText, textWidth } from './engine/render.ts';
 import { drawSlant, preloadButtonIcons } from './engine/ui.ts';
@@ -127,7 +128,7 @@ function drawFps(): void {
   // and the FPS is still low, the GPU is the one that can't keep up
   const ms = (v: number) => v.toFixed(1);
   const detail = `lógica ${ms(cpu.logic.value)} · desenho ${ms(cpu.draw.value)} · tela ${ms(cpu.screen.value)} ms`;
-  const info = `${canvas.width}×${canvas.height} · ${gpuLabel()} · ${VERSION_LABEL}`;
+  const info = `${canvas.width}×${canvas.height} · ${GPU_LABELS[gpuInUse()]} · ${VERSION_LABEL}`;
   const w = Math.max(...[label, detail, info].map(t => textWidth(ctx, t, 6, 'body'))) + 8;
   const top = H - 31;
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -139,21 +140,11 @@ function drawFps(): void {
   line(info, 24, '#a1a1aa');
 }
 
-let gpu: string | undefined;
 /**
- * "GPU", or "SEM GPU" when the browser draws on the CPU (graphics acceleration off or blocked): then
- * drawing costs many times more, and high resolutions can't keep up. Found out once, on first use.
+ * The graphics card on the counter: "SEM GPU" when the browser draws on the CPU (drawing costs many times
+ * more), "GPU INTEGRADA" on the processor's own graphics (too slow for the high resolutions).
  */
-function gpuLabel(): string {
-  if (gpu === undefined) {
-    const gl = document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: true });
-    const info = gl?.getExtension('WEBGL_debug_renderer_info');
-    const renderer = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : null;
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    gpu = drawsInSoftware(renderer) ? 'SEM GPU' : 'GPU';
-  }
-  return gpu;
-}
+const GPU_LABELS = { none: 'SEM GPU', integrated: 'GPU INTEGRADA', ok: 'GPU' } as const;
 
 /** set when the canvas was cleared (resize): the next animation frame draws even without a game step */
 let redraw = true;

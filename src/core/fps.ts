@@ -108,3 +108,18 @@ const SOFTWARE_RENDERERS = /swiftshader|llvmpipe|softpipe|software|microsoft bas
 export function drawsInSoftware(renderer: string | null): boolean {
   return renderer === null || SOFTWARE_RENDERERS.test(renderer);
 }
+
+/**
+ * Graphics built into the processor, by renderer name: Intel's (all but the Arc A and B cards) and AMD's
+ * ("Radeon Graphics", "Vega 8 Graphics", "Radeon 780M"; the cards are "Radeon RX ..." or "Radeon Pro ...").
+ */
+const INTEGRATED_INTEL = /intel(?!.*\barc\b.{0,8}\b[ab]\d{3})/i;
+const INTEGRATED_AMD = /radeon(\(tm\)|™)?( rx)?( vega( \d+)?)? graphics|radeon(\(tm\)|™)? \d{3}m\b/i;
+
+export type GpuKind = 'none' | 'integrated' | 'ok';
+
+/** What the browser draws with, by WebGL's renderer name (see drawsInSoftware for null). */
+export function gpuKind(renderer: string | null): GpuKind {
+  if (renderer === null || drawsInSoftware(renderer)) return 'none';
+  return INTEGRATED_INTEL.test(renderer) || INTEGRATED_AMD.test(renderer) ? 'integrated' : 'ok';
+}

@@ -5,6 +5,7 @@ import { H, W } from '../core/config.ts';
 import { meterAt, pickerAt, rowAt, segmentAt, type Point } from '../core/tap.ts';
 import { KICKS, PUNCHES } from '../core/types.ts';
 import { fullscreenNeedsInstall, toggleFullscreen } from '../engine/fullscreen.ts';
+import { gpuInUse } from '../engine/gpu.ts';
 import { drawText } from '../engine/render.ts';
 import { checkForUpdate, restartToUpdate, updateReady } from '../engine/pwa.ts';
 import { QUALITIES, RESOLUTIONS, settings, updateSettings, VOLUME_STEPS } from '../engine/settings.ts';
@@ -22,7 +23,7 @@ import {
   drawSegments,
   drawShakenScene,
 } from '../engine/ui.ts';
-import { fillScreen } from '../engine/view.ts';
+import { fillScreen, sideRoom, view } from '../engine/view.ts';
 import type { Game, Scene } from './scene.ts';
 
 type Row =
@@ -87,6 +88,9 @@ const LABEL_X = PANEL_X.x + 24;
 /** hold ← → for the volume to move on its own: waits REPEAT_DELAY frames, then one step every REPEAT_EVERY */
 const REPEAT_DELAY = 18;
 const REPEAT_EVERY = 5;
+
+/** more canvas lines than this (1080p) are too many without a graphics card of its own */
+const WEAK_GPU_LINES = 1080;
 
 export interface OptionsOptions {
   /** what to do on exit (default: return to the title screen) */
@@ -320,6 +324,7 @@ export class OptionsScene implements Scene {
     );
 
     drawFrameEdges(ctx, panel);
+    this.drawGpuWarning(ctx);
 
     this.rows.forEach((row, i) => {
       const y = this.rowY(i);
@@ -393,6 +398,23 @@ export class OptionsScene implements Scene {
   }
 
   /** Background: the school's video looping, darkened (without video, just black). */
+  /**
+   * Across the top (the bottom is the FPS counter's): this resolution is too much for the graphics the
+   * browser is using (see gpuInUse).
+   */
+  private drawGpuWarning(ctx: CanvasRenderingContext2D): void {
+    if (Math.round(view.scale * H) <= WEAK_GPU_LINES) return;
+    const gpu = gpuInUse();
+    if (gpu === 'ok') return;
+    const text =
+      gpu === 'none'
+        ? 'AVISO: navegador sem aceleração gráfica. Ligue-a ou use 1080p.'
+        : 'AVISO: jogo na placa de vídeo integrada. Use a dedicada ou 1080p.';
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(-sideRoom(), 0, view.w, 12);
+    drawText(ctx, text, W / 2, 6, { size: 6, font: 'body', shadow: false, color: '#facc15' });
+  }
+
   private drawBackground(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#07040a';
     fillScreen(ctx);
