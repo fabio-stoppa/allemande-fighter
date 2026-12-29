@@ -2,7 +2,7 @@
 // stays silent, except punch() and swing(), which synthesize an arcade hit and an air sweep then.
 // The menu blip, confirm and cancel, and the parry, are synthesized on purpose. Everything goes through a compressor
 // (the "bus"), so the hits sound strong without clipping.
-import { audioContext, mixOutput } from './audio.ts';
+import { audioContext, levelGain, mixOutput } from './audio.ts';
 import { onSettingsChange, sfxLevel } from './settings.ts';
 
 const VOLUME = 0.5;
@@ -184,6 +184,8 @@ export type SampleBank = Partial<Record<SampleKind, AudioBuffer[]>>;
 
 /** Recording volume relative to the `vol` the synth functions take. */
 const HIT_GAIN = 0.85;
+/** Every hit recording is brought to this level (dB) first, so no take is louder than another. */
+const HIT_LEVEL = -11;
 const SWING_GAIN = 2.2;
 const FALL_GAIN = 0.9;
 const IMPACT_GAIN = 0.9;
@@ -229,6 +231,7 @@ function sample(kind: SampleKind, vol: number, { delay = 0, echo = false, endIn,
   const skip = endIn === undefined ? 0 : Math.max(0, buf.duration - endIn);
   const t = ac.currentTime + delay + (endIn === undefined ? 0 : Math.max(0, endIn - buf.duration));
   const g = ac.createGain();
+  if (kind.startsWith('hit-')) vol *= levelGain(buf, HIT_LEVEL);
   g.gain.setValueAtTime(vol * VOLUME, t);
   if (len !== undefined) {
     g.gain.setValueAtTime(vol * VOLUME, t + Math.max(0, len - 0.12));

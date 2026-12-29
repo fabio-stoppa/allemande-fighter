@@ -2,6 +2,7 @@
 // and sounds synthesized on the fly (sfx.ts) when they don't.
 // Everything (music, SFX, announcer) goes out through one mix node, so pausing the fight can
 // let the whole mix ring out in a big hall reverb (the reverb only exists while the tail rings).
+import { evenGain, loudLevel } from '../core/loudness.ts';
 import type { SoundKey } from '../core/types.ts';
 import type { MusicTrack } from './music.ts';
 import { musicLevel, onSettingsChange, sfxLevel } from './settings.ts';
@@ -161,6 +162,15 @@ addEventListener('pageshow', e => e.persisted && setAway(false));
 
 /** the take each list of teacher takes played last, so the next one is a different one */
 const lastTeacherTake = new WeakMap<AudioBuffer[], AudioBuffer>();
+
+/** How loud each recording is (dB), measured the first time it's asked. */
+const levels = new WeakMap<AudioBuffer, number>();
+/** The gain that plays `clip` at `target` dB, however loud it was recorded (see core/loudness.ts). */
+export function levelGain(clip: AudioBuffer, target: number): number {
+  let level = levels.get(clip);
+  if (level === undefined) levels.set(clip, (level = loudLevel(clip.getChannelData(0), clip.sampleRate)));
+  return evenGain(level, target);
+}
 
 /**
  * Plays the teacher's `key` sound (a random take, never the same twice in a row); if they don't
