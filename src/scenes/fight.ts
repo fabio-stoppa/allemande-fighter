@@ -31,6 +31,7 @@ import {
   knockout,
   parryRing,
   punch,
+  subDrop,
   swing,
 } from '../engine/sfx.ts';
 import { spawnRipple } from '../engine/ripple.ts';
@@ -454,6 +455,7 @@ export class FightScene implements Scene {
         const audio = this.loaded(f).audio;
         playSfx(audio, audio.super ? 'super' : 'special', () => energy());
         this.shout(f, f.specialKind, 0, 0, true);
+        subDrop();
         comboImpact();
         this.dim = (SUPER_DIM_ALPHA / DIM_ALPHA) * (1 + MAX.freeze / SPECIAL_DIM);
         this.flash = Math.max(this.flash, 0.45);

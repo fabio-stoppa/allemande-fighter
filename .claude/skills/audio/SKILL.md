@@ -45,6 +45,9 @@ beams; Chamy: lute, guitar and orchestra.
 `rush` is the teacher's own spinning-rush sound, cut to the spin's length (about -23 LUFS, it plays along with
 `special`); without it the shared `spin` plays.
 
+**MAX call** (never a normal special): the teacher's `super`, their shout with echo, the cinematic impact and the
+`sub-drop` recording (cut from 0.66 s of ElevenLabs' `DSGNBoom`, lightly saturated so small speakers give its harmonics).
+
 **Shouts** (`voice*` keys) play over the other sounds, one at a time per fighter, on most attacks (fewer in a flurry) and some hits: odds and
 pauses are in `src/core/shouts.ts`, playback in `src/scenes/fight/shouts.ts`. Missing kinds fall back:
 `voiceProjectile` / `voiceRising` / `voiceRush` → `voiceSpecial` → `voiceHeavy` → `voiceMedium` → `voiceLight`, `voiceKo` → `voiceHit`; no pain recorded = silent when hit.

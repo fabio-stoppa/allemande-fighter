@@ -166,6 +166,7 @@ export type SampleKind =
   | 'impact'
   | 'impact-big'
   | 'riser'
+  | 'sub-drop'
   | 'boom'
   | 'logo'
   | 'slash'
@@ -259,6 +260,11 @@ const COMBO_IMPACT_LEN = 0.9;
  */
 export function comboImpact(vol = 0.45): void {
   cue('impact-big', vol * IMPACT_GAIN, 0, COMBO_IMPACT_LEN);
+}
+
+/** Recorded sub-bass drop as a MAX special is called: a deep tone sinking through the freeze. */
+export function subDrop(vol = 0.9): void {
+  cue('sub-drop', vol);
 }
 
 /** Tension rising until `dur` s from now, when the recorded riser cuts off. */

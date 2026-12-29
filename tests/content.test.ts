@@ -172,7 +172,7 @@ describe('fight sound effects (public/sfx)', () => {
     const json = join(PUBLIC, 'sfx', 'sfx.json');
     if (!existsSync(json)) return; // no recordings: the synthesized sounds play
     const kinds = ['hit-light', 'hit-medium', 'hit-heavy', 'swing-light', 'swing-heavy', 'fall'];
-    kinds.push('impact', 'impact-big', 'riser', 'boom', 'logo', 'slash');
+    kinds.push('impact', 'impact-big', 'riser', 'sub-drop', 'boom', 'logo', 'slash');
     kinds.push(
       'block',
       'clash',
