@@ -3,6 +3,10 @@
 #
 #   tools/clean-voice.sh input.mp4 public/announcer/lutem.mp3
 #   tools/clean-voice.sh input.mp4 output.mp3 0.40 1.75   # manual trim (start and end in seconds)
+#   LUFS=-18 tools/clean-voice.sh ...                     # another loudness (the fight shouts)
+#   DRY=1 tools/clean-voice.sh ...                        # recorded in an echoey room: takes the echo off (needs uv)
+#   PUNCH=1 tools/clean-voice.sh ...                      # fight shouts: fuller, saturated, sharp attack
+#   PUNCH=1 AIR=-4 tools/clean-voice.sh ...               # less treble (dB, usually 6), for a shout with a sharp "tch"
 #
 # What it does, in order:
 #   1. removes low rumble (high-pass filter) and background hiss (noise reduction + a soft
@@ -29,11 +33,19 @@ out=$2
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-TARGET_LUFS=-16 # perceived loudness of all lines
+TARGET_LUFS=${LUFS:--16} # perceived loudness of all lines
 VOICED_DB=-32   # above this (RMS in 10 ms windows) is speech
 JOIN_GAP=0.25   # pauses shorter than this are within the same line ("Round... dois")
 PAD=0.05        # slack before the first syllable (s)
 TAIL=0.10       # slack after the last one (s)
+
+# recorded in an echoey room: the echo comes off first, and the compressor goes easy (it brings echo up)
+RATIO=3
+if [ -n "${DRY:-}" ]; then
+  uv run --quiet --no-project --with numpy "$(dirname "$0")/dereverb.py" "$in" "$tmp/dry.wav"
+  in=$tmp/dry.wav
+  RATIO=1.5
+fi
 
 # 1. cleanup
 ffmpeg -loglevel error -y -i "$in" -ac 1 -ar 48000 -af "\
@@ -75,19 +87,36 @@ if [ "$end" = 0 ]; then
   exit 1
 fi
 
+TONE="equalizer=f=280:t=q:w=1.2:g=-2.5,\
+equalizer=f=3200:t=q:w=1.0:g=2.5,\
+acompressor=threshold=-22dB:ratio=$RATIO:attack=4:release=90:makeup=1"
+if [ -n "${PUNCH:-}" ]; then
+  # the pitch stays his own. WhatsApp voice notes keep little but 250-2000 Hz, like a phone: chest and highs come
+  # up, the boxy middle goes down, and an exciter makes the missing treble. Then a compressor slow enough to let the
+  # attack through, and saturation, with some air on top; the last gate keeps what's left of the room from coming up with it
+  TONE="equalizer=f=240:t=q:w=0.8:g=6,\
+equalizer=f=950:t=q:w=0.7:g=-6,\
+highshelf=f=3000:t=q:w=0.6:g=9,\
+aexciter=amount=3.5:drive=7:blend=0:freq=5000:ceil=18000,\
+acompressor=threshold=-22dB:ratio=3:attack=12:release=70:makeup=1,\
+volume=7dB,asoftclip=type=tanh:oversample=4,\
+highshelf=f=8500:t=q:w=0.7:g=${AIR:-6},\
+agate=threshold=0.06:ratio=2:range=0.15:attack=1:release=60:detection=rms"
+fi
+
 # 3-4. trim, equalization and compressor
 ffmpeg -loglevel error -y -i "$tmp/clean.wav" -af "\
 atrim=start=$start:end=$end,asetpts=PTS-STARTPTS,\
-equalizer=f=280:t=q:w=1.2:g=-2.5,\
-equalizer=f=3200:t=q:w=1.0:g=2.5,\
-acompressor=threshold=-22dB:ratio=3:attack=4:release=90:makeup=1\
+$TONE\
 " -c:a pcm_f32le "$tmp/cut.wav"
 
-# 5. measures perceived loudness and computes the gain to TARGET_LUFS
-lufs=$(ffmpeg -hide_banner -nostats -i "$tmp/cut.wav" -af ebur128=framelog=quiet -f null - 2>&1 \
+# 5. measures perceived loudness and computes the gain to TARGET_LUFS. The meter needs 0.4 s of sound:
+# a shorter shout is measured repeated
+loops=$(awk -v s="$start" -v e="$end" 'BEGIN { print (e - s < 0.6) ? 9 : 0 }')
+lufs=$(ffmpeg -hide_banner -nostats -stream_loop "$loops" -i "$tmp/cut.wav" -af ebur128=framelog=quiet -f null - 2>&1 \
   | awk '/Integrated loudness/ {f=1} f && /I:/ {print $2; exit}')
 gain=$(awk -v t="$TARGET_LUFS" -v l="$lufs" 'BEGIN { printf "%.2f", t - l }')
-dur=$(awk -v s="$start" -v e="$end" 'BEGIN { printf "%.3f", e - s }')
+dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$tmp/cut.wav")
 fade_out=$(awk -v d="$dur" 'BEGIN { printf "%.3f", d - 0.08 }')
 
 # 5-6. gain, peak limiter and fades; mono mp3 (the game makes the stereo with the echo)
