@@ -48,6 +48,8 @@ describe('bonus stage: the car', () => {
     assert.deepEqual(types(events), ['attack', 'hit']);
     assert.equal(car.hp, CAR.hp - f.def.attacks.hp.damage);
     assert.equal(smash.hits, 1);
+    assert.equal(smash.biggestHit, f.def.attacks.hp.damage);
+    assert.equal(smash.specials, 0);
     assert.ok(f.meter > 0);
   });
 
@@ -66,6 +68,7 @@ describe('bonus stage: the car', () => {
     const events = run(1, { special: true, hp: true }).concat(run(200));
     assert.ok(types(events).includes('super'));
     assert.ok(smash.hits - before > 1);
+    assert.equal(smash.specials, 1);
     assert.equal(f.meter, 0);
   });
 
@@ -77,6 +80,7 @@ describe('bonus stage: the car', () => {
       const events = run(1, { ...hold, special: true }).concat(run(90));
       assert.ok(types(events).includes('special'));
       assert.ok(smash.hits > 0);
+      assert.equal(smash.specials, 1);
     }
   });
 

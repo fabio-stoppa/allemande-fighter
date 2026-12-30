@@ -164,7 +164,7 @@ export class Hud {
    * area (the caller moves there), so the bars stay next to the clock on a wide screen.
    */
   draw(ctx: CanvasRenderingContext2D, v: HudView, alpha = 1): void {
-    if (alpha < 1) return this.drawSeeThrough(ctx, v, alpha);
+    if (alpha < 1) return this.drawSeeThrough(ctx, alpha, g => this.draw(g, v));
     const m = v.match;
     m.fighters.forEach((f, i) => {
       const left = i === 0;
@@ -206,7 +206,11 @@ export class Hud {
    * The whole HUD at `alpha`, through a layer of its own: its pieces overlap (plates, bars, portraits), so
    * fading them one by one would show each through the other.
    */
-  private drawSeeThrough(ctx: CanvasRenderingContext2D, v: HudView, alpha: number): void {
+  private drawSeeThrough(
+    ctx: CanvasRenderingContext2D,
+    alpha: number,
+    draw: (g: CanvasRenderingContext2D) => void,
+  ): void {
     const { width, height } = ctx.canvas;
     const g = (this.layer ??= document.createElement('canvas').getContext('2d')!);
     if (g.canvas.width !== width || g.canvas.height !== height) {
@@ -217,7 +221,7 @@ export class Hud {
     g.clearRect(0, 0, width, height);
     g.setTransform(ctx.getTransform());
     g.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
-    this.draw(g, v);
+    draw(g);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = alpha;
@@ -277,7 +281,8 @@ export class Hud {
    * The bonus stage's HUD: the teacher on the left (nothing hurts them: no life bar, the hits landed instead),
    * the car's life on the right, the clock and the teacher's special meter.
    */
-  drawBonus(ctx: CanvasRenderingContext2D, v: BonusHudView): void {
+  drawBonus(ctx: CanvasRenderingContext2D, v: BonusHudView, alpha = 1): void {
+    if (alpha < 1) return this.drawSeeThrough(ctx, alpha, g => this.drawBonus(g, v));
     ctx.save();
     ctx.translate(0, HUD_DROP);
     this.drawFace(ctx, v, v.def, 0);

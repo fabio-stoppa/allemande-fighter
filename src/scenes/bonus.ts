@@ -5,11 +5,11 @@ import { CAR_INTRO_FRAMES, CarSmash, damageStage, type CarEvent } from '../core/
 import { sheetFrame, hasSpinFrames, shownPose } from '../core/animation.ts';
 import { litColor, toRGB } from '../core/light.ts';
 import type { ShoutMoment } from '../core/shouts.ts';
-import { KICKS, PUNCHES, type SoundKey } from '../core/types.ts';
+import { KICKS, PUNCHES, type Pose, type SoundKey } from '../core/types.ts';
 import type { LoadedFighter, LoadedStage } from '../content/loader.ts';
 import { announce, silenceAnnouncer } from '../engine/announcer.ts';
 import { pauseMusic, placeFighter, playMusic, playSfx, stopMusic } from '../engine/audio.ts';
-import { CAR_STAGES, drawCar, fireAt } from '../engine/car.ts';
+import { CAR_STAGES, drawCar, drawCarShadow } from '../engine/car.ts';
 import { CLOUD_TONES, Effects } from '../engine/fx.ts';
 import {
   drawFighterShadow,
@@ -41,13 +41,27 @@ import { cameraFor, drawStage, stageGlowAt, stageLightAt, stageRimAt } from '../
 import { drawBand, drawRichText, drawSlant, drawTouchBack, touchedBack } from '../engine/ui.ts';
 import { sideRoom, view } from '../engine/view.ts';
 import type { Game, Scene } from './scene.ts';
+import { Banners, type Announcement, type BannerView } from './fight/banners.ts';
 import { CUT_IN, drawSuperCutIn, inSuperFreeze, type CutIn } from './fight/cut-in.ts';
 import { GhostTrails } from './fight/ghosts.ts';
 import { Hud } from './fight/hud.ts';
 import { PauseMenu } from './fight/pause.ts';
 import { AFTERBLASTS, CarBlast } from './bonus/blast.ts';
+import { burnOf, drawCarFire } from './bonus/fire.ts';
 import { FightShouts } from './fight/shouts.ts';
 import { specialColor, specialFx } from './fight/specials.ts';
+import type { StatRow } from './fight/stats-panel.ts';
+import {
+  VICTORY_EASE,
+  VICTORY_FOCUS,
+  VICTORY_HUD_FADE,
+  VictoryBackdrop,
+  applyZoom,
+  victorySideOf,
+  victoryZoom,
+  winnerLight,
+  type VictoryZoom,
+} from './fight/victory.ts';
 
 /** Hit strength from 0 (light) to 1 (heavy), from the damage, so the sound matches. */
 const power = (damage: number) => Math.max(0, Math.min(1, (damage - 4) / 10));
@@ -55,11 +69,9 @@ const HEAVY = 10;
 const strength = (move: string): ShoutMoment =>
   move.at(-2) === 'h' ? 'heavy' : move.at(-2) === 'm' ? 'medium' : 'light';
 
-/** The car stands a little nearer than the fighter's line: its front wheel is drawn this far below the floor line. */
-const CAR_DROP = 8;
 const HIT_COLORS = ['#facc15', '#f97316', '#fff7d6'];
 const GLASS_COLORS = ['#e0f2fe', '#a5f3fc', '#ffffff'];
-const PAINT_COLORS = ['#8b2f86', '#5b1a5a', '#27272a'];
+const PAINT_COLORS = ['#5f3d68', '#3b2042', '#27272a'];
 /** The explosion's light on the teacher's edge, and a rim that changes nothing (overlay with mid gray). */
 const BLAST_RIM = 'rgb(255,150,60)';
 const NO_RIM = 'rgb(128,128,128)';
@@ -77,10 +89,11 @@ const SLOWMO_FRAMES = 84;
 const SLOWMO_EVERY = 3;
 /** Frames between the last blow and the explosion. */
 const OVERLOAD = 20;
-/** Frames after the last blow when the result's banner comes in: the explosion plays first. */
+/** Frames after the end when the result (the fight's end screen) comes in: the explosion, or "TEMPO!", plays first. */
 const RESULT_AT = 78;
-/** Frames after the end before the buttons work (whoever is mashing doesn't skip the result). */
-const RESULT_WAIT = 110;
+/** Frames of the result before the buttons work (whoever is mashing doesn't skip it). */
+const RESULT_WAIT = 60;
+const seconds = (v: number) => `${v.toFixed(1).replace('.', ',')}s`;
 const CAM_Y_MAX = 32;
 
 export class BonusScene implements Scene {
@@ -92,6 +105,11 @@ export class BonusScene implements Scene {
   private readonly hud: Hud;
   private readonly ghosts = new GhostTrails();
   private readonly shouts = new FightShouts(0);
+  private readonly banners = new Banners();
+  private readonly backdrop = new VictoryBackdrop();
+  /** 0 → 1: entry of the zoom and the blurred stage of the result, and the teacher's side of the screen in it */
+  private victory = 0;
+  private victorySide = 0;
   private superCut: CutIn = { side: 0, color: '#fff', life: 0 };
   private pause: PauseMenu | null = null;
   private leaving = false;
@@ -134,7 +152,12 @@ export class BonusScene implements Scene {
   }
 
   private get finished(): boolean {
-    return this.smash.phase === 'over' && this.smash.phaseT > RESULT_WAIT;
+    return this.resultT > RESULT_WAIT;
+  }
+
+  /** Frames since the result came in (0 or less: not yet). */
+  private get resultT(): number {
+    return this.smash.phase === 'over' ? this.smash.phaseT - RESULT_AT : 0;
   }
 
   private cameraTarget(): number {
@@ -157,6 +180,10 @@ export class BonusScene implements Scene {
     const rise = Math.min(CAM_Y_MAX, Math.max(0, 4 - (FLOOR - f.y - f.def.spriteHeight * 0.9)));
     this.camY += (rise - this.camY) * 0.2;
     for (const who of [f, s.car]) placeFighter(who.side, ((who.x - this.camX) / view.w) * 2 - 1, who.y / H);
+    if (this.resultT > 0) {
+      this.victorySide ||= victorySideOf(f, s.car.x, this.cameraTarget());
+      this.victory += (1 - this.victory) * VICTORY_EASE;
+    }
     this.hud.update([f, s.car]);
     if (this.finished) this.updateResult();
   }
@@ -346,7 +373,7 @@ export class BonusScene implements Scene {
     this.fx.sparks(car.x, FLOOR - 82, GLASS_COLORS, 22, 3.6);
     this.fx.sparks(car.x, FLOOR - 40, PAINT_COLORS, 14, 3.2);
     this.dust(car.x, 12, 1.3);
-    if (fireAt(next)) this.fx.burst(car.x, FLOOR - 50, '#fb923c', 110, dir, false, 'glow');
+    if (burnOf(next)) this.fx.burst(car.x, FLOOR - 50, '#fb923c', 110, dir, false, 'glow');
   }
 
   /** The last blow: the car swells with light for a moment (OVERLOAD), then blows up (explode). */
@@ -403,10 +430,13 @@ export class BonusScene implements Scene {
     spawnRipple(x - Math.round(this.camX), y + Math.round(this.camY));
   }
 
-  /** Embers rising from the stages on fire. */
+  /** Embers rising from whatever burns, more as it gets worse. */
   private burning(): void {
-    const fire = fireAt(this.carStage);
-    if (fire && this.t % 5 === 0) this.fx.embers(this.smash.car.x + fire.x, FLOOR - fire.y, '#fb923c', 1, 26);
+    const burn = burnOf(this.carStage);
+    // the explosion throws its own
+    if (!burn || (this.blastT > 0 && this.resultT <= 0) || this.t % burn.ember) return;
+    const from = burn.sources[Math.floor(Math.random() * burn.sources.length)];
+    this.fx.embers(this.smash.car.x + from.x, FLOOR - from.y - 6, '#fb923c', 1, 16);
   }
 
   /** Colors as the stage lights them at x. */
@@ -473,36 +503,37 @@ export class BonusScene implements Scene {
       ctx.fillRect(-20, -20, view.w + 40, camY + 21);
       ctx.translate(0, camY);
     }
+    const screen = ctx.getTransform();
+    const zoomAt = (k: number) => victoryZoom(s.fighter, cam, k, this.victorySide);
+    const zoom = zoomAt(this.victory);
+    if (zoom) applyZoom(ctx, zoom);
     drawStage(ctx, this.stage, this.t, cam, false, view.w);
     if (this.dim > 0) {
       ctx.fillStyle = `rgba(6, 4, 16, ${Math.min(0.72, 0.5 * this.dim)})`;
       ctx.fillRect(-20, -20, view.w + 40, H + 40);
     }
-    drawSuperCutIn(ctx, this.superCut, this.def, s.fighter, cam);
-    // right over the stage, without the shake: the car, the teacher and the effects pass in front
     ctx.save();
-    ctx.setTransform(base);
-    ctx.translate(sideRoom(), 0);
-    this.hud.drawBonus(ctx, {
-      fighter: s.fighter,
-      def: this.def,
-      car: s.car,
-      carArt: this.game.content.carArt,
-      hits: s.hits,
-      secondsLeft: s.secondsLeft,
-      stage: this.stage,
-      t: this.t,
-      pixelArt: this.game.content.game.pixelArt,
-    });
+    ctx.setTransform(screen);
+    if (zoom) this.backdrop.draw(ctx, zoom, this.t, x => stageGlowAt(this.stage, x));
+    drawSuperCutIn(ctx, this.superCut, this.def, s.fighter, cam);
     ctx.restore();
+    // right over the stage, without the shake: the car, the teacher and the effects pass in front
+    if (!zoom) this.drawHud(ctx, base);
 
     ctx.save();
-    ctx.translate(-cam, 0);
+    ctx.translate((zoom ? zoom.slide / zoom.z : 0) - cam, 0);
     this.drawTarget(ctx, cam);
     this.blast?.drawBack(ctx);
+    this.drawTeacherShadow(ctx);
+    // on the result, everything but the teacher goes under the plates and the numbers
+    if (zoom) {
+      this.blast?.drawFront(ctx);
+      this.drawResult(ctx, base, screen, camY, zoom, () => zoomAt(1));
+    }
+    this.drawGo(ctx, screen, camY);
     this.drawTeacher(ctx, cam);
     for (const p of s.projectiles) drawProjectile(ctx, p, this.def, FLOOR - p.y);
-    this.blast?.drawFront(ctx);
+    if (!zoom) this.blast?.drawFront(ctx);
     this.fx.draw(ctx);
     ctx.restore();
     this.blast?.drawPlate(ctx, s.car.x - cam);
@@ -525,35 +556,133 @@ export class BonusScene implements Scene {
     }
   }
 
+  private drawHud(ctx: CanvasRenderingContext2D, base: DOMMatrix, alpha = 1): void {
+    const s = this.smash;
+    const { game, carArt } = this.game.content;
+    ctx.save();
+    ctx.setTransform(base);
+    ctx.translate(sideRoom(), 0);
+    const hud = {
+      fighter: s.fighter,
+      def: this.def,
+      car: s.car,
+      carArt,
+      hits: s.hits,
+      secondsLeft: s.secondsLeft,
+      stage: this.stage,
+      t: this.t,
+      pixelArt: game.pixelArt,
+    };
+    this.hud.drawBonus(ctx, hud, alpha);
+    ctx.restore();
+  }
+
+  /** "VAI!", where a fight calls "LUTEM!": mid-screen, behind the teacher (but over the car, which would hide half of it). */
+  private drawGo(ctx: CanvasRenderingContext2D, screen: DOMMatrix, camY: number): void {
+    const s = this.smash;
+    if (s.phase !== 'fight' || s.phaseT >= GO_LIFE) return;
+    const shown: Announcement = { text: 'VAI!', kind: 'fight' };
+    ctx.save();
+    ctx.setTransform(screen);
+    ctx.translate(0, -camY);
+    this.banners.tick(shown);
+    this.banners.draw(ctx, shown, {
+      winner: null,
+      quote: '',
+      zoom: null,
+      endZoom: () => null,
+      camY,
+      winnerHeight: 0,
+      rows: [],
+    });
+    ctx.restore();
+  }
+
+  /** The result, like the end of a fight: the scene dims, the HUD turns see-through, and the plates and numbers shoot out. */
+  private drawResult(
+    ctx: CanvasRenderingContext2D,
+    base: DOMMatrix,
+    screen: DOMMatrix,
+    camY: number,
+    zoom: VictoryZoom,
+    endZoom: () => VictoryZoom | null,
+  ): void {
+    const s = this.smash;
+    ctx.save();
+    ctx.setTransform(base);
+    ctx.fillStyle = `rgba(4, 3, 10, ${VICTORY_FOCUS * this.victory})`;
+    ctx.fillRect(0, 0, view.w, H);
+    this.drawHud(ctx, base, 1 - VICTORY_HUD_FADE * this.victory);
+    ctx.setTransform(screen);
+    ctx.translate(0, -camY);
+    const shown: Announcement = { text: s.wrecked ? 'CARRO DESTRUÍDO!' : 'TEMPO ESGOTADO!', kind: 'end' };
+    const done = Math.floor((1 - s.car.hp / s.car.maxHp) * 100);
+    const shownView: BannerView = {
+      winner: s.fighter,
+      quote: s.wrecked ? `"${this.def.quotes.win}"` : `${done}% do carro destruído`,
+      zoom,
+      endZoom,
+      camY,
+      // still in the fighting stance when the time runs out: wider than the win pose
+      winnerHeight: this.def.spriteHeight * (s.wrecked ? 1 : 1.15),
+      rows: this.resultRows(),
+    };
+    this.banners.tick(shown);
+    this.banners.draw(ctx, shown, shownView);
+    this.banners.drawStats(ctx, shown, shownView);
+    ctx.restore();
+  }
+
+  /** The result's numbers: the damage against the life the car had left, and the rest on their own. */
+  private resultRows(): StatRow[] {
+    const { car, hits, biggestHit, specials, elapsed } = this.smash;
+    return [
+      { label: 'DANO', inner: car.maxHp - car.hp, outer: car.hp },
+      { label: 'TEMPO', inner: elapsed, format: seconds },
+      { label: 'GOLPES', inner: hits },
+      { label: 'MAIOR GOLPE', inner: biggestHit },
+      { label: 'ESPECIAIS', inner: specials },
+    ];
+  }
+
   private drawTarget(ctx: CanvasRenderingContext2D, cam: number): void {
     const { car, hitstop } = this.smash;
     const img = this.game.content.car;
-    // a soft shadow under the wheels
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.beginPath();
-    ctx.ellipse(car.x, FLOOR + 1, 84, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (!img) return;
+    drawCarShadow(ctx, img, this.carStage, car.x, FLOOR);
     const swell = this.overload > 0 ? 1 - this.overload / OVERLOAD : 0;
     const jitter = (swell > 0 || (hitstop > 0 && car.flash > 0)) && !this.pause ? (this.t % 2 ? 2 : -2) : 0;
     const at = car.x - cam;
-    drawCar(ctx, img, this.carStage, car.x + jitter, FLOOR + CAR_DROP, {
+    drawCar(ctx, img, this.carStage, car.x + jitter, FLOOR, {
       light: stageLightAt(this.stage, at, LIGHT_STEP),
       rim: view.lite ? undefined : stageRimAt(this.stage, at, LIGHT_STEP),
       flash: Math.max(car.flash / 8, swell * 2),
     });
+    drawCarFire(ctx, this.carStage, car.x + jitter, FLOOR, this.t);
+  }
+
+  /** The teacher's pose and where it is in its animation (the same for the sprite and the shadow). */
+  private teacherPose(): { pose: Pose; timing: { t: number; progress: number } } {
+    const f = this.smash.fighter;
+    const frames = this.def.sheet?.frames;
+    const pose = shownPose(f.pose, this.smash.phase === 'intro', p => frames?.[p] !== undefined);
+    const timing = pose === 'intro' ? { t: Math.max(0, this.smash.phaseT - INTRO_DELAY), progress: 1 } : f.animTime;
+    return { pose, timing };
+  }
+
+  private drawTeacherShadow(ctx: CanvasRenderingContext2D): void {
+    const f = this.smash.fighter;
+    const { pose, timing } = this.teacherPose();
+    drawFighterShadow(ctx, this.def, pose, f.x, FLOOR, this.shownFacing(), { ...timing, air: f.y });
   }
 
   private drawTeacher(ctx: CanvasRenderingContext2D, cam: number): void {
     const f = this.smash.fighter;
     const { def } = this;
     const { pixelArt } = this.game.content.game;
-    const frames = def.sheet?.frames;
-    const pose = shownPose(f.pose, this.smash.phase === 'intro', p => frames?.[p] !== undefined);
-    const timing = pose === 'intro' ? { t: Math.max(0, this.smash.phaseT - INTRO_DELAY), progress: 1 } : f.animTime;
+    const { pose, timing } = this.teacherPose();
     const facing = this.shownFacing();
     const y = FLOOR - f.y;
-    drawFighterShadow(ctx, def, pose, f.x, FLOOR, facing, { ...timing, air: f.y });
     this.ghosts.draw(ctx, f, def, pixelArt);
     const fx = specialFx(f, def.spin);
     if (fx) drawSpecialFx(ctx, fx, f.x, y, f.facing, 'back');
@@ -562,7 +691,7 @@ export class BonusScene implements Scene {
       ...timing,
       glow: charging || inSuperFreeze(this.superCut, f) ? specialColor(f) : undefined,
       auraT: this.t,
-      ambient: stageLightAt(this.stage, f.x - cam),
+      ambient: winnerLight(stageLightAt(this.stage, f.x - cam), this.victory),
       rim: this.rimFor(f.x, cam),
       pixelArt,
     });
@@ -587,22 +716,13 @@ export class BonusScene implements Scene {
     return Math.floor(f.t / 5) % 2 === 1 ? (-f.facing as 1 | -1) : f.facing;
   }
 
-  /** The banners: what to do, VAI!, and the result with what the buttons do. */
+  /** The banners: what to do, TEMPO!, and on the result what the buttons do (see drawGo and drawResult for the rest). */
   private drawMessages(ctx: CanvasRenderingContext2D): void {
     const s = this.smash;
     if (s.phase === 'intro') {
       if (s.phaseT > TITLE_AT && s.phaseT < CAR_INTRO_FRAMES) banner(ctx, 'DESTRUA O CARRO!', 22, s.phaseT - TITLE_AT);
-    } else if (s.phase === 'fight') {
-      if (s.phaseT < GO_LIFE) banner(ctx, 'VAI!', 30, s.phaseT);
-    } else {
-      const at = s.wrecked ? s.phaseT - RESULT_AT : s.phaseT;
-      if (at <= 0) return;
-      const seconds = s.elapsed.toFixed(1).replace('.', ',');
-      const done = Math.floor((1 - s.car.hp / s.car.maxHp) * 100);
-      const detail = s.wrecked
-        ? `em ${seconds} s, com ${s.hits} ${s.hits === 1 ? 'golpe' : 'golpes'}`
-        : `${done}% do carro destruído`;
-      banner(ctx, s.wrecked ? 'CARRO DESTRUÍDO!' : 'TEMPO!', s.wrecked ? 22 : 30, at, detail);
+    } else if (s.phase !== 'fight') {
+      if (!s.wrecked && this.resultT <= 0) banner(ctx, 'TEMPO!', 30, s.phaseT);
       if (!this.finished || this.pause) return;
       if (this.game.touch) drawTouchBack(ctx);
       const hint = this.game.touch ? 'toque para jogar de novo' : '{P} joga de novo · {K} volta';
@@ -612,12 +732,12 @@ export class BonusScene implements Scene {
   }
 }
 
-/** A center-screen band with big text that comes in large and settles, and an optional line under it. */
-function banner(ctx: CanvasRenderingContext2D, text: string, size: number, at: number, detail?: string): void {
+/** A center-screen band with big text that comes in large and settles. */
+function banner(ctx: CanvasRenderingContext2D, text: string, size: number, at: number): void {
   // above the teacher's head
   const cy = 78;
   const pop = Math.max(0, 1 - at / 8);
-  drawBand(ctx, cy, detail ? 62 : 46, {
+  drawBand(ctx, cy, 46, {
     color: '#facc15',
     reveal: Math.min(1, at / 6),
     x: -sideRoom(),
@@ -629,9 +749,8 @@ function banner(ctx: CanvasRenderingContext2D, text: string, size: number, at: n
   g.addColorStop(1, '#ea580c');
   ctx.save();
   ctx.globalAlpha = 1 - pop * 0.7;
-  ctx.translate(W / 2, detail ? cy - 8 : cy);
+  ctx.translate(W / 2, cy);
   ctx.scale(1 + pop * 0.9, 1 + pop * 0.9);
   drawText(ctx, text, 0, 0, { size, color: g, outline: '#111' });
   ctx.restore();
-  if (detail) drawText(ctx, detail, W / 2, cy + 17, { size: 9, font: 'body', color: '#fff7ed' });
 }

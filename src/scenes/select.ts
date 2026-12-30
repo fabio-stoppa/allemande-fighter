@@ -574,7 +574,7 @@ export class SelectScene implements Scene {
     const x = artX(1, ART_X);
     const pulse = (Math.sin(this.t * 0.06 + 2) + 1) / 2;
     // like the teachers' art, but higher: its license plate clears the portraits
-    const drawn = drawArt(ctx, carArt, artX(1, ART_X + 19), 213, 159, {
+    const drawn = drawArt(ctx, carArt, artX(1, ART_X + 19), 213, 180, {
       // the art already faces left (the teachers' faces right), so its shadow goes the other way
       echo: COLORS[1],
       echoOffset: -5,
@@ -591,17 +591,11 @@ export class SelectScene implements Scene {
     if (car) drawCar(ctx, car, 0, x, 164);
   }
 
-  /** The car's name and what to do with it, level with the teacher's name and nickname (see drawInfo). */
+  /** The car's name and its nickname, level with the teacher's name and nickname (see drawInfo). */
   private drawTargetInfo(ctx: CanvasRenderingContext2D): void {
     const edge = edgeX(1) - 12;
     this.drawSideName(ctx, 'CARRO', edge, 145, 'right', 1, 28);
-    ['Destrua tudo antes', 'do tempo acabar'].forEach((line, i) => {
-      const y = 165 + i * 10;
-      // a dark strip, or the wheel behind would swallow the letters
-      const w = textWidth(ctx, line, 7, 'body') + 8;
-      drawSlant(ctx, edge + 4 - w, y - 5, w, 10, { skew: 2, fill: 'rgba(0,0,0,0.7)' });
-      drawText(ctx, line, edge, y, { size: 7, font: 'body', align: 'right', color: '#e5e5e5' });
-    });
+    drawText(ctx, '"o pai tá de Corsa"', edge, 165, { size: 8, font: 'body', align: 'right', color: '#facc15' });
   }
 
   /** Each player's half of the screen, split diagonally. */

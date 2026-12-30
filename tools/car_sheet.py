@@ -17,24 +17,41 @@ STAGES = 10
 COLS = 4
 ART = 256
 UP = 4
-# rows of the 256x256 drawing that are kept (the smoke's top to the lowest debris)
+# rows of the 256x256 drawing that are kept (some room over the roof, down to the lowest debris)
 CROP = (40, 226)
-# art pixels a stage is moved up: these two were drawn lower than the others
-RAISE = {8: 7, 9: 3}
 # almost-invisible specks left around the drawings
 ALPHA_MIN = 24
+# Frame_3 was drawn without the hood's dent of Frame_2, as if the car mended itself: what changed from Frame_1 to
+# Frame_2 inside this box (left, top, right, bottom) is copied onto it. None: Frame_3 goes in as it is
+DENT = (118, 126, 154, 141)
+DENT_MIN = 12
 
 src = Path(sys.argv[1])
 dst = Path(sys.argv[2] if len(sys.argv) > 2 else 'public/bonus/car.webp')
+
+def drawing(n):
+    (path,) = src.glob(f'Frame_{n}_*.png')
+    return Image.open(path).convert('RGBA').resize((ART, ART), Image.Resampling.NEAREST)
+
+
+def copy_dent(art):
+    smooth, dented = drawing(1), drawing(2)
+    left, top, right, bottom = DENT
+    for at in ((x, y) for y in range(top, bottom) for x in range(left, right)):
+        new = dented.getpixel(at)
+        if max(abs(a - b) for a, b in zip(smooth.getpixel(at), new)) > DENT_MIN:
+            art.putpixel(at, new)
+
+
 w, h = ART * UP, (CROP[1] - CROP[0]) * UP
 rows = -(-STAGES // COLS)
 sheet = Image.new('RGBA', (w * COLS, h * rows))
 for n in range(1, STAGES + 1):
-    (path,) = src.glob(f'Frame_{n}_*.png')
-    art = Image.open(path).convert('RGBA').resize((ART, ART), Image.Resampling.NEAREST)
+    art = drawing(n)
+    if n == 3 and DENT:
+        copy_dent(art)
     art.putalpha(art.getchannel('A').point(lambda a: a if a >= ALPHA_MIN else 0))
-    up = RAISE.get(n, 0)
-    cell = art.crop((0, CROP[0] + up, ART, CROP[1] + up)).resize((w, h), Image.Resampling.NEAREST)
+    cell = art.crop((0, CROP[0], ART, CROP[1])).resize((w, h), Image.Resampling.NEAREST)
     sheet.paste(cell, ((n - 1) % COLS * w, (n - 1) // COLS * h))
 dst.parent.mkdir(parents=True, exist_ok=True)
 sheet.save(dst, lossless=True, method=6)

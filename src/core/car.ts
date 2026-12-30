@@ -11,7 +11,7 @@ export const CAR = {
   /** seconds on the clock */
   time: 30,
   /** half of the width that stops whoever walks into it (the drawing reaches a little further) */
-  solid: 66,
+  solid: 70,
   /** height a jumper's tucked legs must clear to pass over */
   height: 106,
   /** most pixels per frame it pushes out whoever is inside it (landed on the roof: slides off) */
@@ -20,8 +20,8 @@ export const CAR = {
 
 /** Where it can be hit, from its middle and the floor: the body, then the cabin on top. */
 const CAR_BOXES: readonly Box[] = [
-  { x1: -78, x2: 78, y1: 0, y2: 66 },
-  { x1: -60, x2: 50, y1: 66, y2: 114 },
+  { x1: -83, x2: 83, y1: 0, y2: 70 },
+  { x1: -64, x2: 53, y1: 70, y2: 120 },
 ];
 
 /** The announcement before the clock starts, and when the teacher celebrates after wrecking it. */
@@ -72,6 +72,10 @@ export class CarSmash implements Arena {
   hitstop = 0;
   /** hits landed so far */
   hits = 0;
+  /** the strongest hit so far */
+  biggestHit = 0;
+  /** specials used, the MAX ones included */
+  specials = 0;
   private events: CarEvent[] = [];
 
   constructor(def: FighterData, controls: Controls, options: CarOptions = {}) {
@@ -132,17 +136,24 @@ export class CarSmash implements Arena {
   }
 
   specialStarted(fighter: Fighter, name: string): void {
-    this.events.push({ type: 'special', fighter, name });
+    this.special(fighter, name);
   }
 
   superStarted(fighter: Fighter, name: string): void {
     this.hitstop = MAX.freeze;
+    this.specials++;
     this.events.push({ type: 'super', fighter, name });
   }
 
   spawnProjectile(owner: Fighter): void {
     this.projectiles.push(newProjectile(owner));
-    this.events.push({ type: 'special', fighter: owner, name: owner.specialName });
+    this.special(owner, owner.specialName);
+  }
+
+  private special(fighter: Fighter, name: string): void {
+    // a MAX one was already counted when it froze
+    if (!fighter.maxSpecial) this.specials++;
+    this.events.push({ type: 'special', fighter, name });
   }
 
   tryHit(attacker: Fighter, _target: Fighter, attack: AttackData): void {
@@ -181,6 +192,7 @@ export class CarSmash implements Arena {
     car.hp = Math.max(0, car.hp - damage);
     car.flash = 8;
     this.hits++;
+    this.biggestHit = Math.max(this.biggestHit, damage);
     this.hitstop = HITSTOP;
     this.events.push({ type: 'hit', x, y, damage });
     if (by) {

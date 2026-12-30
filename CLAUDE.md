@@ -35,9 +35,9 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
 - `src/sw/`: the service worker (offline play): `worker.ts` (built to `sw.js`), `cache.ts` (pure helpers, tested).
   `tools/vite-pwa.ts` builds it with the hashed file list and writes `manifest.webmanifest`; the app icons in
   `public/icons/` come from `tools/make_icons.sh` (run it again after changing `public/favicon.svg`). Production build only.
-- `src/scenes/`: one file per screen (`credits.ts`: the CRÉDITOS roll; `bonus.ts`: BÔNUS, wrecking the car, built from the pieces in `fight/`, its explosion in `bonus/blast.ts`). The two big screens keep their parts in a
+- `src/scenes/`: one file per screen (`credits.ts`: the CRÉDITOS roll; `bonus.ts`: BÔNUS, wrecking the car, built from the pieces in `fight/`, its explosion in `bonus/blast.ts`, its smoke and flames in `bonus/fire.ts`). The two big screens keep their parts in a
   folder of the same name: `fight.ts` (the match, its events, fighters and effects) uses `fight/` (`hud.ts`,
-  `pause.ts` with the move list, `banners.ts`, `stats-panel.ts` the fight's numbers at the end, `voice.ts` announcer lines, `shouts.ts` teachers' shouts, `victory.ts` end zoom and backdrop,
+  `pause.ts` with the move list, `banners.ts`, `stats-panel.ts` the numbers on the end screen (the fight's and BÔNUS's), `voice.ts` announcer lines, `shouts.ts` teachers' shouts, `victory.ts` end zoom and backdrop,
   `cut-in.ts` MAX panel, `ghosts.ts` trails, `training.ts`, `specials.ts`); `select.ts` (fighter select and the
   stage/rules flow) uses `select/` (`cover-flow.ts`, `setup-panel.ts` REGRAS, `stage-backdrop.ts`, `text.ts` names).
   `fight.ts` (~900 lines) and `select.ts` (~780) are still long: grep for the method you need and read a range.
