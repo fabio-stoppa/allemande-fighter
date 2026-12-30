@@ -522,6 +522,7 @@ export class BonusScene implements Scene {
 
     ctx.save();
     ctx.translate((zoom ? zoom.slide / zoom.z : 0) - cam, 0);
+    this.drawGo(ctx, screen, camY);
     this.drawTarget(ctx, cam);
     this.blast?.drawBack(ctx);
     this.drawTeacherShadow(ctx);
@@ -530,7 +531,6 @@ export class BonusScene implements Scene {
       this.blast?.drawFront(ctx);
       this.drawResult(ctx, base, screen, camY, zoom, () => zoomAt(1));
     }
-    this.drawGo(ctx, screen, camY);
     this.drawTeacher(ctx, cam);
     for (const p of s.projectiles) drawProjectile(ctx, p, this.def, FLOOR - p.y);
     if (!zoom) this.blast?.drawFront(ctx);
@@ -577,7 +577,7 @@ export class BonusScene implements Scene {
     ctx.restore();
   }
 
-  /** "VAI!", where a fight calls "LUTEM!": mid-screen, behind the teacher (but over the car, which would hide half of it). */
+  /** "VAI!", where a fight calls "LUTEM!": mid-screen, behind the teacher and the car. */
   private drawGo(ctx: CanvasRenderingContext2D, screen: DOMMatrix, camY: number): void {
     const s = this.smash;
     if (s.phase !== 'fight' || s.phaseT >= GO_LIFE) return;
