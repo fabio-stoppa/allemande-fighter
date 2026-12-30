@@ -73,6 +73,8 @@ If you press two attacks together, the stronger one wins.
 - **Falling and getting up**: the sweep, the throw and any hit on someone in the air knock down. While down and getting up, nothing hits.
 - Crouching, the body is lower: high attacks can go over it.
 
+**Bonus stage:** on the title screen, **BÔNUS** puts one teacher in front of a parked car: wreck it within 30 seconds. All the attacks and specials work (and fill the meter for a MAX); throws don't. The car's drawings are `public/bonus/car.webp`, packed by `tools/car_sheet.py`; its big art (the fighter select and the portrait by its life bar) is `public/bonus/art.webp`, with its half-size copy `art-sd.webp`.
+
 **Options:** on the title screen, pick **OPÇÕES** to toggle the old-TV (CRT) filter, let the game fill screens wider than 16:9, such as most phones (**TELA LARGA**: you see more of the stage, but distances and rules stay the same) and set the music and effects volume. The **C** key also toggles the filter. Everything is saved in the browser.
 
 **Gamepad:** just plug it in (in Firefox, press a button for it to show up). The first gamepad connected is 1P, the second is 2P.
@@ -398,10 +400,12 @@ public/                 ← content (this is what you touch day to day)
   fighters/             ← one folder per teacher + index.json
   stages/               ← one folder per stage + index.json
   announcer/            ← recorded announcer lines + announcer.json
+  bonus/                ← the bonus stage's car
   menu/                 ← menu music and background video
 src/
   core/                 ← game rules, no browser (that's why it can be tested)
     match.ts            ← rounds, time, hits, blocking, projectiles
+    car.ts              ← the bonus stage: a teacher against a car
     fighter.ts          ← a fighter's states and moves
     ai.ts               ← the CPU
     motion.ts           ← commands like ↓ ↘ →

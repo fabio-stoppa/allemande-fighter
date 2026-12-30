@@ -20,6 +20,7 @@ import type { FighterData, Pose, SheetData, SoundKey, StageData } from '../core/
 import { forwardTip } from '../core/animation.ts';
 import { validateFighter, validateStage } from './validate.ts';
 import { loadClip, type AnnouncerClips } from '../engine/announcer.ts';
+import { CAR_COLOR, CAR_FACE } from '../engine/car.ts';
 import { MusicTrack } from '../engine/music.ts';
 import { loadSheet, prepareSheet } from '../engine/sheets.ts';
 import type { SampleBank, SampleKind } from '../engine/sfx.ts';
@@ -60,6 +61,14 @@ function creditSections(raw: unknown): CreditSection[] {
  * (the second-color copies of a mirror match).
  */
 export type Picture = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
+
+/** What the big art and the portraits need: a teacher has it, and so does the bonus stage's car. */
+export interface Portrayed {
+  images: { art?: Picture };
+  portrait: { img: Picture; scale: number } | null;
+  hudFace?: { x: number; y: number; size: number };
+  colors: { shirt: string };
+}
 
 export interface LoadedFighter extends FighterData {
   id: string;
@@ -109,6 +118,10 @@ export interface Content {
   stages: LoadedStage[];
   /** recorded announcer lines (public/announcer/announcer.json) */
   announcer: AnnouncerClips;
+  /** the bonus stage's car, one drawing per damage stage (public/bonus/car.webp; see engine/car.ts) */
+  car: Picture | null;
+  /** the car's big art and portrait (public/bonus/art.webp) */
+  carArt: Portrayed;
   /** recorded fight sound effects (public/sfx/sfx.json) */
   sfx: SampleBank;
 }
@@ -382,6 +395,19 @@ async function loadSfx(): Promise<SampleBank> {
   return bank;
 }
 
+/** The bonus car's art, with the same small copy rules as a teacher's. */
+async function loadCarArt(smallArt: boolean): Promise<Portrayed> {
+  const small = await loadImage('bonus/' + ART_SD_FILE);
+  const full = smallArt && small ? null : await loadImage('bonus/' + ART_FILE);
+  const art = full ?? small;
+  return {
+    images: art ? { art } : {},
+    portrait: small ? { img: small, scale: 0.5 } : full ? { img: full, scale: 1 } : null,
+    hudFace: CAR_FACE,
+    colors: { shirt: CAR_COLOR },
+  };
+}
+
 /**
  * `sd`: use the small copies of the background videos (low resolution or a phone).
  * `smallArt`: the big art (select screen, MAX cut-in) uses art-sd.webp too, where a teacher has one.
@@ -400,7 +426,12 @@ export async function loadContent(
   ]);
   const fighters = await Promise.all((fighterIds as string[]).map(id => loadFighter(id, smallArt, smallSheet)));
   const stages = await Promise.all((stageIds as string[]).map(id => loadStage(id, sd)));
-  const [announcer, sfx] = await Promise.all([loadAnnouncer(), loadSfx()]);
+  const [announcer, sfx, car, carArt] = await Promise.all([
+    loadAnnouncer(),
+    loadSfx(),
+    loadImage('bonus/car.webp'),
+    loadCarArt(smallArt),
+  ]);
   if (!fighters.length) throw new Error('fighters/index.json está vazio');
   if (!stages.length) throw new Error('stages/index.json está vazio');
   const info = withDefaults(game, {
@@ -420,6 +451,8 @@ export async function loadContent(
     fighters,
     stages,
     announcer,
+    car,
+    carArt,
     sfx,
   };
 }

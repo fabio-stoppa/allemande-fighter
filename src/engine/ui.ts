@@ -2,7 +2,7 @@
 import { inRect, type Point } from '../core/tap.ts';
 import { sheetFrame } from '../core/animation.ts';
 import { H, W } from '../core/config.ts';
-import type { LoadedFighter, Picture } from '../content/loader.ts';
+import type { LoadedFighter, Picture, Portrayed } from '../content/loader.ts';
 import kickUrl from '../assets/kick.png?url';
 import punchUrl from '../assets/punch.png?url';
 import { drawFighterSprite, drawText, litImage, textWidth, type TextFont, type TextOptions } from './render.ts';
@@ -100,7 +100,7 @@ export interface PortraitOptions {
 /** Portrait: the full-body art (art.webp) cropped at hudFace; without it, the face cropped from the idle pose; without images, the placeholder figure. */
 export function drawPortrait(
   ctx: Ctx,
-  f: LoadedFighter,
+  f: LoadedFighter | Portrayed,
   x: number,
   y: number,
   w: number,
@@ -124,7 +124,8 @@ export function drawPortrait(
   }
   ctx.imageSmoothingEnabled = !pixelArt;
   const art = f.hudFace ? f.portrait?.img : undefined;
-  const face = art ? null : faceRegion(f);
+  const teacher = 'id' in f ? f : null; // the car has only the art
+  const face = art || !teacher ? null : faceRegion(teacher);
   if (art && f.hudFace) {
     // the face square fills the box width; the rest of the body continues around it
     // (the caller decides what to clip). hudFace is in art.webp pixels; the portrait may be art-sd.webp
@@ -166,10 +167,10 @@ export function drawPortrait(
     const sw = w >= h ? face.sw : face.sw * (w / h);
     const sh = w >= h ? face.sh * (h / w) : face.sh;
     ctx.drawImage(face.img, face.sx + (face.sw - sw) / 2, face.sy + (face.sh - sh) * 0.4, sw, sh, x, y, w, h);
-  } else {
+  } else if (teacher) {
     // placeholder figure: shows from the chest up
-    const k = (h / 30) * (80 / f.height);
-    drawFighterSprite(ctx, f, 'idle', x + w / 2, y + 2 + 78 * (f.height / 80) * k, 1, { scale: k });
+    const k = (h / 30) * (80 / teacher.height);
+    drawFighterSprite(ctx, teacher, 'idle', x + w / 2, y + 2 + 78 * (teacher.height / 80) * k, 1, { scale: k });
   }
   ctx.restore();
   if (border > 0) {
@@ -231,7 +232,7 @@ export function drawSlant(ctx: Ctx, x: number, y: number, w: number, h: number, 
  */
 export function drawSlantPortrait(
   ctx: Ctx,
-  f: LoadedFighter,
+  f: LoadedFighter | Portrayed,
   x: number,
   y: number,
   w: number,
@@ -472,7 +473,7 @@ function feetOf(img: CanvasImageSource & { width: number; height: number }): num
  */
 export function drawArt(
   ctx: Ctx,
-  f: LoadedFighter,
+  f: Pick<Portrayed, 'images'>,
   cx: number,
   bottom: number,
   height: number,

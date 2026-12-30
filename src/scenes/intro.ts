@@ -1,6 +1,6 @@
 // Intro: "Escola de Música Allemande apresenta", then the emblem assembles piece by piece —
 // staff, treble clef drawn like a pen, circle, laurels, banner — and FIGHTER drops
-// with a jolt. Once done, the emblem rises a bit and the JOGAR / TREINO / OPÇÕES / CRÉDITOS menu appears
+// with a jolt. Once done, the emblem rises a bit and the JOGAR / TREINO / BÔNUS / OPÇÕES / CRÉDITOS menu appears
 // (← → picks, punch/START confirms). During assembly, any button skips to that finished title menu.
 import { inRect } from '../core/tap.ts';
 import { H, W } from '../core/config.ts';
@@ -18,6 +18,7 @@ import type { Game, Scene, TitleItem } from './scene.ts';
 const MENU: { item: TitleItem; label: string }[] = [
   { item: 'play', label: 'JOGAR' },
   { item: 'training', label: 'TREINO' },
+  { item: 'bonus', label: 'BÔNUS' },
   { item: 'options', label: 'OPÇÕES' },
   { item: 'credits', label: 'CRÉDITOS' },
 ];
@@ -56,9 +57,9 @@ const REST = { x: W / 2, y: 94, scale: 0.68 };
 /** how far (in pixels) each staff line runs behind the one above it */
 const STAFF_STAGGER = 18;
 /** the menu's cards, side by side: their size and each one's corner */
-const CARD = { w: 92, h: 20 };
+const CARD = { w: 82, h: 20 };
 const cardAt = (i: number) => ({
-  x: W / 2 + (i - (MENU.length - 1) / 2) * 110 - CARD.w / 2,
+  x: W / 2 + (i - (MENU.length - 1) / 2) * 93 - CARD.w / 2,
   y: 222 - CARD.h / 2,
 });
 /** a repeatable 0..1 pseudo-random number for `n` (same n, same value every frame) */
@@ -127,7 +128,7 @@ export class IntroScene implements Scene {
       }
     }
     // during assembly the button skips to the finished title menu; once the menu is up, it confirms the item.
-    // JOGAR goes to fighter select (1 player; the 2nd joins there by pressing their START); TREINO too, alone
+    // JOGAR goes to fighter select (1 player; the 2nd joins there by pressing their START); TREINO and BÔNUS too, alone
     if (pressed && t < READY) {
       // the screen transition covers the jump (this screen is frozen while the blades close)
       this.game.transition(() => {
@@ -142,7 +143,7 @@ export class IntroScene implements Scene {
       const item = t >= READY ? MENU[this.menu].item : 'play';
       if (item === 'options') this.game.goOptions();
       else if (item === 'credits') this.game.goCredits();
-      else this.game.goSelect({ newGame: true, training: item === 'training' });
+      else this.game.goSelect({ newGame: true, training: item === 'training', bonus: item === 'bonus' });
     }
   }
 

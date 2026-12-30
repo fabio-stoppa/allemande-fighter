@@ -104,6 +104,30 @@ export function shotBox(p: Projectile): Box {
   return { x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r };
 }
 
+/** The shot leaving its owner's hands. */
+export function newProjectile(owner: Fighter): Projectile {
+  const max = owner.maxSpecial;
+  const base = owner.def.special;
+  const m = MAX.projectile;
+  // the MAX one: bigger, faster, hits several times (each hit weaker than a normal one)
+  // and each of its hits lands as MAX_SPLIT hits, each with its share of the damage
+  const full = base.damage * owner.specialDamage;
+  const damage = max ? splitDamage(Math.max(1, Math.round(full * m.damage)), true) : Math.max(1, Math.round(full));
+  const special = { ...base, damage, size: max ? Math.round(base.size * m.size) : base.size };
+  return {
+    owner,
+    x: owner.x + owner.facing * 24,
+    y: owner.y + owner.def.height * 0.6,
+    vx: owner.facing * special.speed * owner.specialSpeed * (max ? m.speed : 1),
+    special,
+    t: 0,
+    dead: false,
+    hits: max ? m.hits * hitSplit(true) : 1,
+    wait: 0,
+    max,
+  };
+}
+
 /** States in which you can't be thrown. */
 const UNTHROWABLE = ['hit', 'block', 'knockdown', 'getup', 'ko', 'throw', 'thrown', 'jump'];
 /** Short freeze when the hand closes on the opponent (the big one comes with the slam). */
@@ -308,26 +332,7 @@ export class Match implements Arena {
   }
 
   spawnProjectile(owner: Fighter): void {
-    const max = owner.maxSpecial;
-    const base = owner.def.special;
-    const m = MAX.projectile;
-    // the MAX one: bigger, faster, hits several times (each hit weaker than a normal one)
-    // and each of its hits lands as MAX_SPLIT hits, each with its share of the damage
-    const full = base.damage * owner.specialDamage;
-    const damage = max ? splitDamage(Math.max(1, Math.round(full * m.damage)), true) : Math.max(1, Math.round(full));
-    const special = { ...base, damage, size: max ? Math.round(base.size * m.size) : base.size };
-    this.projectiles.push({
-      owner,
-      x: owner.x + owner.facing * 24,
-      y: owner.y + owner.def.height * 0.6,
-      vx: owner.facing * special.speed * owner.specialSpeed * (max ? m.speed : 1),
-      special,
-      t: 0,
-      dead: false,
-      hits: max ? m.hits * hitSplit(true) : 1,
-      wait: 0,
-      max,
-    });
+    this.projectiles.push(newProjectile(owner));
     this.emit({ type: 'special', fighter: owner, name: owner.specialName });
   }
 

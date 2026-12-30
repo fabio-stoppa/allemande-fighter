@@ -69,9 +69,9 @@ export const roundTime = (time: RoundTime): number => (time === 0 ? Infinity : t
 
 export const cpuLevel = (cpu: CpuLevel): number => CPU_LEVELS.find(c => c.id === cpu)!.level;
 
-/** Which side is driven by the CPU, given the game mode (versus: nobody; training: the right side). */
-export function cpuSides(mode: 'cpu' | 'versus' | 'training', control: ControlMode): [boolean, boolean] {
-  if (mode === 'versus') return [false, false];
+/** Which side is driven by the CPU, given the game mode (versus: nobody; training: the right side; the bonus stage has no other side). */
+export function cpuSides(mode: 'cpu' | 'versus' | 'training' | 'bonus', control: ControlMode): [boolean, boolean] {
+  if (mode === 'versus' || mode === 'bonus') return [false, false];
   if (mode === 'training') return [false, true];
   return [control !== 'p1-cpu', control !== 'cpu-p1'];
 }

@@ -28,6 +28,7 @@ import {
   updateSettings,
 } from './engine/settings.ts';
 import { sideRoom, view } from './engine/view.ts';
+import { BonusScene } from './scenes/bonus.ts';
 import { FightScene } from './scenes/fight.ts';
 import { OptionsScene } from './scenes/options.ts';
 import { CreditsScene } from './scenes/credits.ts';
@@ -433,9 +434,9 @@ class App implements Game {
     this.go(() => new CreditsScene(this));
   }
 
-  goSelect(o: { newGame?: boolean; training?: boolean } = {}): void {
+  goSelect(o: { newGame?: boolean; training?: boolean; bonus?: boolean } = {}): void {
     if (o.newGame) {
-      this.mode = o.training ? 'training' : 'cpu';
+      this.mode = o.bonus ? 'bonus' : o.training ? 'training' : 'cpu';
       resetMatchRules(); // the rules (REGRAS) start from the defaults in every new game
     }
     this.go(() => {
@@ -448,9 +449,18 @@ class App implements Game {
     this.go(() => new FightScene(this, fighters, stage, setup));
   }
 
+  goBonus(...[fighter, stage]: Parameters<Game['goBonus']>): void {
+    this.go(() => new BonusScene(this, fighter, stage));
+  }
+
+  /** The screen being played (the fight or the bonus stage), or null in the menus. */
+  private get playing(): FightScene | BonusScene | null {
+    return this.scene instanceof FightScene || this.scene instanceof BonusScene ? this.scene : null;
+  }
+
   /** Is the gamepad in a menu (A confirms, B goes back) or fighting (six buttons)? */
   get inMenu(): boolean {
-    return !(this.scene instanceof FightScene) || !!this.wipe || this.scene.inMenu;
+    return !this.playing || !!this.wipe || this.playing.inMenu;
   }
 
   update(): void {
@@ -468,12 +478,12 @@ class App implements Game {
 
   /** the version label shows on every screen but the fight (and inside the FPS counter, when it's on) */
   get showsVersion(): boolean {
-    return !settings.fps && !(this.scene instanceof FightScene);
+    return !settings.fps && !this.playing;
   }
 
   draw(): void {
     // the fight lays itself out over the whole picture; the menus around its centered W-wide area
-    if (this.scene instanceof FightScene) this.scene.draw(ctx);
+    if (this.playing) this.playing.draw(ctx);
     else centered(() => this.scene.draw(ctx));
     // version at the bottom, outside of fights
     if (this.showsVersion) centered(drawVersion);

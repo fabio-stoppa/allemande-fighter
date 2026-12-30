@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { describe, it } from 'vitest';
 import { ART_FILE, ART_SD_FILE, SHEET_FILE, SHEET_SD_FILE } from '../src/core/config.ts';
 import { unknownImages, validateFighter, validateIndex, validateStage } from '../src/content/validate.ts';
+import { CAR_FACE } from '../src/engine/car.ts';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');
 const readJSON = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
@@ -164,6 +165,27 @@ describe('announcer (public/announcer)', () => {
         `a fala "${line}" aponta para ${String(file)}, que não existe`,
       );
     }
+  });
+});
+
+describe('bonus stage (public/bonus)', () => {
+  const dir = join(PUBLIC, 'bonus');
+
+  it(`the car's portrait square is centered inside ${ART_FILE}, and ${ART_SD_FILE} is half of it`, () => {
+    const { width, height } = imageSize(join(dir, ART_FILE));
+    const { x, y, size } = CAR_FACE;
+    // it may go past the front of the car: the frame's slant covers that part
+    const inside = x + size / 2 > 0 && y >= 0 && x + size / 2 < width && y + size / 2 < height;
+    assert.ok(inside, `o centro do CAR_FACE sai do ${ART_FILE} (${width}×${height})`);
+    assert.ok(existsSync(join(dir, ART_SD_FILE)), `falta o ${ART_SD_FILE}`);
+    checkHalf(dir, ART_FILE, ART_SD_FILE);
+  });
+
+  it('car.webp divides into its 4 × 3 grid of 256 × 186 drawings', () => {
+    const { width, height } = imageSize(join(PUBLIC, 'bonus', 'car.webp'));
+    const up = width / (4 * 256);
+    assert.ok(Number.isInteger(up), `car.webp tem ${width} de largura: precisa ser múltiplo de ${4 * 256}`);
+    assert.equal(height, 3 * 186 * up, `car.webp tem ${height} de altura, mas precisa de ${3 * 186 * up}`);
   });
 });
 

@@ -24,6 +24,7 @@ import {
 import { settings } from '../engine/settings.ts';
 import { fillScreen, sideRoom, view } from '../engine/view.ts';
 import type { Game, Scene } from './scene.ts';
+import { drawCar } from '../engine/car.ts';
 import { altArt } from '../engine/palette.ts';
 import { CoverFlow, flowAt } from './select/cover-flow.ts';
 import { SetupPanel } from './select/setup-panel.ts';
@@ -107,6 +108,21 @@ export class SelectScene implements Scene {
     this.cursor = [0, Math.min(1, n - 1)];
   }
 
+  /** The bonus stage: only player 1 picks a teacher, and the car stands on the other side. */
+  private get bonus(): boolean {
+    return this.game.mode === 'bonus';
+  }
+
+  /** The sides that pick a teacher. */
+  private get sides(): readonly (0 | 1)[] {
+    return this.bonus ? [0] : [0, 1];
+  }
+
+  /** Everyone picked their teacher. */
+  private get ready(): boolean {
+    return this.sides.every(p => this.locked[p]);
+  }
+
   private get count(): number {
     return this.game.content.fighters.length;
   }
@@ -136,10 +152,10 @@ export class SelectScene implements Scene {
     if (mode !== 'versus') {
       // alone, player 1 picks their teacher and then the CPU's; kick steps back one pick
       const c = input.players[0];
-      const side = this.locked[0] ? 1 : 0;
+      const side = this.locked[0] && !this.bonus ? 1 : 0;
       const back = c.pressedAny(KICKS) || touchedBack(input.tap);
-      if (this.locked[1]) {
-        if (back) this.unlock(1);
+      if (this.ready) {
+        if (back) this.unlock(side);
       } else {
         if (c.pressed('left')) this.move(side, -1);
         if (c.pressed('right')) this.move(side, 1);
@@ -165,7 +181,7 @@ export class SelectScene implements Scene {
       }
     }
 
-    if (this.locked[0] && this.locked[1]) {
+    if (this.ready) {
       // both picked: VS shows for a moment, then the transition carries over to the stage pick
       if (++this.readyT === 40)
         this.game.transition(() => {
@@ -312,9 +328,9 @@ export class SelectScene implements Scene {
     }
   }
 
-  /** Stage locked: on to the match options (training has none: straight to the fight). */
+  /** Stage locked: on to the match options (training and the bonus stage have none: straight to the fight). */
   private toSetup(): void {
-    if (this.game.mode === 'training') return this.fight(this.stageResult);
+    if (this.game.mode === 'training' || this.bonus) return this.fight(this.stageResult);
     this.phase = 'setup';
     this.setup.open();
   }
@@ -335,6 +351,7 @@ export class SelectScene implements Scene {
     const mine = f[this.pick[0]];
     const other = f[this.pick[1]];
     const { mode } = this.game;
+    if (mode === 'bonus') return this.game.goBonus(mine, content.stages[stage]);
     if (mode === 'training') return this.game.goFight([mine, other], content.stages[stage]);
     // CPU × 1P: player 1's teacher starts on the right
     const swap = mode === 'cpu' && settings.match.control === 'cpu-p1';
@@ -389,7 +406,7 @@ export class SelectScene implements Scene {
 
   private drawFighters(ctx: CanvasRenderingContext2D): void {
     const { fighters, stages, game: info, menuVideo } = this.game.content;
-    const both = this.locked[0] && this.locked[1];
+    const both = this.ready;
 
     // background: the title screen's video (or the first stage, without one) darkened, the 1P side
     // tinted red and the 2P side blue, split diagonally (all shaking like a tube TV)
@@ -427,7 +444,7 @@ export class SelectScene implements Scene {
     );
 
     // giant faded name behind each teacher, cut at their midpoint
-    for (const p of [0, 1] as const) {
+    for (const p of this.sides) {
       const f = fighters[this.shown(p)];
       ctx.save();
       this.halfPath(ctx, p);
@@ -448,7 +465,7 @@ export class SelectScene implements Scene {
 
     // large art, still; all the motion is in the colored shadow behind it
     const hasArt: [boolean, boolean] = [false, false];
-    for (const p of [0, 1] as const) {
+    for (const p of this.sides) {
       // the same teacher on both sides: player 2 shows the second color, as in the fight (made in
       // the background: the first colors stay up for the split second it takes)
       const same = p === 1 && this.shown(0) === this.shown(1);
@@ -508,7 +525,10 @@ export class SelectScene implements Scene {
       ctx.fillRect(p === 0 ? cx : cx - 160, 30, 160, H - 30);
     }
 
-    for (const p of [0, 1] as const) this.drawInfo(ctx, p);
+    // over the veil: the car's tires are higher than the teachers' feet, and would fade out with the floor
+    if (this.bonus) this.drawTarget(ctx);
+    for (const p of this.sides) this.drawInfo(ctx, p);
+    if (this.bonus) this.drawTargetInfo(ctx);
 
     if (this.game.mode === 'cpu' && !this.game.touch && !both && Math.floor(this.t / 24) % 2 === 0) {
       drawText(ctx, '2P: APERTE START', W / 2, 14, { size: 7, color: '#facc15' });
@@ -524,7 +544,7 @@ export class SelectScene implements Scene {
     }
 
     // "PRONTO!" stamp on the chest of whoever confirmed
-    for (const p of [0, 1] as const) {
+    for (const p of this.sides) {
       if (!this.locked[p]) continue;
       const pop = Math.max(0, 1 - this.lockT[p] / 6);
       ctx.save();
@@ -546,6 +566,42 @@ export class SelectScene implements Scene {
       this.drawSideName(ctx, 'VS', 0, 0, 'center', 0, 34);
       ctx.restore();
     }
+  }
+
+  /** The bonus stage's right side: the car, still in one piece. */
+  private drawTarget(ctx: CanvasRenderingContext2D): void {
+    const { car, carArt } = this.game.content;
+    const x = artX(1, ART_X);
+    const pulse = (Math.sin(this.t * 0.06 + 2) + 1) / 2;
+    // like the teachers' art, but higher: its license plate clears the portraits
+    const drawn = drawArt(ctx, carArt, artX(1, ART_X + 19), 213, 159, {
+      // the art already faces left (the teachers' faces right), so its shadow goes the other way
+      echo: COLORS[1],
+      echoOffset: -5,
+      glow: 0.25 + pulse * 0.25,
+      sweep: ((this.t + 80) % 160) / 50,
+      shake: this.t,
+      layer: 1,
+    });
+    if (drawn) return;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(x, 158, 92, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (car) drawCar(ctx, car, 0, x, 164);
+  }
+
+  /** The car's name and what to do with it, level with the teacher's name and nickname (see drawInfo). */
+  private drawTargetInfo(ctx: CanvasRenderingContext2D): void {
+    const edge = edgeX(1) - 12;
+    this.drawSideName(ctx, 'CARRO', edge, 145, 'right', 1, 28);
+    ['Destrua tudo antes', 'do tempo acabar'].forEach((line, i) => {
+      const y = 165 + i * 10;
+      // a dark strip, or the wheel behind would swallow the letters
+      const w = textWidth(ctx, line, 7, 'body') + 8;
+      drawSlant(ctx, edge + 4 - w, y - 5, w, 10, { skew: 2, fill: 'rgba(0,0,0,0.7)' });
+      drawText(ctx, line, edge, y, { size: 7, font: 'body', align: 'right', color: '#e5e5e5' });
+    });
   }
 
   /** Each player's half of the screen, split diagonally. */
@@ -662,7 +718,7 @@ export class SelectScene implements Scene {
     }
     fighters.forEach((f, i) => {
       const [x, y] = cardXY(i);
-      const picked = this.cursor[0] === i || this.cursor[1] === i;
+      const picked = this.sides.some(p => this.cursor[p] === i);
       drawSlantPortrait(ctx, f, x, y, CARD, CARD, 8, {
         pixelArt: info.pixelArt,
         border: 1,
@@ -677,7 +733,7 @@ export class SelectScene implements Scene {
     // random card: a question mark on a dark plate
     {
       const [x, y] = cardXY(fighters.length);
-      const picked = this.isRandom(0) || this.isRandom(1);
+      const picked = this.sides.some(p => this.isRandom(p));
       slantPath(ctx, x, y, CARD, CARD, 8);
       const g = ctx.createLinearGradient(0, y, 0, y + CARD);
       g.addColorStop(0, picked ? 'rgba(88,70,20,0.95)' : 'rgba(40,40,58,0.95)');
@@ -690,11 +746,11 @@ export class SelectScene implements Scene {
       const wobble = picked ? Math.sin(this.t * 0.2) * 1.5 : 0;
       drawText(ctx, '?', x + CARD / 2, y + CARD / 2 + wobble, { size: 16, color: picked ? '#facc15' : '#a1a1aa' });
     }
-    for (const p of [0, 1] as const) {
+    for (const p of this.sides) {
       const [x, y] = cardXY(this.cursor[p]);
       const color = this.locked[p] ? '#facc15' : COLORS[p];
       const pulse = this.locked[p] ? 0 : (Math.sin(this.t * 0.25) + 1) * 0.8;
-      const inset = this.cursor[0] === this.cursor[1] ? p * 3 : 0;
+      const inset = !this.bonus && this.cursor[0] === this.cursor[1] ? p * 3 : 0;
       ctx.save();
       slantPath(
         ctx,

@@ -25,17 +25,17 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
 
 ## Map (read only the file you need)
 
-- `src/core/`: pure rules, no DOM (testable in Node). `match.ts` rounds/hits/blocking/projectiles,
+- `src/core/`: pure rules, no DOM (testable in Node). `match.ts` rounds/hits/blocking/projectiles, `car.ts` the bonus stage (one fighter × a parked car × the clock),
   `fighter.ts` states and moves, `ai.ts` CPU, `motion.ts` ↓↘→ commands, `animation.ts` sheet frame
   picking, `controls.ts` buttons and stick, `shouts.ts` when a teacher shouts, `loudness.ts` how loud a recording is, `light.ts` powers lighting the fighters' rims, `config.ts` constants +
   defaults, `types.ts` data shapes.
 - `src/content/`: `loader.ts` (browser loading), `validate.ts` (JSON checks, Portuguese messages).
 - `src/engine/`: browser side: `input.ts`, `audio.ts`, `music.ts` (a song looped without a gap), `sfx.ts` (synth), `announcer.ts`,
-  `render.ts`, `fx.ts` (spawns and moves the fight effects), `vfx.ts` (every effect drawn in code: shots, hits, guards, specials, dust; per-teacher style "vfx"), `ui.ts` (shared UI kit), `stage.ts`, `video.ts`, `crt.ts` (WebGL filter), `logo.ts`, `pwa.ts` (registers the service worker, version switch at boot, the update OPÇÕES offers).
+  `render.ts`, `fx.ts` (spawns and moves the fight effects), `vfx.ts` (every effect drawn in code: shots, hits, guards, specials, dust; per-teacher style "vfx"), `ui.ts` (shared UI kit), `stage.ts`, `car.ts` (the bonus car's drawings), `video.ts`, `crt.ts` (WebGL filter), `logo.ts`, `pwa.ts` (registers the service worker, version switch at boot, the update OPÇÕES offers).
 - `src/sw/`: the service worker (offline play): `worker.ts` (built to `sw.js`), `cache.ts` (pure helpers, tested).
   `tools/vite-pwa.ts` builds it with the hashed file list and writes `manifest.webmanifest`; the app icons in
   `public/icons/` come from `tools/make_icons.sh` (run it again after changing `public/favicon.svg`). Production build only.
-- `src/scenes/`: one file per screen (`credits.ts`: the CRÉDITOS roll). The two big screens keep their parts in a
+- `src/scenes/`: one file per screen (`credits.ts`: the CRÉDITOS roll; `bonus.ts`: BÔNUS, wrecking the car, built from the pieces in `fight/`, its explosion in `bonus/blast.ts`). The two big screens keep their parts in a
   folder of the same name: `fight.ts` (the match, its events, fighters and effects) uses `fight/` (`hud.ts`,
   `pause.ts` with the move list, `banners.ts`, `voice.ts` announcer lines, `shouts.ts` teachers' shouts, `victory.ts` end zoom and backdrop,
   `cut-in.ts` MAX panel, `ghosts.ts` trails, `training.ts`, `specials.ts`); `select.ts` (fighter select and the

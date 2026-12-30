@@ -110,6 +110,11 @@ export class PauseMenu {
     this.actions = actions;
   }
 
+  /** Is there another fighter's move list to see (the bonus stage has only one)? */
+  private get two(): boolean {
+    return this.defs[0] !== this.defs[1];
+  }
+
   /** The menu's rows: the training ones only in training. */
   private get items(): readonly PauseItem[] {
     return this.training ? PAUSE_ITEMS : PAUSE_ITEMS.filter(i => !TRAINING_ITEMS.includes(i));
@@ -130,14 +135,14 @@ export class PauseMenu {
     // move list: ◀ ▶ shows the other fighter's, any attack button (or Esc) goes back to the menu
     if (this.movesOf !== null) {
       // by touch: the name (or a swipe) shows the other fighter's, anywhere else goes back
-      const onName = !!input.tap && Math.abs(input.tap.y - movesBox().y - 16) < 12;
-      if (input.swipe || onName) {
+      const onName = this.two && !!input.tap && Math.abs(input.tap.y - movesBox().y - 16) < 12;
+      if ((this.two && input.swipe) || onName) {
         this.movesOf = this.movesOf === 0 ? 1 : 0;
         blip();
       } else if (input.tap || input.keyPressed('Escape') || input.anyPressed(...PUNCHES, ...KICKS, 'start')) {
         this.movesOf = null;
         cancelHit();
-      } else if (input.anyPressed('left', 'right')) {
+      } else if (this.two && input.anyPressed('left', 'right')) {
         this.movesOf = this.movesOf === 0 ? 1 : 0;
         blip();
       }
@@ -315,7 +320,11 @@ export class PauseMenu {
     const right = box.x + w - 18;
     // whose list: the name, with arrows to see the other one
     let y = box.y + 16;
-    drawRichText(ctx, `◀  ${def.name.toUpperCase()}  ▶`, W / 2, y, { size: 9, color, font: 'arcade' });
+    drawRichText(ctx, this.two ? `◀  ${def.name.toUpperCase()}  ▶` : def.name.toUpperCase(), W / 2, y, {
+      size: 9,
+      color,
+      font: 'arcade',
+    });
     const moves = moveList(def);
     const section = (title: string, list: typeof moves) => {
       y += 16;
@@ -354,9 +363,11 @@ export class PauseMenu {
     if (def.inputs === 'charge') {
       drawRichText(ctx, '[←] = segure ← antes, até carregar', W / 2, box.y + h - 10, HINT);
     }
-    const hint = this.game.touch
+    const back = this.game.touch ? 'toque para voltar' : '{P} ou {K} volta';
+    const swap = this.game.touch
       ? 'toque no nome para trocar de lutador · fora dele, volta'
       : '◀ ▶ troca de lutador · {P} ou {K} volta';
+    const hint = this.two ? swap : back;
     drawRichText(ctx, hint, W / 2, H - 14, HINT);
   }
 }

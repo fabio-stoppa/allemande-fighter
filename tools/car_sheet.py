@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Packs the bonus stage's car (one 2048x2048 PNG per damage stage, Frame_<n>_*.png) into public/bonus/car.webp.
+
+Usage:
+  python3 tools/car_sheet.py FOLDER [public/bonus/car.webp]
+
+The drawings are 256x256 pixel art blown up 8 times: each is read back at 256x256, cropped to CROP and
+written UP times bigger, so the lossless WebP stays small and the pixels stay sharp. src/engine/car.ts
+knows the grid (COLS, the cell size) and where the wheels touch the floor. Only needs Pillow.
+"""
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+STAGES = 10
+COLS = 4
+ART = 256
+UP = 4
+# rows of the 256x256 drawing that are kept (the smoke's top to the lowest debris)
+CROP = (40, 226)
+# art pixels a stage is moved up: these two were drawn lower than the others
+RAISE = {8: 7, 9: 3}
+# almost-invisible specks left around the drawings
+ALPHA_MIN = 24
+
+src = Path(sys.argv[1])
+dst = Path(sys.argv[2] if len(sys.argv) > 2 else 'public/bonus/car.webp')
+w, h = ART * UP, (CROP[1] - CROP[0]) * UP
+rows = -(-STAGES // COLS)
+sheet = Image.new('RGBA', (w * COLS, h * rows))
+for n in range(1, STAGES + 1):
+    (path,) = src.glob(f'Frame_{n}_*.png')
+    art = Image.open(path).convert('RGBA').resize((ART, ART), Image.Resampling.NEAREST)
+    art.putalpha(art.getchannel('A').point(lambda a: a if a >= ALPHA_MIN else 0))
+    up = RAISE.get(n, 0)
+    cell = art.crop((0, CROP[0] + up, ART, CROP[1] + up)).resize((w, h), Image.Resampling.NEAREST)
+    sheet.paste(cell, ((n - 1) % COLS * w, (n - 1) // COLS * h))
+dst.parent.mkdir(parents=True, exist_ok=True)
+sheet.save(dst, lossless=True, method=6)
+print(f'{dst}: {sheet.width}x{sheet.height}, {dst.stat().st_size / 1e3:.0f} KB')

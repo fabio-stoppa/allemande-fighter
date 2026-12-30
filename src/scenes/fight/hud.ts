@@ -3,7 +3,7 @@ import { H, METER, W } from '../../core/config.ts';
 import type { Fighter } from '../../core/fighter.ts';
 import { overlaid } from '../../core/light.ts';
 import type { Match } from '../../core/match.ts';
-import type { LoadedFighter, LoadedStage } from '../../content/loader.ts';
+import type { LoadedFighter, LoadedStage, Portrayed } from '../../content/loader.ts';
 import { SLAB } from '../../engine/fonts.ts';
 import { PALETTE } from '../../engine/logo.ts';
 import { drawText, textWidth } from '../../engine/render.ts';
@@ -12,6 +12,7 @@ import { drawSlant, drawSlantPortrait, slantPath } from '../../engine/ui.ts';
 import { sideRoom, view } from '../../engine/view.ts';
 
 const BAR_H = 12;
+const BAR_Y = 9;
 const BAR_SKEW = 5;
 /** slant of the bars (sideways shift per pixel upward); the portrait uses the same */
 const SLOPE = BAR_SKEW / BAR_H;
@@ -80,6 +81,18 @@ export interface HudView {
   pixelArt: boolean;
   /** each side's tag next to the name: 1P, 2P, CPU or TREINO */
   tags: readonly [string, string];
+}
+
+/** What the bonus stage's HUD shows. */
+export interface BonusHudView extends Pick<HudView, 'stage' | 't' | 'pixelArt'> {
+  fighter: Fighter;
+  def: LoadedFighter;
+  /** the car's life */
+  car: Fighter;
+  /** and its portrait */
+  carArt: Portrayed;
+  hits: number;
+  secondsLeft: number;
 }
 
 export class Hud {
@@ -157,7 +170,6 @@ export class Hud {
       const def = v.defs[i];
       // the right side is the left one mirrored
       const X = (x: number, w: number) => (left ? x : W - x - w);
-      const sk = (k: number) => (left ? k : -k);
 
       // shake of whoever got hit: portrait, bar, name and rounds (the special meter stays still)
       const shake = this.shake[i];
@@ -166,48 +178,14 @@ export class Hud {
       if (shake > 0)
         ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * shake));
 
-      // slanted portrait (the right one faces the center)
-      // the frame starts PORTRAIT_POP lower and the head pokes out over it
-      // solid black shadow, like the bars': the frame's shape, 4px bigger and turned a little behind it
-      const frameH = PORTRAIT - PORTRAIT_POP;
-      const px = X(6, PORTRAIT_W);
-      const py = 6 + PORTRAIT_POP;
-      tiltedShadow(ctx, px + PORTRAIT_W / 2, py + frameH / 2, left, () =>
-        grownSlant(ctx, px, py, PORTRAIT_W, frameH, sk(frameH * SLOPE), 4),
-      );
-      drawSlantPortrait(ctx, def, X(6, PORTRAIT_W), 6, PORTRAIT_W, PORTRAIT, sk(PORTRAIT_SKEW), {
-        mirror: !left,
-        pixelArt: v.pixelArt,
-        stroke: '#facc15',
-        border: 1.5,
-        popOut: PORTRAIT_POP,
-        // same size as the frame, shifted PORTRAIT_SHIFT toward the screen center
-        image: { x: X(6 + PORTRAIT_SHIFT, PORTRAIT_W), y: 6, w: PORTRAIT_W, h: PORTRAIT },
-        // on a wide screen the hair isn't cut by the screen edge: it melts into the stage instead
-        fade: sideRoom() > 0 ? { layer: i } : undefined,
-        light: hudLight(v.stage, sideRoom() + X(6, PORTRAIT_W) + PORTRAIT_W / 2),
-      });
+      this.drawFace(ctx, v, def, i);
 
       // life
       const bx = X(BAR_X, BAR_W);
-      const by = 9;
+      const by = BAR_Y;
       this.drawLifeBar(ctx, v, f, bx, by, left);
 
-      // name on a tab below the bar, with the player tag
-      const name = def.name.toUpperCase();
-      const tag = v.tags[i];
-      const tagW = textWidth(ctx, tag, 5) + 8;
-      const nameW = textWidth(ctx, name, 7) + 14;
-      const tabW = tagW + nameW;
-      const tx = X(BAR_X + 2, tabW);
-      drawSlant(ctx, tx, by + BAR_H + 2, tabW, 11, { skew: sk(-4), fill: 'rgba(0,0,0,0.75)' });
-      const tagX = left ? tx + 3 : tx + tabW - 3 - tagW;
-      drawSlant(ctx, tagX, by + BAR_H + 4, tagW, 7, { skew: sk(-2), fill: SIDE_COLORS[i] });
-      drawText(ctx, tag, tagX + tagW / 2, by + BAR_H + 7.5, { size: 5, shadow: false });
-      drawText(ctx, name, left ? tagX + tagW + 5 : tagX - 5, by + BAR_H + 7.5, {
-        size: 7,
-        align: left ? 'left' : 'right',
-      });
+      this.drawNameTab(ctx, def.name.toUpperCase(), v.tags[i], i);
 
       // rounds won: diamonds next to the clock
       for (let r = 0; r < m.roundsToWin; r++) {
@@ -223,10 +201,85 @@ export class Hud {
     drawClock(ctx, m.secondsLeft, v.t);
   }
 
+  /** Slanted portrait (the right one faces the center). */
+  private drawFace(
+    ctx: CanvasRenderingContext2D,
+    v: Pick<HudView, 'stage' | 'pixelArt'>,
+    def: LoadedFighter | Portrayed,
+    i: number,
+    mirror = i === 1,
+  ): void {
+    const left = i === 0;
+    const X = (x: number, w: number) => (left ? x : W - x - w);
+    const sk = (k: number) => (left ? k : -k);
+    // the frame starts PORTRAIT_POP lower and the head pokes out over it
+    // solid black shadow, like the bars': the frame's shape, 4px bigger and turned a little behind it
+    const frameH = PORTRAIT - PORTRAIT_POP;
+    const px = X(6, PORTRAIT_W);
+    const py = 6 + PORTRAIT_POP;
+    tiltedShadow(ctx, px + PORTRAIT_W / 2, py + frameH / 2, left, () =>
+      grownSlant(ctx, px, py, PORTRAIT_W, frameH, sk(frameH * SLOPE), 4),
+    );
+    drawSlantPortrait(ctx, def, X(6, PORTRAIT_W), 6, PORTRAIT_W, PORTRAIT, sk(PORTRAIT_SKEW), {
+      mirror,
+      pixelArt: v.pixelArt,
+      stroke: '#facc15',
+      border: 1.5,
+      popOut: PORTRAIT_POP,
+      // same size as the frame, shifted PORTRAIT_SHIFT toward the screen center
+      image: { x: X(6 + PORTRAIT_SHIFT, PORTRAIT_W), y: 6, w: PORTRAIT_W, h: PORTRAIT },
+      // on a wide screen the hair isn't cut by the screen edge: it melts into the stage instead
+      fade: sideRoom() > 0 ? { layer: i } : undefined,
+      light: hudLight(v.stage, sideRoom() + X(6, PORTRAIT_W) + PORTRAIT_W / 2),
+    });
+  }
+
+  /** Name on a tab below the bar, with the player tag. */
+  private drawNameTab(ctx: CanvasRenderingContext2D, name: string, tag: string, i: number): void {
+    const left = i === 0;
+    const sk = (k: number) => (left ? k : -k);
+    const y = BAR_Y + BAR_H;
+    const tagW = textWidth(ctx, tag, 5) + 8;
+    const tabW = tagW + textWidth(ctx, name, 7) + 14;
+    const tx = left ? BAR_X + 2 : W - BAR_X - 2 - tabW;
+    drawSlant(ctx, tx, y + 2, tabW, 11, { skew: sk(-4), fill: 'rgba(0,0,0,0.75)' });
+    const tagX = left ? tx + 3 : tx + tabW - 3 - tagW;
+    drawSlant(ctx, tagX, y + 4, tagW, 7, { skew: sk(-2), fill: SIDE_COLORS[i] });
+    drawText(ctx, tag, tagX + tagW / 2, y + 7.5, { size: 5, shadow: false });
+    drawText(ctx, name, left ? tagX + tagW + 5 : tagX - 5, y + 7.5, { size: 7, align: left ? 'left' : 'right' });
+  }
+
+  /**
+   * The bonus stage's HUD: the teacher on the left (nothing hurts them: no life bar, the hits landed instead),
+   * the car's life on the right, the clock and the teacher's special meter.
+   */
+  drawBonus(ctx: CanvasRenderingContext2D, v: BonusHudView): void {
+    ctx.save();
+    ctx.translate(0, HUD_DROP);
+    this.drawFace(ctx, v, v.def, 0);
+    drawText(ctx, `GOLPES ${v.hits}`, BAR_X + 8, BAR_Y + BAR_H / 2, { size: 8, align: 'left', color: '#facc15' });
+    this.drawNameTab(ctx, v.def.name.toUpperCase(), '1P', 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(0, HUD_DROP);
+    const shake = this.shake[1];
+    if (shake > 0)
+      ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * shake));
+    // its art already faces left (the teachers' faces right)
+    if (v.carArt.portrait) this.drawFace(ctx, v, v.carArt, 1, false);
+    this.drawLifeBar(ctx, v, v.car, W - BAR_X - BAR_W, BAR_Y, false);
+    this.drawNameTab(ctx, 'CARRO', 'BÔNUS', 1);
+    ctx.restore();
+
+    this.drawMeter(ctx, v.fighter, 10, H - 13, true, v.t);
+    drawClock(ctx, v.secondsLeft, v.t);
+  }
+
   /** Slanted life bar: dark empty part, recent damage in red, life in yellow; drains toward the clock. */
   private drawLifeBar(
     ctx: CanvasRenderingContext2D,
-    v: HudView,
+    v: Pick<HudView, 'stage' | 't'>,
     f: Fighter,
     x: number,
     y: number,
