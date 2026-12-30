@@ -575,12 +575,13 @@ async function start(): Promise<void> {
     // no game step since the last draw (a monitor faster than 60 Hz): the frame on screen is still
     // right, so don't draw it again. A resize clears the canvas, so it forces one draw.
     if (stepped || redraw) {
+      // before drawing: a switch to BAIXA resizes the canvas, which wipes it (a black frame, if already drawn)
+      if (stepped) watchSpeed(now);
       redraw = false;
       const t1 = performance.now();
       begin();
       app.draw();
       const t2 = performance.now();
-      if (stepped) watchSpeed(now);
       if (settings.fps) {
         if (stepped) fpsMeter.tick(now);
         centered(drawFps);
