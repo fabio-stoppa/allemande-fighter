@@ -4,8 +4,8 @@ import { INTRO_FRAMES, WIN_POSE_FRAME, type Match } from '../../core/match.ts';
 import { drawText, textWidth } from '../../engine/render.ts';
 import { drawBand, drawSlant, grownSlant, plateShine, slantPath, tiltedShadow } from '../../engine/ui.ts';
 import { view } from '../../engine/view.ts';
-import type { SideStats } from '../../core/stats.ts';
-import { drawStat, statLines } from './stats-panel.ts';
+import type { Fighter } from '../../core/fighter.ts';
+import { drawStat, statLines, type StatRow } from './stats-panel.ts';
 import type { VictoryZoom } from './victory.ts';
 
 export type AnnounceKind = 'round' | 'fight' | 'ko' | 'winner' | 'end';
@@ -37,7 +37,9 @@ export function announcement(m: Match, slowmo: boolean): Announcement {
 
 /** What the end banner needs to sit next to the winner. */
 export interface BannerView {
-  match: Match;
+  winner: Fighter | null;
+  /** the line on the dark plate under the name's */
+  quote: string;
   /** the end zoom as it is now (null: none yet) */
   zoom: VictoryZoom | null;
   /** the end zoom once it's all the way in */
@@ -46,8 +48,8 @@ export interface BannerView {
   camY: number;
   /** the winner's sprite height (game pixels) */
   winnerHeight: number;
-  /** what each side did in the fight */
-  stats: readonly [SideStats, SideStats];
+  /** the numbers under the plates (up to six lines) */
+  rows: readonly StatRow[];
 }
 
 /** the plates always lean counter-clockwise (rising to the right), whichever side the winner is on */
@@ -72,7 +74,7 @@ const SWEEP_BAR_LAG = 3;
 const BAR_FROM_FRONT = 1.05;
 const BAR_FROM_BACK = 1.4;
 /** where each line comes out from, on the same scale: the lower ones from behind the coat or cape, past the legs */
-const BAR_CUT = [0, 0.1, 0.35, 0.6, 0.8, 0.85] as const;
+const BAR_CUT = [0, 0.1, 0.35, 0.85, 0.85, 0.85] as const;
 /** how far from the winner's middle the lines go at most */
 const BAR_REACH = 245;
 /** how far above the winner's middle the name's plate sits, leaving room for the numbers under it */
@@ -163,7 +165,7 @@ export class Banners {
    * it (the banners are drawn before the standing fighters, so the winner stays in front).
    */
   private drawWinBanner(ctx: CanvasRenderingContext2D, text: string, at: number, v: BannerView): void {
-    const winner = v.match.matchWinner;
+    const { winner, quote } = v;
     // side: from the winner toward the banner
     const side = this.side;
     const zoom = v.zoom;
@@ -204,7 +206,6 @@ export class Banners {
     if (winner) {
       const quoteAt = at - SWEEP_QUOTE_LAG;
       if (quoteAt > 0) {
-        const quote = `"${winner.def.quotes.win}"`;
         const qPad = 8;
         const qSize = Math.min(8, (8 * (room - qPad * 2)) / textWidth(ctx, quote, 8, 'body'));
         const qtw = textWidth(ctx, quote, qSize, 'body');
@@ -242,7 +243,7 @@ export class Banners {
    * under the winner, with the ctx as for `draw`.
    */
   drawStats(ctx: CanvasRenderingContext2D, a: Announcement, v: BannerView): void {
-    const winner = v.match.matchWinner;
+    const { winner } = v;
     const at = this.at - SWEEP_STATS_LAG;
     if (a.kind !== 'end' || !winner || !v.zoom || at <= 0) return;
     const { ax, z } = v.zoom;
@@ -255,7 +256,7 @@ export class Banners {
     const reach = Math.min(BAR_REACH, room);
     // every shadow first, so none falls on a neighbor
     for (const shadow of [true, false]) {
-      statLines(dir).forEach(({ y, h, skew }, line) => {
+      statLines(dir, v.rows.length).forEach(({ y, h, skew }, line) => {
         const barAt = at - line * SWEEP_BAR_LAG;
         if (barAt <= 0) return;
         // cut off behind the winner, or it'd show between their legs
@@ -272,7 +273,7 @@ export class Banners {
         sweepIn(ctx, barAt, dir, reach + 10, reach, h, skew);
         ctx.translate(-mid, 0);
         // the bar goes on behind the winner
-        const data = { stats: v.stats, winner: winner.side, at: barAt - SWEEP };
+        const data = { rows: v.rows, winner: winner.side, at: barAt - SWEEP };
         drawStat(ctx, line, dir, { root: 0, from, to: reach }, data, shadow);
         ctx.restore();
       });

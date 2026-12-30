@@ -71,6 +71,24 @@ export function victoryZoom(winner: Fighter | null, cam: number, k: number, side
   return { k, z, fx, fy, ax, ay, slide };
 }
 
+/**
+ * The side of the screen the winner ends on (-1 left, 1 right): the one they're already on relative to what they beat,
+ * unless they're next to the opposite wall: then on that wall's side, or they'd cross the screen.
+ */
+export function victorySideOf(winner: Fighter, otherX: number, cam: number): -1 | 1 {
+  const side = winner.x > otherX ? 1 : -1;
+  const end = victoryZoom(winner, cam, 1, side);
+  return end ? (end.ax - end.slide < view.w / 2 ? -1 : 1) : side;
+}
+
+/** The stage's light on the winner, fading away as the zoom comes in (`k`): they stand out from the dimmed scene. */
+export function winnerLight(light: string | undefined, k: number): string | undefined {
+  if (!light || k < 0.001) return light;
+  if (k > 0.98) return undefined;
+  // rgba(r,g,b,a): scale the strength
+  return light.replace(/,([\d.]+)\)$/, (_, a: string) => `,${(Number(a) * (1 - k)).toFixed(2)})`);
+}
+
 /** Zooms the stage; the fighters go `slide` farther (see VictoryZoom). */
 export function applyZoom(ctx: CanvasRenderingContext2D, zoom: VictoryZoom): void {
   ctx.translate(zoom.ax - zoom.slide, zoom.ay);

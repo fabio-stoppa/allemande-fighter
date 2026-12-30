@@ -1,5 +1,5 @@
-// The numbers of the fight on the end screen: for each, a bar split between the two sides by their share and, past
-// it, a black plate with its name. They come out from behind the winner one under the other, parallel to the name's plate.
+// The numbers on the end screen (the fight's, or the bonus stage's): for each, a bar split between two parts by their share
+// (or whole, for a number on its own) and, past it, a black plate with its name. They come out from behind the winner one under the other, parallel to the name's plate.
 import type { SideStats } from '../../core/stats.ts';
 import { drawText, textWidth } from '../../engine/render.ts';
 import { drawSlant, grownSlant, plateShine, slantPath, tiltedShadow } from '../../engine/ui.ts';
@@ -12,14 +12,25 @@ const STATS: readonly [label: string, key: keyof SideStats][] = [
   ['PARRIES', 'parries'],
   ['ESPECIAIS', 'specials'],
 ];
+/** One line: its name, the part touching the winner and the other one (left out: the bar is all the first's). */
+export interface StatRow {
+  label: string;
+  inner: number;
+  outer?: number;
+  /** how the numbers are written (whole numbers by default) */
+  format?: (value: number) => string;
+}
+
+/** The fight's lines: the winner's part touching them, the loser's farther. */
+export const fightRows = (stats: readonly [SideStats, SideStats], winner: 0 | 1): StatRow[] =>
+  STATS.map(([label, key]) => ({ label, inner: stats[winner][key], outer: stats[winner === 0 ? 1 : 0][key] }));
+
 /** Each side's part of the bars, one flat color: the red and blue of its tag in the HUD, under the white numbers. */
 const BAR_COLORS = ['#dc2626', '#0369a1'] as const;
 /** the part of a side with nothing to count */
 const EMPTY = '#3f3f46';
-/** The sizes of a line: its height, its number's text and its name's. The damage, on top, is the headline. */
-const HEADLINE = { h: 14, number: 11, name: 8 } as const;
-const LINE = { h: 9, number: 8, name: 6 } as const;
-const sizes = (n: number) => (n === 0 ? HEADLINE : LINE);
+/** The sizes of a line (the same for all): its height, its number's text and its name's. */
+const LINE = { h: 15, number: 11.5, name: 7.5 } as const;
 /** a line's lean, as a fraction of its height: the same angle for all */
 const LEAN = 0.36;
 /** black between one line and the next */
@@ -29,7 +40,7 @@ const SHADOW = 2.5;
 /** a name's color: a little dimmer than the numbers */
 const NAME_COLOR = '#c4c4cc';
 /** room on each side of a number, and of a name on its plate */
-const PAD = 4;
+const PAD = 6;
 /** the numbers run up from 0 in this many frames */
 const COUNT = 20;
 
@@ -46,11 +57,11 @@ export interface StatLine {
   h: number;
   skew: number;
 }
-/** every line, toward `dir` (-1 left, 1 right) */
-export function statLines(dir: number): StatLine[] {
+/** `count` lines, toward `dir` (-1 left, 1 right) */
+export function statLines(dir: number, count: number): StatLine[] {
   let top = dir < 0 ? TOP_LEFT : TOP_RIGHT;
-  return STATS.map((_, n) => {
-    const { h } = sizes(n);
+  return Array.from({ length: count }, () => {
+    const { h } = LINE;
     const y = top + h / 2;
     top += h + GAP;
     return { y, h, skew: h * LEAN };
@@ -63,16 +74,16 @@ export interface StatSlot {
   from: number;
   to: number;
 }
-/** The numbers, whose part is the inner one, and frames since it arrived. */
+/** The lines, whose part is the inner one, and frames since it arrived. */
 export interface StatData {
-  stats: readonly [SideStats, SideStats];
+  rows: readonly StatRow[];
   winner: 0 | 1;
   at: number;
 }
 
 /**
- * Stat `n` along the x axis, toward `dir` (-1 left, 1 right): the bar, the winner's part touching them
- * and the loser's farther, then its name. The bar starts split in half and slides to the real split while the numbers count up.
+ * Stat `n` along the x axis, toward `dir` (-1 left, 1 right): the bar, the inner part touching the winner
+ * and the outer one farther, then its name. The bar starts split in half and slides to the real split while the numbers count up.
  * `shadow`: draws only the solid black shadows, which go under every stat.
  */
 export function drawStat(
@@ -83,11 +94,11 @@ export function drawStat(
   d: StatData,
   shadow: boolean,
 ): void {
-  const [label, key] = STATS[n];
-  const { h, number, name } = sizes(n);
+  const { label, inner, outer, format = v => String(Math.round(v)) } = d.rows[n];
+  const { h, number, name } = LINE;
   const skew = h * LEAN;
   // every name's plate is as wide as the widest, so the bars line up
-  const plate = Math.max(...STATS.map(([l], i) => textWidth(ctx, l, sizes(i).name, 'body'))) + PAD * 2;
+  const plate = Math.max(...d.rows.map(r => textWidth(ctx, r.label, LINE.name, 'body'))) + PAD * 2;
   const end = to - plate;
   // the slanted box between two distances from the origin
   const box = (a: number, b: number): [x: number, y: number, w: number, h: number] => [
@@ -110,21 +121,18 @@ export function drawStat(
   drawSlant(ctx, ...box(end, to), { skew, fill: '#000' });
   write(label, end + plate / 2, 'center');
 
-  const loser = d.winner === 0 ? 1 : 0;
-  const inner = d.stats[d.winner][key];
-  const outer = d.stats[loser][key];
-  const total = inner + outer;
   const k = Math.min(1, Math.max(0, d.at / COUNT));
+  const total = inner + (outer ?? 0);
   const share = total > 0 ? 0.5 + (inner / total - 0.5) * k : 0.5;
   // each part is at least as wide as its number, so a number never sits on the other side's color
-  const least = (value: number) => textWidth(ctx, String(value), number, 'body') + PAD * 2;
-  const [innerMin, outerMin] = [least(inner), least(outer)];
-  const split = from + innerMin + share * Math.max(0, end - from - innerMin - outerMin);
-  const color = (side: 0 | 1) => (d.stats[side][key] > 0 ? BAR_COLORS[side] : EMPTY);
-  // the whole bar in the loser's color, the winner's part over it, and around both a thin outline and a
+  const least = (value: number) => textWidth(ctx, format(value), number, 'body') + PAD * 2;
+  const [innerMin, outerMin] = [least(inner), least(outer ?? 0)];
+  const split = outer === undefined ? end : from + innerMin + share * Math.max(0, end - from - innerMin - outerMin);
+  const color = (value: number, side: 0 | 1) => (value > 0 ? BAR_COLORS[side] : EMPTY);
+  // the whole bar in the outer part's color, the inner one over it, and around both a thin outline and a
   // faint shine now and then
-  drawSlant(ctx, ...box(root, end), { skew, fill: color(loser) });
-  drawSlant(ctx, ...box(root, split), { skew, fill: color(d.winner) });
+  if (outer !== undefined) drawSlant(ctx, ...box(root, end), { skew, fill: color(outer, d.winner === 0 ? 1 : 0) });
+  drawSlant(ctx, ...box(root, split), { skew, fill: color(inner, d.winner) });
   ctx.save();
   ctx.translate((dir * (root + end)) / 2, 0);
   slantPath(ctx, -(end - root) / 2, -h / 2, end - root, h, skew);
@@ -133,6 +141,6 @@ export function drawStat(
   ctx.stroke();
   if (d.at >= COUNT) plateShine(ctx, end - root, h, d.at - COUNT);
   ctx.restore();
-  write(String(Math.round(inner * k)), from + PAD, 'near');
-  write(String(Math.round(outer * k)), end - PAD, 'far');
+  write(format(inner * k), from + PAD, 'near');
+  if (outer !== undefined) write(format(outer * k), end - PAD, 'far');
 }

@@ -53,6 +53,7 @@ import { Hud, MONSTER_COMBO } from './fight/hud.ts';
 import { PauseMenu } from './fight/pause.ts';
 import { Rehearsal } from './fight/rehearsal.ts';
 import { lastSpinHit, specialColor, specialFx } from './fight/specials.ts';
+import { fightRows } from './fight/stats-panel.ts';
 import { drawBoxes, keepTraining, trainingSettings } from './fight/training.ts';
 import {
   VICTORY_EASE,
@@ -60,7 +61,9 @@ import {
   VICTORY_HUD_FADE,
   VictoryBackdrop,
   applyZoom,
+  victorySideOf,
   victoryZoom,
+  winnerLight,
   type VictoryZoom,
 } from './fight/victory.ts';
 import { FightShouts } from './fight/shouts.ts';
@@ -305,14 +308,8 @@ export class FightScene implements Scene {
     // the voices and effects come from where the fighters are on the screen
     for (const f of m.fighters) placeFighter(f.side, ((f.x - this.camX) / view.w) * 2 - 1, f.y / H);
     if (m.phase === 'end' && m.matchWinner) {
-      // decide once: the winner stays on the side they were already on relative to the other, unless they're next
-      // to the opposite wall (the other one lying behind them): then on that wall's side, or they'd cross the screen
-      if (!this.victorySide) {
-        const other = m.fighters.find(f => f !== m.matchWinner);
-        this.victorySide = other && m.matchWinner.x > other.x ? 1 : -1;
-        const end = victoryZoom(m.matchWinner, this.cameraTarget(), 1, this.victorySide);
-        if (end) this.victorySide = end.ax - end.slide < view.w / 2 ? -1 : 1;
-      }
+      // decided once
+      this.victorySide ||= victorySideOf(m.matchWinner, m.fighters[1 - m.matchWinner.side].x, this.cameraTarget());
       this.victory += (1 - this.victory) * VICTORY_EASE;
     }
 
@@ -873,11 +870,12 @@ export class FightScene implements Scene {
     this.banners.tick(shown);
     ctx.translate(0, -camY);
     const banner: BannerView = {
-      match: m,
+      winner,
+      quote: winner ? `"${winner.def.quotes.win}"` : '',
       zoom,
       endZoom: () => victoryZoom(winner, cam, 1, this.victorySide),
       camY,
-      stats: this.stats.sides,
+      rows: winner ? fightRows(this.stats.sides, winner.side) : [],
       winnerHeight: winner ? this.loaded(winner).spriteHeight : 0,
     };
     this.banners.draw(ctx, shown, banner);
@@ -1028,10 +1026,7 @@ export class FightScene implements Scene {
         .map(v => Math.round(v * dim))
         .join(',')},1)`;
     }
-    if (!light || f !== this.match.matchWinner || this.victory < 0.001) return light;
-    if (this.victory > 0.98) return undefined;
-    // rgba(r,g,b,a): scale the strength
-    return light.replace(/,([\d.]+)\)$/, (_, a: string) => `,${(Number(a) * (1 - this.victory)).toFixed(2)})`);
+    return f === this.match.matchWinner ? winnerLight(light, this.victory) : light;
   }
 
   /** During the spinning rush, the sprite flips back and forth: it looks like it's spinning. */
