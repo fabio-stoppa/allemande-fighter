@@ -760,11 +760,13 @@ const SHADOW_H = 44;
 const SHADOW_X = 100;
 const SHADOW_Y = 36;
 /** how much of the body height becomes shadow length on the floor (backward) */
-const SHADOW_SQUASH = 0.2;
+export const SHADOW_SQUASH = 0.2;
 /** shadow slant: the light comes from the front and a little from the left */
-const SHADOW_SKEW = 1.1;
+export const SHADOW_SKEW = 1.1;
 /** opacity of the silhouette (0 to 255) */
 const SHADOW_ALPHA = 150;
+/** how strong a shadow is drawn on the floor (on top of its own opacity) */
+export const SHADOW_STRENGTH = 0.62;
 /** jump shrink is rounded to steps of 1/SHADOW_STEPS, so a jump reuses a few dozen shadows */
 const SHADOW_STEPS = 50;
 /** most shadows kept (each is a 240×44 canvas, ~42 KB); the least recently used go first */
@@ -807,30 +809,49 @@ export function drawFighterShadow(
   shadowCache.set(key, shadow);
 
   ctx.save();
-  ctx.globalAlpha *= 0.62 * fade;
+  ctx.globalAlpha *= SHADOW_STRENGTH * fade;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(shadow, Math.round(x) - SHADOW_X, Math.round(y) - SHADOW_Y);
   ctx.restore();
 }
 
-/** Renders one shadow (pixel by pixel, on the CPU) into a canvas of its own. */
+/** What `paint` draws, as a flat floor shadow with hard edges (pixel by pixel, on the CPU), in a w×h canvas of its own. */
+export function bakeShadow(w: number, h: number, paint: (s: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  shadowScratch ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const s = shadowScratch;
+  // grows to the largest shadow asked for, and stays
+  if (s.canvas.width < w) s.canvas.width = w;
+  if (s.canvas.height < h) s.canvas.height = h;
+  s.setTransform(1, 0, 0, 1, 0, 0);
+  s.clearRect(0, 0, w, h);
+  s.save();
+  paint(s);
+  s.restore();
+
+  const data = s.getImageData(0, 0, w, h);
+  const px = data.data;
+  for (let n = 0; n < px.length; n += 4) {
+    const a = px[n + 3] >= 128 ? SHADOW_ALPHA : 0;
+    px[n] = px[n + 1] = px[n + 2] = 0;
+    px[n + 3] = a;
+  }
+  // the kept copy has no willReadFrequently, so the browser can keep it on the GPU
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  out.getContext('2d')!.putImageData(data, 0, 0);
+  return out;
+}
+
+/** One fighter's shadow. */
 function buildShadow(
   f: LoadedFighter,
   pick: { frame: number; squash: boolean } | null,
   facing: 1 | -1,
   shrink: number,
 ): HTMLCanvasElement {
-  if (!shadowScratch) {
-    const c = document.createElement('canvas');
-    c.width = SHADOW_W;
-    c.height = SHADOW_H;
-    shadowScratch = c.getContext('2d', { willReadFrequently: true })!;
-  }
-  const s = shadowScratch;
-  s.setTransform(1, 0, 0, 1, 0, 0);
-  s.clearRect(0, 0, SHADOW_W, SHADOW_H);
-
-  if (f.sheet && f.sheetImage && pick) {
+  return bakeShadow(SHADOW_W, SHADOW_H, s => {
+    if (!f.sheet || !f.sheetImage || !pick) return;
     const { sheet } = f;
     // a copy at about the shadow's size: reading the full sheet would be slow
     const img = shadowCopy(f.sheetImage, sheet.cols, sheet.rows, f.spriteHeight);
@@ -840,7 +861,6 @@ function buildShadow(
     const feet = sheet.feet * (ch / (f.sheetImage.height / sheet.rows));
     const k = (f.spriteHeight / ch) * shrink;
     const kv = k * (pick.squash ? CROUCH_SQUASH : 1);
-    s.save();
     s.translate(SHADOW_X, SHADOW_Y);
     // height becomes distance on the floor: the head goes back (up on screen) and sideways.
     // The frame has `feet` empty pixels below the soles: the soles go on the floor point, like the sprite
@@ -856,22 +876,7 @@ function buildShadow(
       cw,
       ch,
     );
-    s.restore();
-  }
-
-  const data = s.getImageData(0, 0, SHADOW_W, SHADOW_H);
-  const px = data.data;
-  for (let n = 0; n < px.length; n += 4) {
-    const a = px[n + 3] >= 128 ? SHADOW_ALPHA : 0;
-    px[n] = px[n + 1] = px[n + 2] = 0;
-    px[n + 3] = a;
-  }
-  // the kept copy has no willReadFrequently, so the browser can keep it on the GPU
-  const out = document.createElement('canvas');
-  out.width = SHADOW_W;
-  out.height = SHADOW_H;
-  out.getContext('2d')!.putImageData(data, 0, 0);
-  return out;
+  });
 }
 
 /**
