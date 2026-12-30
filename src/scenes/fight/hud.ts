@@ -8,7 +8,7 @@ import { SLAB } from '../../engine/fonts.ts';
 import { PALETTE } from '../../engine/logo.ts';
 import { drawText, textWidth } from '../../engine/render.ts';
 import { stageGlowAt, stageLightAt, stageRimAt } from '../../engine/stage.ts';
-import { drawSlant, drawSlantPortrait, slantPath } from '../../engine/ui.ts';
+import { drawSlant, drawSlantPortrait, slantPath, grownSlant, tiltedShadow } from '../../engine/ui.ts';
 import { sideRoom, view } from '../../engine/view.ts';
 
 const BAR_H = 12;
@@ -58,8 +58,6 @@ const PUNISH_Y = 100;
 export const MONSTER_COMBO = 5;
 /** Thickness of the black outline around the life bars and the special meter. */
 const BAR_OUTLINE = 1;
-/** How far the life bars' and the special meter's black shadows are turned (radians; mirrored on the right). */
-const BAR_TILT = (1.5 * Math.PI) / 180;
 /** How far the round diamonds' black shadows are turned (more than the bars: a small shape hardly shows a small turn). */
 const DIAMOND_TILT = (10 * Math.PI) / 180;
 
@@ -96,6 +94,8 @@ export interface BonusHudView extends Pick<HudView, 'stage' | 't' | 'pixelArt'> 
 }
 
 export class Hud {
+  /** the HUD on its own canvas, for drawing it see-through (made on first use) */
+  private layer: CanvasRenderingContext2D | null = null;
   /** the life each bar shows: drains toward the real one after the hit, leaving the red "recent damage" */
   private shownHp: [number, number];
   /** shake of each side's life bar and portrait when that fighter gets hit */
@@ -163,7 +163,8 @@ export class Hud {
    * Portraits, life bars, names, rounds won and the special meters, then the clock. In the centered W-wide
    * area (the caller moves there), so the bars stay next to the clock on a wide screen.
    */
-  draw(ctx: CanvasRenderingContext2D, v: HudView): void {
+  draw(ctx: CanvasRenderingContext2D, v: HudView, alpha = 1): void {
+    if (alpha < 1) return this.drawSeeThrough(ctx, v, alpha);
     const m = v.match;
     m.fighters.forEach((f, i) => {
       const left = i === 0;
@@ -199,6 +200,29 @@ export class Hud {
       this.drawMeter(ctx, f, X(10, METER_W), H - 13, left, v.t);
     });
     drawClock(ctx, m.secondsLeft, v.t);
+  }
+
+  /**
+   * The whole HUD at `alpha`, through a layer of its own: its pieces overlap (plates, bars, portraits), so
+   * fading them one by one would show each through the other.
+   */
+  private drawSeeThrough(ctx: CanvasRenderingContext2D, v: HudView, alpha: number): void {
+    const { width, height } = ctx.canvas;
+    const g = (this.layer ??= document.createElement('canvas').getContext('2d')!);
+    if (g.canvas.width !== width || g.canvas.height !== height) {
+      g.canvas.width = width;
+      g.canvas.height = height;
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, width, height);
+    g.setTransform(ctx.getTransform());
+    g.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+    this.draw(g, v);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(g.canvas, 0, 0);
+    ctx.restore();
   }
 
   /** Slanted portrait (the right one faces the center). */
@@ -602,19 +626,6 @@ function litEdge(stage: LoadedStage, x: number): string {
   return light ? overlaid(BAR_EDGE, light, HUD_GLOW_ALPHA) : BAR_EDGE;
 }
 
-/** The slanted shape slantPath traces, `g` bigger on every side (its slanted ends stay parallel). */
-function grownSlant(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  skew: number,
-  g: number,
-): void {
-  slantPath(ctx, x - g, y - g, w + 2 * g, h + 2 * g, (skew * (h + 2 * g)) / h);
-}
-
 /**
  * A black outline BAR_OUTLINE thick all around the shape `path` traces, following it exactly (the
  * inner half of the stroke is covered by the bar drawn on top).
@@ -626,25 +637,6 @@ function trueOutline(ctx: CanvasRenderingContext2D, path: () => void): void {
   ctx.strokeStyle = '#000';
   ctx.lineWidth = BAR_OUTLINE * 2;
   ctx.stroke();
-  ctx.restore();
-}
-
-/** A black copy of the shape `path` traces, turned `tilt` around (cx, cy): a sleek shadow peeking out at the ends. */
-function tiltedShadow(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  left: boolean,
-  path: () => void,
-  tilt = BAR_TILT,
-): void {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(left ? tilt : -tilt);
-  ctx.translate(-cx, -cy);
-  path();
-  ctx.fillStyle = '#000';
-  ctx.fill();
   ctx.restore();
 }
 

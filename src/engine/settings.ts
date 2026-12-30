@@ -53,7 +53,7 @@ export function screenWidth(wide: boolean, winW: number, winH: number): number {
 
 /**
  * Graphics quality. BAIXA (low) skips the costly effects (background videos, blurred shadows,
- * rim lights, the victory screen's wobble and static); AUTO picks it on touch devices and on
+ * rim lights, part of the victory screen's lens blur); AUTO picks it on touch devices and on
  * computers that can't keep the frame rate up.
  */
 export const QUALITIES = [

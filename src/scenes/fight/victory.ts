@@ -1,28 +1,43 @@
-// End of the fight: the zoom on the winner and the background behind them (wobble, rays, static).
+// End of the fight: the zoom on the winner and the background behind them (out of focus, with bokeh).
 import { FLOOR, H, VICTORY_ZOOM } from '../../core/config.ts';
 import type { Fighter } from '../../core/fighter.ts';
-import { texture } from '../../engine/fx.ts';
 import { view } from '../../engine/view.ts';
 
 /** How fast the camera zooms in on the winner (how far: VICTORY_ZOOM). */
 export const VICTORY_EASE = 0.05;
-/** how much everything behind the winner and the banner (stage, rays, HUD, the loser) dims at the end */
-export const VICTORY_FOCUS = 0.5;
-/** Rays spinning behind the winner, in the color of their special. */
-const VICTORY_RAYS = 14;
-/** Victory background: how much it darkens, how much it tints with the winner's color, the wobble (px) and the static. */
-const VICTORY_DARK = 0.55;
-const VICTORY_TINT = 0.6;
-const VICTORY_WOBBLE = 3;
-const VICTORY_STATIC = 0.14;
-/** Static resolution (scaled up without smoothing, giving that old-TV grain). */
-const STATIC_W = 160;
-const STATIC_H = 90;
+/** how much everything behind the winner and the banner (stage, the loser) dims at the end */
+export const VICTORY_FOCUS = 0.35;
+/** how see-through the HUD gets at the end (1 = gone); it fades instead of dimming with the rest */
+export const VICTORY_HUD_FADE = 0.65;
+/** Victory background: the lens blur's radius (game pixels) and how much the blurred stage darkens. */
+const LENS_RADIUS = 7;
+const VICTORY_DARK = 0.12;
+/** How much the stage's brightest spots are pushed up before the blur, so they open into discs of light. */
+const LENS_GLOW = 0.4;
 /**
- * Most canvas pixels per game pixel for the wobbling copy of the stage: it is tinted, darkened and
- * under static, so it has no detail to lose, and at 4K a full-size copy costs two full-screen passes.
+ * Copies of the stage averaged by each of the two blur passes: a small disc that smooths, then the big one.
+ * Two passes of a few copies look as smooth as one with their product. BAIXA quality takes fewer.
  */
-const WOBBLE_RES = 2;
+const LENS_TAPS = [7, 24] as const;
+const LENS_TAPS_LITE = [4, 10] as const;
+/** the small disc's radius, as a share of the big one's */
+const LENS_INNER = 0.3;
+/**
+ * Depth of field: the lens is focused on the fighters, so the floor at their feet and nearer is sharp, and
+ * the farther back, the blurrier. How far above their soles (stage pixels) the light blur starts, where
+ * it's complete and the full one starts, and where that one is complete (about where floors meet the wall).
+ */
+const FOCUS_NEAR = 3;
+const FOCUS_MID = 18;
+const FOCUS_FAR = 40;
+/** Bokeh discs floating behind the winner (fewer in BAIXA quality). */
+const BOKEH = 22;
+const BOKEH_LITE = 10;
+/** Golden angle: points at this turn from each other, going outward, fill a disc evenly. */
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
+/** how far from the middle of the screen the winner ends up, as a fraction of its width */
+const VICTORY_OFFSET = 0.22;
 
 /** The end zoom: strength k, scale z, the winner's point f on the unzoomed screen and where it ends up (a). */
 export interface VictoryZoom {
@@ -32,11 +47,14 @@ export interface VictoryZoom {
   fy: number;
   ax: number;
   ay: number;
+  /** how much farther than the stage the fighters move to get there (screen pixels): the stage stops at its edges */
+  slide: number;
 }
 
 /**
  * End-of-fight zoom, centered on the winner, at strength k (0 → 1), with the camera at `cam`: the
- * winner goes to `side` of the screen (-1 left, 1 right), without showing past the stage edges.
+ * winner always goes to the same spot on `side` of the screen (-1 left, 1 right). The stage follows as far as it
+ * can without showing past its edges; next to a wall the fighters slide the rest of the way over it.
  */
 export function victoryZoom(winner: Fighter | null, cam: number, k: number, side: number): VictoryZoom | null {
   if (!winner || k < 0.001) return null;
@@ -45,216 +63,161 @@ export function victoryZoom(winner: Fighter | null, cam: number, k: number, side
   const fy = FLOOR - winner.y - winner.def.height * 0.55;
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   // the visible part of the stage, [f - a/z, f + (screen - a)/z], must fit in the original screen
-  // the winner goes to one side of the screen; the banner stays on the other
-  const tx = view.w / 2 + side * view.w * 0.22;
-  const ax = clamp(fx + (tx - fx) * k, view.w - z * (view.w - fx), z * fx);
+  // the winner goes to one side of the screen; the banner and the fight's numbers stay on the other
+  const tx = view.w / 2 + side * view.w * VICTORY_OFFSET;
+  const ax = fx + (tx - fx) * k;
+  const slide = ax - clamp(ax, view.w - z * (view.w - fx), z * fx);
   const ay = clamp(fy + (H * 0.5 - fy) * k, H - z * (H - fy), z * fy);
-  return { k, z, fx, fy, ax, ay };
+  return { k, z, fx, fy, ax, ay, slide };
 }
 
+/** Zooms the stage; the fighters go `slide` farther (see VictoryZoom). */
 export function applyZoom(ctx: CanvasRenderingContext2D, zoom: VictoryZoom): void {
-  ctx.translate(zoom.ax, zoom.ay);
+  ctx.translate(zoom.ax - zoom.slide, zoom.ay);
   ctx.scale(zoom.z, zoom.z);
   ctx.translate(-zoom.fx, -zoom.fy);
 }
 
+/** A 0..1 value that looks random but is always the same for the same `i` and `salt`. */
+const scatter = (i: number, salt: number): number => {
+  const v = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
 /**
- * Tints the w×h area at (x, y) with the winner's special color and darkens it, at strength k.
- * Leaves `g` blending normally at full alpha.
+ * Averages `n` copies of `src` spread evenly over a disc of radius `r`, into `dst` (same size): a lens
+ * blur, where a bright point turns into a disc instead of the soft smudge of a Gaussian blur.
  */
-function shadeVictory(
-  g: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  color: string,
-  k: number,
-): void {
-  g.globalCompositeOperation = 'color';
-  g.globalAlpha = VICTORY_TINT * k;
-  g.fillStyle = color;
-  g.fillRect(x, y, w, h);
-  g.globalCompositeOperation = 'source-over';
-  g.globalAlpha = 1;
-  g.fillStyle = `rgba(6, 4, 16, ${VICTORY_DARK * k})`;
-  g.fillRect(x, y, w, h);
+function discBlur(dst: CanvasRenderingContext2D, src: HTMLCanvasElement, r: number, n: number): void {
+  for (let i = 0; i < n; i++) {
+    const d = r * Math.sqrt(i / Math.max(1, n - 1));
+    // each copy weighs 1/(copies so far): in the end, all weigh the same
+    dst.globalAlpha = 1 / (i + 1);
+    dst.drawImage(src, Math.cos(i * GOLDEN) * d, Math.sin(i * GOLDEN) * d);
+  }
+  dst.globalAlpha = 1;
 }
 
-/** Wobbling stage, tinted with the winner's color, spinning rays, static and dark edges. */
+/** Keeps what's on `g` above y0 and fades it out down to y1 (see-through below). */
+function fadeDown(g: CanvasRenderingContext2D, y0: number, y1: number): void {
+  const mask = g.createLinearGradient(0, y0, 0, y1);
+  mask.addColorStop(0, '#000');
+  mask.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-in';
+  g.fillStyle = mask;
+  g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+  g.globalCompositeOperation = 'source-over';
+}
+
+/** The stage out of focus behind the winner, with discs of light floating in it and dark edges. */
 export class VictoryBackdrop {
-  /** copy of the screen for the wobble, and the static */
-  private wobbleBuf: CanvasRenderingContext2D | null = null;
-  private staticBuf: CanvasRenderingContext2D | null = null;
-  /** the static's pixels, refilled in place (no new image every 2 frames) */
-  private staticImg: ImageData | null = null;
+  /** two small copies of the screen; the blur goes back and forth between them */
+  private bufs: [CanvasRenderingContext2D, CanvasRenderingContext2D] | null = null;
 
-  /** Over the already-drawn stage, in screen coordinates; `color` is the winner's special color, `t` the frame. */
-  draw(ctx: CanvasRenderingContext2D, zoom: VictoryZoom, color: string, t: number): void {
+  /**
+   * Over the already-drawn stage, in screen coordinates; `t` is the frame and `glowAt` the color of the
+   * room's lights at a screen x.
+   */
+  draw(ctx: CanvasRenderingContext2D, zoom: VictoryZoom, t: number, glowAt: (x: number) => string | undefined): void {
     const { k, ax, ay } = zoom;
-    // BAIXA quality: no wobble (a copy of the screen and ~135 strips) and no static (a new noise image every 2 frames).
-    // The wobble tints and darkens its low-resolution copy; without it, that's done over the full screen.
-    if (view.lite) {
-      ctx.save();
-      shadeVictory(ctx, -20, -20, view.w + 40, H + 40, color, k);
-      ctx.restore();
-    } else this.wobble(ctx, k, color, t);
-    ctx.save();
-
-    const reach = Math.hypot(view.w, H);
-    drawVictoryRays(ctx, ax, ay, k, color, reach, t);
-    ctx.restore();
+    this.outOfFocus(ctx, zoom, t, glowAt);
 
     // dark edges, drawing the eye to the winner
     ctx.save();
-    const vignette = ctx.createRadialGradient(ax, ay, H * 0.35, ax, ay, reach * 0.65);
+    const vignette = ctx.createRadialGradient(ax, ay, H * 0.35, ax, ay, Math.hypot(view.w, H) * 0.65);
     vignette.addColorStop(0, 'rgba(0,0,0,0)');
-    vignette.addColorStop(1, `rgba(0,0,0,${0.6 * k})`);
+    vignette.addColorStop(1, `rgba(0,0,0,${0.5 * k})`);
     ctx.fillStyle = vignette;
     ctx.fillRect(-20, -20, view.w + 40, H + 40);
     ctx.restore();
-    if (!view.lite) this.drawStatic(ctx, k, t);
   }
 
   /**
-   * The already-drawn stage wobbles sideways, strip by strip, like a badly tuned TV picture, tinted
-   * with `color` and darkened. The copy is made at no more than WOBBLE_RES canvas pixels per game
-   * pixel, and the tint and darkening are done on it, so they don't cost full-screen passes.
+   * Blurs what's on the canvas behind the fighters, more and more as the zoom comes in. All of it happens at 1 canvas pixel per
+   * game pixel, whatever the resolution (a blur has no detail to lose), and is scaled up at the end.
    */
-  private wobble(ctx: CanvasRenderingContext2D, k: number, color: string, t: number): void {
+  private outOfFocus(
+    ctx: CanvasRenderingContext2D,
+    zoom: VictoryZoom,
+    t: number,
+    glowAt: (x: number) => string | undefined,
+  ): void {
+    const { k } = zoom;
+    const bufs = this.buffers(view.w, H);
+    if (!bufs) return;
+    const [a, b] = bufs;
     const c = ctx.canvas;
-    const px = c.width / view.w;
-    const q = Math.min(px, WOBBLE_RES);
-    const bw = Math.max(1, Math.round(view.w * q));
-    const bh = Math.max(1, Math.round(H * q));
-    let b = this.wobbleBuf;
-    if (!b || b.canvas.width !== bw || b.canvas.height !== bh) {
-      const canvas = document.createElement('canvas');
-      canvas.width = bw;
-      canvas.height = bh;
-      b = this.wobbleBuf = canvas.getContext('2d', { alpha: false });
-      if (!b) return;
-    }
-    b.setTransform(1, 0, 0, 1, 0, 0);
-    b.imageSmoothingEnabled = true;
-    b.drawImage(c, 0, 0, bw, bh);
-    shadeVictory(b, 0, 0, bw, bh, color, k);
-    const band = Math.max(1, Math.round(2 * px));
-    // each strip is drawn a little wider than the screen, so its shift never leaves a gap at the sides
-    const margin = Math.ceil(VICTORY_WOBBLE * 1.35 * px * k) + 1;
-    const sy = bh / c.height;
+    const [inner, outer] = view.lite ? LENS_TAPS_LITE : LENS_TAPS;
+    a.drawImage(c, 0, 0, view.w, H);
+    b.drawImage(a.canvas, 0, 0);
+    b.globalCompositeOperation = 'color-dodge';
+    b.globalAlpha = LENS_GLOW * k;
+    b.drawImage(a.canvas, 0, 0);
+    b.globalCompositeOperation = 'source-over';
+    discBlur(a, b.canvas, LENS_RADIUS * LENS_INNER * k, inner);
+    discBlur(b, a.canvas, LENS_RADIUS * k, outer);
+    b.fillStyle = `rgba(6, 4, 16, ${VICTORY_DARK * k})`;
+    b.fillRect(0, 0, view.w, H);
+    drawBokeh(b, k, t, glowAt);
+    // `up` stage pixels above the soles, as a height in the small copies (with the zoom, the camera and the shake)
+    const m = ctx.getTransform();
+    const level = (up: number) => ((zoom.ay + (FLOOR - up - zoom.fy) * zoom.z) * m.d + m.f) * (H / c.height);
+    fadeDown(a, level(FOCUS_MID), level(FOCUS_NEAR));
+    fadeDown(b, level(FOCUS_FAR), level(FOCUS_MID));
+
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = true; // the copy is smaller than the screen: scale it up smoothly
-    for (let y = 0; y < c.height; y += band) {
-      const v = y / c.height;
-      const dx =
-        Math.sin(v * Math.PI * 5 + t * 0.1) * VICTORY_WOBBLE * px * k +
-        Math.sin(v * Math.PI * 17 - t * 0.23) * VICTORY_WOBBLE * 0.35 * px * k;
-      const h = Math.min(band, c.height - y);
-      ctx.drawImage(b.canvas, 0, y * sy, bw, h * sy, Math.round(dx) - margin, y, c.width + margin * 2, h);
-    }
+    ctx.imageSmoothingEnabled = true;
+    // fades in over the first frames: the small copy would otherwise replace the sharp stage at once
+    ctx.globalAlpha = Math.min(1, k * 4);
+    ctx.drawImage(a.canvas, 0, 0, c.width, c.height);
+    ctx.drawImage(b.canvas, 0, 0, c.width, c.height);
     ctx.restore();
   }
 
-  /** TV static over the background (renewed every 2 frames), with scanlines. */
-  private drawStatic(ctx: CanvasRenderingContext2D, k: number, t: number): void {
-    if (!this.staticBuf) {
+  /** The two small canvases, remade when the picture's width changes. */
+  private buffers(w: number, h: number): typeof this.bufs {
+    if (this.bufs?.[0].canvas.width === w) return this.bufs;
+    const make = () => {
       const canvas = document.createElement('canvas');
-      canvas.width = STATIC_W;
-      canvas.height = STATIC_H;
-      this.staticBuf = canvas.getContext('2d', { alpha: false });
-    }
-    const sctx = this.staticBuf;
-    if (!sctx) return;
-    if (t % 2 === 0) {
-      const img = (this.staticImg ??= sctx.createImageData(STATIC_W, STATIC_H));
-      const data = img.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const v = Math.random() * 255;
-        data[i] = data[i + 1] = data[i + 2] = v;
-        data[i + 3] = 255;
-      }
-      sctx.putImageData(img, 0, 0);
-    }
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = VICTORY_STATIC * k;
-    ctx.globalCompositeOperation = 'overlay';
-    ctx.drawImage(sctx.canvas, 0, 0, view.w, H);
-    ctx.globalCompositeOperation = 'source-over';
-    // scanlines scrolling down slowly: one path, one fill
-    ctx.globalAlpha = 0.18 * k;
-    ctx.fillStyle = '#000';
-    const off = (t * 0.5) % 3;
-    ctx.beginPath();
-    for (let y = off; y < H; y += 3) ctx.rect(0, y, view.w, 1);
-    ctx.fill();
-    ctx.restore();
+      canvas.width = w;
+      canvas.height = h;
+      const g = canvas.getContext('2d');
+      if (g) g.imageSmoothingEnabled = true;
+      return g;
+    };
+    const a = make();
+    const b = make();
+    return (this.bufs = a && b ? [a, b] : null);
   }
 }
 
 /**
- * Rays spinning behind the winner, in layers, each a single path: the main rays glowing from a
- * white heart, bands of light flowing outward along them, the same grain as the hit effects,
- * bright edges, and thin rays turning the other way for depth.
+ * Discs of light out of focus: they drift slowly upward, sway and breathe, in the colors of the room's
+ * lights where they float. Flat inside with a brighter rim, like a real lens draws them.
  */
-function drawVictoryRays(
-  ctx: CanvasRenderingContext2D,
-  ax: number,
-  ay: number,
-  k: number,
-  color: string,
-  reach: number,
-  t: number,
-): void {
-  const rays = (n: number, half: number, spin: number) => {
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + spin;
-      ctx.moveTo(ax, ay);
-      ctx.arc(ax, ay, reach, a - half, a + half);
-      ctx.closePath();
-    }
-  };
-  const half = Math.PI / VICTORY_RAYS / 2;
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-
-  // main rays: white at the heart, the color, fading out toward the edges
-  rays(VICTORY_RAYS, half, t * 0.004);
-  const glow = ctx.createRadialGradient(ax, ay, 0, ax, ay, reach * 0.65);
-  glow.addColorStop(0, '#ffffff');
-  glow.addColorStop(0.12, color);
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow;
-  ctx.globalAlpha = 0.42 * k;
-  ctx.fill();
-
-  // bands of light flowing outward (the inner radius moves by one band and loops)
-  const band = 26;
-  const phase = ((t * 0.6) % band) / band;
-  const bands = ctx.createRadialGradient(ax, ay, phase * band, ax, ay, reach + phase * band);
-  const n = Math.ceil(reach / band);
-  for (let j = 0; j < n; j++) {
-    bands.addColorStop(j / n, color);
-    bands.addColorStop((j + 0.5) / n, 'rgba(0,0,0,0)');
+function drawBokeh(g: CanvasRenderingContext2D, k: number, t: number, glowAt: (x: number) => string | undefined): void {
+  const n = view.lite ? BOKEH_LITE : BOKEH;
+  g.save();
+  g.globalCompositeOperation = 'screen';
+  for (let i = 0; i < n; i++) {
+    // the smaller ones are farther away: fainter and slower
+    const size = scatter(i, 1);
+    const r = (6 + size * 15) * (0.5 + 0.5 * k);
+    const span = H + r * 2;
+    const x = ((i + scatter(i, 2)) / n) * view.w + Math.sin(t * 0.008 + i * 2.4) * 8;
+    const rise = scatter(i, 3) * span + t * (0.06 + size * 0.12);
+    const y = H + r - (rise % span);
+    const breath = 0.75 + 0.25 * Math.sin(t * 0.025 + i * 1.7);
+    const color = glowAt(x) ?? '#ffe9c4';
+    g.globalAlpha = (0.14 + 0.2 * scatter(i, 4)) * breath * k;
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = color;
+    g.lineWidth = 1.2;
+    g.stroke();
   }
-  ctx.fillStyle = bands;
-  ctx.globalAlpha = 0.22 * k;
-  ctx.fill();
-
-  // grain, drifting along the rays, and bright edges
-  texture(ctx, ax, ay, t * 0.004, t * 0.02, 0.5 * k);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1;
-  ctx.globalAlpha = 0.35 * k;
-  ctx.stroke();
-
-  // thin rays turning the other way, a layer behind
-  rays(VICTORY_RAYS - 4, half * 0.3, -t * 0.007 + 0.2);
-  ctx.fillStyle = glow;
-  ctx.globalAlpha = 0.25 * k;
-  ctx.fill();
-  ctx.restore();
+  g.restore();
 }

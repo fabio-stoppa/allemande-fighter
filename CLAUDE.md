@@ -27,7 +27,7 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
 
 - `src/core/`: pure rules, no DOM (testable in Node). `match.ts` rounds/hits/blocking/projectiles, `car.ts` the bonus stage (one fighter × a parked car × the clock),
   `fighter.ts` states and moves, `ai.ts` CPU, `motion.ts` ↓↘→ commands, `animation.ts` sheet frame
-  picking, `controls.ts` buttons and stick, `shouts.ts` when a teacher shouts, `loudness.ts` how loud a recording is, `light.ts` powers lighting the fighters' rims, `config.ts` constants +
+  picking, `controls.ts` buttons and stick, `shouts.ts` when a teacher shouts, `stats.ts` each side's numbers for the end screen, `loudness.ts` how loud a recording is, `light.ts` powers lighting the fighters' rims, `config.ts` constants +
   defaults, `types.ts` data shapes.
 - `src/content/`: `loader.ts` (browser loading), `validate.ts` (JSON checks, Portuguese messages).
 - `src/engine/`: browser side: `input.ts`, `audio.ts`, `music.ts` (a song looped without a gap), `sfx.ts` (synth), `announcer.ts`,
@@ -37,7 +37,7 @@ Browser fighting game, TypeScript + Vite, no engine. Tests run on Vitest (config
   `public/icons/` come from `tools/make_icons.sh` (run it again after changing `public/favicon.svg`). Production build only.
 - `src/scenes/`: one file per screen (`credits.ts`: the CRÉDITOS roll; `bonus.ts`: BÔNUS, wrecking the car, built from the pieces in `fight/`, its explosion in `bonus/blast.ts`). The two big screens keep their parts in a
   folder of the same name: `fight.ts` (the match, its events, fighters and effects) uses `fight/` (`hud.ts`,
-  `pause.ts` with the move list, `banners.ts`, `voice.ts` announcer lines, `shouts.ts` teachers' shouts, `victory.ts` end zoom and backdrop,
+  `pause.ts` with the move list, `banners.ts`, `stats-panel.ts` the fight's numbers at the end, `voice.ts` announcer lines, `shouts.ts` teachers' shouts, `victory.ts` end zoom and backdrop,
   `cut-in.ts` MAX panel, `ghosts.ts` trails, `training.ts`, `specials.ts`); `select.ts` (fighter select and the
   stage/rules flow) uses `select/` (`cover-flow.ts`, `setup-panel.ts` REGRAS, `stage-backdrop.ts`, `text.ts` names).
   `fight.ts` (~900 lines) and `select.ts` (~780) are still long: grep for the method you need and read a range.

@@ -75,7 +75,6 @@ const SPRITE = 64;
 /** Where a spark's head is along its sprite (0 = the tail's end, 1 = the very front). */
 const SPARK_HEAD = 0.85;
 const FOCUS_LINES = 34;
-const GRAIN = 64;
 const TAU = Math.PI * 2;
 
 /** Radial gradient sprites, one per color and look, built once. */
@@ -156,63 +155,6 @@ function sweep<T extends { life: number }>(list: T[]): void {
   let n = 0;
   for (const p of list) if (p.life > 0) list[n++] = p;
   list.length = n;
-}
-
-/**
- * Grain for the solid shapes: a grey tile of fibrous noise (streaks along x), laid over a shape in
- * 'overlay' so the shape gets lighter and darker strands instead of a flat fill. Built once.
- */
-let grainTile: HTMLCanvasElement | null = null;
-const grainPatterns = new WeakMap<CanvasRenderingContext2D, CanvasPattern>();
-function grain(ctx: CanvasRenderingContext2D): CanvasPattern | null {
-  let pat = grainPatterns.get(ctx);
-  if (pat) return pat;
-  if (!grainTile) {
-    const n = GRAIN;
-    grainTile = document.createElement('canvas');
-    grainTile.width = grainTile.height = n;
-    const g = grainTile.getContext('2d')!;
-    const img = g.createImageData(n, n);
-    // a random level per row, smeared along the row (strands), plus fine speckle
-    const rows = Array.from({ length: n }, () => Math.random());
-    for (let y = 0; y < n; y++) {
-      const row = (rows[y] + rows[(y + 1) % n] + rows[(y + n - 1) % n]) / 3;
-      for (let x = 0; x < n; x++) {
-        const v = 128 + (row - 0.5) * 190 + (Math.random() - 0.5) * 70 + Math.sin((x / n) * TAU * 2 + row * 6) * 25;
-        const i = (y * n + x) * 4;
-        img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.max(0, Math.min(255, v));
-        img.data[i + 3] = 255;
-      }
-    }
-    g.putImageData(img, 0, 0);
-  }
-  pat = ctx.createPattern(grainTile, 'repeat') ?? undefined;
-  if (!pat) return null;
-  grainPatterns.set(ctx, pat);
-  return pat;
-}
-
-/** Lays the grain over the current path, its strands turned to `angle` and drifting with `t`. */
-export function texture(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  angle: number,
-  t: number,
-  alpha: number,
-): void {
-  const pat = grain(ctx);
-  if (!pat) return;
-  const c = Math.cos(angle);
-  const sn = Math.sin(angle);
-  // scaled down: finer strands; moved along the strands so the texture flows
-  pat.setTransform(new DOMMatrix([c * 0.5, sn * 0.5, -sn * 0.5, c * 0.5, x + c * t * 30, y + sn * t * 30]));
-  ctx.save();
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = pat;
-  ctx.fill('evenodd');
-  ctx.restore();
 }
 
 const easeOut = (k: number, p = 3) => 1 - (1 - k) ** p;

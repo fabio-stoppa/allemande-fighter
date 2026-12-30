@@ -6,6 +6,7 @@ import type { Fighter } from '../core/fighter.ts';
 import type { ShoutMoment } from '../core/shouts.ts';
 import type { Pose, SoundKey } from '../core/types.ts';
 import { Match, type MatchEvent } from '../core/match.ts';
+import { FightStats } from '../core/stats.ts';
 import {
   DEFAULT_SETUP,
   cpuLevel,
@@ -45,7 +46,7 @@ import { prepareSheet } from '../engine/sheets.ts';
 import { CLOUD_TONES, Effects } from '../engine/fx.ts';
 import { lightFromPowers, litColor, mixRGB, toRGB, type PowerLight, type SideLight } from '../core/light.ts';
 import type { Game, Scene } from './scene.ts';
-import { Banners, announcement } from './fight/banners.ts';
+import { Banners, announcement, type BannerView } from './fight/banners.ts';
 import { CUT_IN, drawSuperCutIn, inSuperFreeze, type CutIn } from './fight/cut-in.ts';
 import { GhostTrails } from './fight/ghosts.ts';
 import { Hud, MONSTER_COMBO } from './fight/hud.ts';
@@ -56,6 +57,7 @@ import { drawBoxes, keepTraining, trainingSettings } from './fight/training.ts';
 import {
   VICTORY_EASE,
   VICTORY_FOCUS,
+  VICTORY_HUD_FADE,
   VictoryBackdrop,
   applyZoom,
   victoryZoom,
@@ -132,6 +134,8 @@ export class FightScene implements Scene {
   private readonly voice: FightVoice;
   /** each side's teacher shouting (attacks, hits taken, the K.O.) */
   private readonly shouts = [new FightShouts(0), new FightShouts(1)] as const;
+  /** what each side did, for the end screen */
+  private readonly stats = new FightStats();
   private readonly backdrop = new VictoryBackdrop();
   /** this frame's light sources from the powers (see gatherPowerLights) */
   private powerLights: PowerLight[] = [];
@@ -301,10 +305,13 @@ export class FightScene implements Scene {
     // the voices and effects come from where the fighters are on the screen
     for (const f of m.fighters) placeFighter(f.side, ((f.x - this.camX) / view.w) * 2 - 1, f.y / H);
     if (m.phase === 'end' && m.matchWinner) {
-      // decide once: the winner stays on the side they were already on relative to the other
+      // decide once: the winner stays on the side they were already on relative to the other, unless they're next
+      // to the opposite wall (the other one lying behind them): then on that wall's side, or they'd cross the screen
       if (!this.victorySide) {
         const other = m.fighters.find(f => f !== m.matchWinner);
         this.victorySide = other && m.matchWinner.x > other.x ? 1 : -1;
+        const end = victoryZoom(m.matchWinner, this.cameraTarget(), 1, this.victorySide);
+        if (end) this.victorySide = end.ax - end.slide < view.w / 2 ? -1 : 1;
       }
       this.victory += (1 - this.victory) * VICTORY_EASE;
     }
@@ -356,7 +363,9 @@ export class FightScene implements Scene {
       else dummy.set(this.spammer ? this.spammer.buttons(m.fighters[1], m) : {});
       keepTraining(m);
     } else this.cpus.forEach((cpu, i) => cpu?.think(m.fighters[i], m.fighters[1 - i], m));
-    for (const e of m.step()) this.onEvent(e);
+    const events = m.step();
+    for (const e of events) this.onEvent(e);
+    this.stats.add(events, m.fighters);
     // ESPECIAL INFINITO: the meter fills back up after every frame
     refillMeter(m.fighters, this.setup.meter);
     this.fighterEffects();
@@ -801,7 +810,7 @@ export class FightScene implements Scene {
       ctx.fillRect(-20, -20, view.w + 40, camY + 21);
       ctx.translate(0, camY);
     }
-    // whatever stays fixed on screen (banner, victory rays) is left out of the zoom
+    // whatever stays fixed on screen (banner, victory bokeh) is left out of the zoom
     const screen = ctx.getTransform();
     const zoom = this.victoryZoom(cam);
     if (zoom) applyZoom(ctx, zoom);
@@ -814,18 +823,23 @@ export class FightScene implements Scene {
     ctx.save();
     ctx.setTransform(screen);
     const winner = m.matchWinner;
-    if (zoom && winner) this.backdrop.draw(ctx, zoom, winner.def.special.color, this.t);
+    if (zoom) this.backdrop.draw(ctx, zoom, this.t, x => stageGlowAt(this.stage, x));
     const cut = this.superCut;
     drawSuperCutIn(ctx, cut, this.defs[cut.side], m.fighters[cut.side], cam);
     // the HUD goes right over the stage: the fighters (standing, jumping or in the victory zoom),
     // the banners and the effects all pass in front of the life bars and portraits
-    ctx.setTransform(base);
-    ctx.translate(sideRoom(), 0);
-    this.hud.draw(ctx, { match: m, defs: this.defs, stage: this.stage, t: this.t, pixelArt, tags: this.tags() });
+    const drawHud = (alpha = 1) => {
+      ctx.setTransform(base);
+      ctx.translate(sideRoom(), 0);
+      const hud = { match: m, defs: this.defs, stage: this.stage, t: this.t, pixelArt, tags: this.tags() };
+      this.hud.draw(ctx, hud, alpha);
+    };
+    const ending = this.victory > 0.001;
+    if (!ending) drawHud();
     ctx.restore();
     // from here on, everything in stage coordinates (the camera offsets)
     ctx.save();
-    ctx.translate(-cam, 0);
+    ctx.translate((zoom ? zoom.slide / zoom.z : 0) - cam, 0);
 
     // shadows (shrink when the fighter jumps), starting at the soles on the floor
     for (const f of m.fighters) {
@@ -836,16 +850,19 @@ export class FightScene implements Scene {
     }
 
     this.gatherPowerLights();
-    // whoever got knocked out goes behind the banner; whoever is standing, in front
+    // whoever got knocked out goes behind the banner; whoever is standing, in front. At the end of the
+    // fight both pass in front of it (the loser under the bars with the numbers, the winner over them)
     const down = (f: Fighter) => f.state === 'ko';
-    for (const f of m.fighters.filter(down)) this.drawFighter(ctx, f, pixelArt);
-    // end of the fight: everything drawn so far (stage, rays, HUD, the loser) dims, so the eye goes
-    // to the winner and the banner, drawn next
-    if (this.victory > 0.001) {
+    const drawDown = () => m.fighters.filter(down).forEach(f => this.drawFighter(ctx, f, pixelArt));
+    if (!ending) drawDown();
+    // end of the fight: the stage dims (the loser too, in ambientFor), so the eye goes to
+    // the winner and the banner, drawn next. The HUD comes after the dimming: it turns see-through instead
+    if (ending) {
       ctx.save();
       ctx.setTransform(base);
       ctx.fillStyle = `rgba(4, 3, 10, ${VICTORY_FOCUS * this.victory})`;
       ctx.fillRect(0, 0, view.w, H);
+      drawHud(1 - VICTORY_HUD_FADE * this.victory);
       ctx.restore();
     }
 
@@ -855,15 +872,25 @@ export class FightScene implements Scene {
     const shown = announcement(m, this.slowmo > 0);
     this.banners.tick(shown);
     ctx.translate(0, -camY);
-    this.banners.draw(ctx, shown, {
+    const banner: BannerView = {
       match: m,
       zoom,
       endZoom: () => victoryZoom(winner, cam, 1, this.victorySide),
       camY,
+      stats: this.stats.sides,
       winnerHeight: winner ? this.loaded(winner).spriteHeight : 0,
-    });
+    };
+    this.banners.draw(ctx, shown, banner);
     ctx.restore();
 
+    if (ending) {
+      drawDown();
+      ctx.save();
+      ctx.setTransform(screen);
+      ctx.translate(0, -camY);
+      this.banners.drawStats(ctx, shown, banner);
+      ctx.restore();
+    }
     // whoever is attacking is drawn in front
     const front = (f: Fighter) => Number(f.state === 'attack' || f.state === 'throw');
     const order = m.fighters.filter(f => !down(f)).sort((a, b) => front(a) - front(b));
@@ -989,9 +1016,18 @@ export class FightScene implements Scene {
     };
   }
 
-  /** Stage light on a fighter; on the winner it fades away during the victory zoom. */
+  /**
+   * Stage light on a fighter; on the winner it fades away during the victory zoom, and on the loser on the
+   * floor it goes down with the stage.
+   */
   private ambientFor(f: Fighter): string | undefined {
     const light = stageLightAt(this.stage, f.x - Math.round(this.camX));
+    if (light && f.state === 'ko' && this.victory > 0.001) {
+      const dim = 1 - VICTORY_FOCUS * this.victory;
+      return `rgba(${toRGB(light)
+        .map(v => Math.round(v * dim))
+        .join(',')},1)`;
+    }
     if (!light || f !== this.match.matchWinner || this.victory < 0.001) return light;
     if (this.victory > 0.98) return undefined;
     // rgba(r,g,b,a): scale the strength

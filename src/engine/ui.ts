@@ -192,6 +192,63 @@ export function slantPath(ctx: Ctx, x: number, y: number, w: number, h: number, 
   ctx.closePath();
 }
 
+/** how much the black shadows of the bars and plates turn */
+const SHADOW_TILT = (1.5 * Math.PI) / 180;
+
+/** The slanted shape slantPath traces, `g` bigger on every side (its slanted ends stay parallel). */
+export function grownSlant(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  skew: number,
+  g: number,
+): void {
+  slantPath(ctx, x - g, y - g, w + 2 * g, h + 2 * g, (skew * (h + 2 * g)) / h);
+}
+
+/** A black copy of the shape `path` traces, turned `tilt` around (cx, cy): a sleek shadow peeking out at the ends. */
+export function tiltedShadow(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  left: boolean,
+  path: () => void,
+  tilt = SHADOW_TILT,
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(left ? tilt : -tilt);
+  ctx.translate(-cx, -cy);
+  path();
+  ctx.fillStyle = '#000';
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * A shine sweeping across a plate: a slanted white strip, clipped to the plate's path (the current
+ * path), for a w×h plate centered at the origin. `at`: frames since the first pass started.
+ */
+export function plateShine(ctx: Ctx, w: number, h: number, at: number): void {
+  const pass = ((at % 150) / 40) * (w + 40) - w / 2 - 20;
+  if (pass > w / 2 + 20) return;
+  ctx.save();
+  ctx.clip();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = 0.2;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(pass, -h);
+  ctx.lineTo(pass + 10, -h);
+  ctx.lineTo(pass + 10 - h / 2, h);
+  ctx.lineTo(pass - h / 2, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 export interface SlantOptions {
   skew?: number;
   fill?: string | CanvasGradient;
