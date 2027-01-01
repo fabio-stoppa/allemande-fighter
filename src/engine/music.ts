@@ -5,6 +5,9 @@
 // A song can have several layers: versions of the same length that run together, with one heard at a time
 // (the menu's busy version and the quieter one of the fighter select). Changing layers crossfades on the beat.
 //
+// A song can also open with an intro: with `loopFrom`, the loop goes back to that point instead of the start, so what
+// comes before it plays once each time the song starts from the beginning.
+//
 // A decoded song is big (about 23 MB a minute at 48 kHz, for each layer), so only the last one played stays
 // decoded; the others keep just the bytes of their files.
 
@@ -41,8 +44,12 @@ export class MusicTrack {
   /** the layer heard */
   private layer = 0;
 
+  /** where the loop goes back to, in seconds (the end of the intro) */
+  private readonly loopFrom: number;
+
   /** Starts downloading at once; a file that doesn't load stays silent. */
-  constructor(...srcs: string[]) {
+  constructor(srcs: string[], loopFrom = 0) {
+    this.loopFrom = loopFrom;
     this.srcs = srcs.map(src => new URL(src, location.href).href);
     this.bytes = Promise.all(
       this.srcs.map(src =>
@@ -79,6 +86,8 @@ export class MusicTrack {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.loop = true;
+      source.loopStart = this.loopFrom;
+      source.loopEnd = buffer.duration;
       source.connect(layers[i]);
       source.start(at, this.position);
       return source;
@@ -93,7 +102,10 @@ export class MusicTrack {
     if (!p) return;
     this.playing = null;
     const [first] = p.sources;
-    this.position = Math.max(0, first.context.currentTime - p.startedAt) % first.buffer!.duration;
+    const played = Math.max(0, first.context.currentTime - p.startedAt);
+    const end = first.buffer!.duration;
+    // past the end, only the looped part repeats
+    this.position = played < end ? played : this.loopFrom + ((played - end) % (end - this.loopFrom));
     for (const source of p.sources) source.stop();
     for (const node of [...p.sources, ...p.layers, p.fade, p.volume]) node.disconnect();
   }

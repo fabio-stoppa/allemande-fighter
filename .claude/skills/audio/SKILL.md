@@ -103,6 +103,8 @@ A missing line stays silent. `npm test` fails if announcer.json points at a miss
 - The menu theme has two versions of the same length, `menu/music.mp3` (busy: title, options, credits) and `menu/select.mp3`
   (quieter: fighter select), run together as layers of one `MusicTrack`; `playMusic(track, layer)` crossfades. Render both
   from the same loop region and turn both down by the same amount, or their balance changes.
+  `"musicLoopFrom"` in `game.json` (seconds) is where the loop goes back to: the intro before it plays once per start.
+  Now 2 bars at 168 BPM (2.857143); update it with every new render (0 or no key = loops whole).
 - Volumes come from `settings.ts` (`musicLevel()`/`sfxLevel()`). The options screen changes them live.
 
 ## Video audio
